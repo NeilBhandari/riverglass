@@ -3,7 +3,8 @@ import { webOrigin } from './shared/origin.ts'
 import { defineConfig } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 export default defineConfig(({ mode }) => {
-  const host = mode === 'production' ? (env.RIVERGLASS_API_ORIGIN?.trim() ?? '') : ''
+  const host =
+    mode === 'production' || mode === 'domain' ? (env.RIVERGLASS_API_ORIGIN?.trim() ?? '') : ''
   if (host && !webOrigin(host))
     throw new Error('RIVERGLASS_API_ORIGIN must be a public HTTPS origin with no path or credentials.')
   return {

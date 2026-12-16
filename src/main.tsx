@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -42,6 +42,7 @@ import { type Item, getItem, readSaved, results, storeSaved, walkItems } from '.
 import { walk, duration } from './walk.ts'
 import { attribution, external, Credits, pictures } from './credits.tsx'
 import './style.css'
+import type { Trace } from './routeTrack.ts'
 import type { TripLayer } from './dayRoute.ts'
 import { Planner } from './planner.tsx'
 import { useStays } from './stays.tsx'
@@ -104,6 +105,16 @@ function App() {
     if (inSky) go(-1)
     engine.current?.focus(item.building, item.building ? undefined : item.point)
   }
+  const trace = useCallback<Trace>(
+    (point, ahead, snap) => {
+      if (point && snap) {
+        setTarget(undefined)
+        if (inSky) go(-1)
+      }
+      engine.current?.trace(point, ahead, snap)
+    },
+    [inSky],
+  )
   function tripOverview() {
     setClosed(false)
     setTarget(undefined)
@@ -727,7 +738,7 @@ function App() {
         </>
       )}
       <Planner
-        map={{ target, locate, sync: setTripLayer, overview: tripOverview }}
+        map={{ target, locate, trace, sync: setTripLayer, overview: tripOverview }}
         open={planning && !play}
         minimize={() => {
           if (itinerary) {

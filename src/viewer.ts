@@ -2,10 +2,11 @@ import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { gsap } from 'gsap'
 import { createAtmosphere } from './atmosphere.ts'
+import { nearestOnRoute } from './routeTrack.ts'
 import { dayRoute, type TripLayer } from './dayRoute.ts'
 import { buildModel } from './model.ts'
 import { atTime, pathModel, duration, times } from './walk.ts'
-import { local, stops } from './district.ts'
+import { city, local, stops } from './district.ts'
 import { crown, type Building, type Point } from './geo.ts'
 
 export type Marker = { key: string; point: Point; alt: number }
@@ -45,6 +46,9 @@ export function view(
   scene.background = bg
   scene.fog = fog
   const camera = new T.PerspectiveCamera(37, 1, 2, 5000)
+  const [west, south, east, north] = city.bounds
+  const minPivot = vector([west, north])
+  const maxPivot = vector([east, south], 270)
   const controls = new OrbitControls(camera, canvas)
   controls.enableDamping = true
   controls.dampingFactor = 0.16
@@ -96,6 +100,36 @@ export function view(
     selected = '',
     pins: Marker[] = stops.map(pin)
   let itinerary: TripLayer | undefined
+  let tracked: Point | undefined,
+    ahead: Point | undefined,
+    following = false
+  function trace(point?: Point, next?: Point, snap = false) {
+    tracked = point
+    ahead = next
+    daily.cursor.visible = !!point
+    if (!point) {
+      following = false
+      return
+    }
+    daily.cursor.position.set(point[0], 5, point[1])
+    if (skyline || active) return
+    const goal = new T.Vector3(point[0], 14, point[1])
+    if (snap) {
+      following = true
+      overview = false
+      selected = ''
+      model.highlight(undefined, true)
+      // Drain pan inertia so a jump made mid-drag cannot drift off target.
+      const angle = controls.getAzimuthalAngle()
+      controls.enableDamping = false
+      controls.update()
+      controls.enableDamping = true
+      move(goal, mobile() ? 305 : 365, 0.48, angle, false)
+    } else if (following) {
+      camera.position.add(goal.clone().sub(controls.target))
+      controls.target.copy(goal)
+    }
+  }
   let frameId = 0,
     frames = 0,
     first = 0,
@@ -184,6 +218,7 @@ export function view(
   function mode(index: number, animate = true, directPick = false) {
     if (active) return
     skyline = index >= 0
+    if (skyline) following = false
     controls.minPolarAngle = 0.025
     controls.maxPolarAngle = 1.66
     controls.minDistance = 145
@@ -220,6 +255,7 @@ export function view(
   }
   function home(animate = true) {
     if (active) return
+    following = false
     const itineraryPins = pins.filter((p) => itinerary?.ids.includes(p.key))
     if (itineraryPins.length) {
       overview = false
@@ -249,6 +285,7 @@ export function view(
   }
   function focus(b?: Building, position?: Point) {
     if (active) return
+    following = false
     selected = b?.id ?? ''
     model.highlight(selected, true)
     if (b || position) {
@@ -298,8 +335,31 @@ export function view(
     else start = undefined
     unhover()
   }
+  canvas.onpointercancel = () => {
+    start = undefined
+  }
   canvas.onpointerup = (e) => {
     if (!active && start && Math.hypot(start[0] - e.clientX, start[1] - e.clientY) < 5) {
+      if (!skyline && itinerary?.track && itinerary.jump && daily.group.visible) {
+        const rect = canvas.getBoundingClientRect()
+        const hit = nearestOnRoute(
+          itinerary.track,
+          ([x, z]) => {
+            const v = new T.Vector4(x, 3, z, 1)
+              .applyMatrix4(camera.matrixWorldInverse)
+              .applyMatrix4(camera.projectionMatrix)
+            return [((1 + v.x / v.w) * rect.width) / 2, ((1 - v.y / v.w) * rect.height) / 2, v.w]
+          },
+          e.clientX - rect.left,
+          e.clientY - rect.top,
+          e.pointerType === 'touch' ? 14 : 8,
+        )
+        if (hit) {
+          start = undefined
+          itinerary.jump(hit)
+          return
+        }
+      }
       const b = pick(e.clientX, e.clientY)
       if (b && skyline) mode(-1, true, true)
       if (b || !skyline) onPick(b)
@@ -316,12 +376,16 @@ export function view(
     }
   }
   canvas.onpointerleave = unhover
-  controls.addEventListener('start', () => transition?.kill())
+  controls.addEventListener('start', () => {
+    following = false
+    transition?.kill()
+  })
   canvas.onkeydown = (e) => {
     if (active || !controls.enabled) return
     if (e.key === '+' || e.key === '=') zoom(0.8)
     if (e.key === '-') zoom(1.25)
     if (!e.key.startsWith('Arrow')) return
+    following = false
     e.preventDefault()
     transition?.kill()
     const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft')
@@ -429,11 +493,21 @@ export function view(
     prevMobile = mobile()
   })
   observer.observe(host)
-  const metrics = { fps: 0, init: 0, triangles: 0, calls: 0, markers: [] as number[][], frames: 0 }
+  const metrics = {
+    details: model.detail.stats,
+    routePoint: [] as number[],
+    routePixels: [] as number[],
+    fps: 0,
+    init: 0,
+    triangles: 0,
+    calls: 0,
+    markers: [] as number[][],
+    frames: 0,
+  }
   let startMs = 0
   function draw(time: number) {
     const d = controls.target.clone()
-    controls.target.clamp(new T.Vector3(-508, 0, -510), new T.Vector3(508, 270, 510))
+    if (!following) controls.target.clamp(minPivot, maxPivot)
     camera.position.sub(d.sub(controls.target))
     controls.update()
     const range = controls.getDistance()
@@ -450,6 +524,22 @@ export function view(
     fog.near = skyline ? range * 0.64 : Math.max(range * 0.82, range - 188)
     fog.far = fog.near + (skyline ? 890 : 705 + wide * 460)
     if (!reduced.matches) model.clock.value = time * 0.0005
+    model.detail.update(
+      [controls.target.x, controls.target.z],
+      skyline ? Infinity : range,
+      tracked,
+      ahead,
+    )
+    if (tracked && daily.group.visible) {
+      daily.cursor.scale.setScalar(Math.max(2, (range * 6) / host.clientHeight))
+      camera.updateMatrixWorld()
+      const ndc = daily.cursor.position.clone().project(camera)
+      metrics.routePoint = tracked
+      metrics.routePixels = [((1 + ndc.x) * host.clientWidth) / 2, ((1 - ndc.y) * host.clientHeight) / 2]
+    } else if (metrics.routePoint.length) {
+      metrics.routePoint = []
+      metrics.routePixels = []
+    }
     renderer.render(scene, camera)
     if (!first) {
       const opening = document.getElementById('opening')
@@ -551,6 +641,7 @@ export function view(
   Object.assign(window, { metrics })
   return {
     home,
+    trace,
     focus,
     timeOfDay,
     mode,
@@ -563,7 +654,7 @@ export function view(
       move(controls.target.clone(), controls.getDistance(), controls.getPolarAngle(), 0)
     },
     layout(closed: boolean, markers: Marker[], walk: boolean, planner = false, layer?: TripLayer) {
-      const refit = layer && layer !== itinerary
+      const refit = layer && layer.paths !== itinerary?.paths
       itinerary = layer
       planning = planner
       pins = markers

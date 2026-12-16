@@ -31,7 +31,11 @@ Run `npm run build` to generate a self-contained `dist/index.html` for offline u
 
 ## Website setup
 
-Hosting is separate from this repository. The [deployment guide](DEPLOY.md) covers connecting a custom domain to the optional AI Worker when a host is selected. Keep `worker/.env` private.
+Hosting is separate from this repository. The [deployment guide](DEPLOY.md) covers connecting a custom domain to the optional AI Worker on Cloudflare. Keep `worker/.env` private.
+
+**Follow a route.** Choose a walk in the itinerary, then tap any point on the line or distance bar to jump there. Play previews the path and stops at unmapped gaps. [See the mobile controls](qa/Route-jump-390.png).
+
+**Cloudflare site build.** The planned home is `neilbhandari.net/riverglass`. See the [domain build and verification steps](DEPLOY.md). This repository does not publish the portfolio.
 
 ## Hotel sandbox
 
@@ -54,6 +58,9 @@ npm run test:stays
 npm run test:planner
 npm run test:itinerary
 npm run test:edits
+npm run test:routes
+npm run build:domain
+npm run test:domain
 ```
 
 The build includes all runtime dependencies, fonts, photos and data. Opening an external link leaves the viewer. For persistent saves, use the same local server address each time.

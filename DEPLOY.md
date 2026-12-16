@@ -2,6 +2,18 @@
 
 Riverglass currently runs locally. The repository has no publishing job. When a host is chosen, the static frontend can run on a custom domain and connect to a separate Cloudflare Worker. Only the public Worker origin is embedded in the browser. The private provider credentials go directly from your computer to Cloudflare when you deploy the Worker.
 
+## Planned address on Cloudflare Free
+
+The target is `https://neilbhandari.net/riverglass`. Keep the portfolio and Riverglass on the same hostname. The following is a deployment plan. No command in the domain build changes DNS or uploads anything.
+
+1. Leave `RIVERGLASS_API_ORIGIN` unset for this build. From the project root run `npm ci`, `npm run build:domain` and `npm run test:domain`. The test runs local Cloudflare static routing and intercepts browser requests. It verifies the public path, the scoped API, local fallback and route preview without contacting the real domain.
+2. Merge only `dist-domain/riverglass.html` into the **existing portfolio’s static output** alongside its own index. Keep the rest of the portfolio intact. Use [Cloudflare static HTML handling](https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/) with `auto-trailing-slash`. The file resolves at `/riverglass` and `/riverglass/` redirects there. Check the portfolio for a conflicting rewrite, SPA fallback or existing folder before publishing. Do not publish the repository or the project ZIP.
+3. Keep map and HTML requests on the [static asset path](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). These requests are free when served as static assets. Do not enable a blanket Worker-first rule. The domain build checks the [25 MiB per-file limit](https://developers.cloudflare.com/workers/platform/limits/).
+4. For the AI backend, use the instructions below with the origin `https://neilbhandari.net`. Once approved for deployment, attach only the exact [Worker route](https://developers.cloudflare.com/workers/configuration/routing/routes/) `https://neilbhandari.net/riverglass/api/preferences` on the proxied domain to the AI Worker. Leave the homepage and other portfolio paths alone. The site build uses this endpoint only on the planned HTTPS origin and path. Until it is available, the editor works on device.
+5. Check the actual public page, a second unrelated portfolio page, the questionnaire and a targeted edit after launch. Verify the provider label and confirm that the browser never receives API keys.
+
+For a different host, the separate HTTPS Worker origin option below still works.
+
 ## Keep credentials private
 
 - Keep the four settings in `worker/.env` in your private working copy. This is an unencrypted local file. It is ignored by Git. The [sample](worker/.env.example) contains empty values. If you have the previous `worker/.dev.vars` file, rename it to `.env` in the same folder. Use just one file.
@@ -19,10 +31,10 @@ Run these steps from the private project root with Node.js 24. Before publishing
 4. Replace the example below with the final HTTPS origin of your site, including the exact hostname and excluding the project path.
 
 ```sh
-npm run deploy:ai -- https://travel.example.org
+npm run deploy:ai -- https://neilbhandari.net
 ```
 
-This publishes [the AI-only Worker](worker/hosted.ts) and passes the four validated settings through Wrangler's [secret upload option](https://developers.cloudflare.com/workers/wrangler/commands/workers/). The Worker allows requests from the supplied site origin. It serves no files or hotel endpoints. Copy the resulting public HTTPS Worker origin, without a path, for the frontend.
+This publishes [the AI-only Worker](worker/hosted.ts) and passes the four validated settings through Wrangler's [secret upload option](https://developers.cloudflare.com/workers/wrangler/commands/workers/). The Worker allows requests from the supplied site origin. It serves no files or hotel endpoints. If using a separate Worker origin, copy its public HTTPS origin without a path for the frontend.
 
 ## Connect the static frontend
 

@@ -1,6 +1,6 @@
 import { validEditRequest } from '../shared/edits.ts'
 import { askPath, validRequest, sensitive } from '../shared/profile.ts'
-import { webOrigin } from '../shared/origin.ts'
+import { webOrigin, siteOrigin, siteEndpoint } from '../shared/origin.ts'
 import { makeAI, type AIEnv } from './ai.ts'
 import { readJson, reply } from './http.ts'
 
@@ -77,7 +77,10 @@ export default {
   async fetch(request: Request, env: HostedEnv) {
     const url = new URL(request.url)
     const origin = webOrigin(env.SITE_ORIGIN)
-    if (url.pathname !== askPath || url.search) return reply(404, { error: 'route' })
+    const domainEndpoint =
+      url.origin === siteOrigin && origin === siteOrigin && url.pathname === siteEndpoint
+    if ((!domainEndpoint && url.pathname !== askPath) || url.search)
+      return reply(404, { error: 'route' })
     if (!origin || request.headers.get('Origin') !== origin) return reply(403, { error: 'origin' })
     if (request.method === 'OPTIONS' && request.headers.get('Access-Control-Request-Method') === 'POST')
       return cors(new Response(null, { status: 204 }), origin)

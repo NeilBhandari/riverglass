@@ -101,6 +101,25 @@ test('hosted Worker accepts only a configured origin and never forwards hotel, p
     429,
   )
 })
+test('the personal site exposes one scoped API path and no other portfolio URLs', async () => {
+  const site = 'https://neilbhandari.net'
+  const url = site + '/riverglass/api/preferences'
+  const env = { ...settings, SITE_ORIGIN: site }
+  const status = async (target, origin = site) =>
+    (await app.fetch(request({ status: true }, origin, target), env)).status
+  assert.equal(await status(url), 200)
+  for (const path of [
+    '/',
+    '/riverglass',
+    '/riverglass/',
+    '/riverglass/private',
+    '/riverglass/api/stays',
+    '/riverglass/api/preferences?x=1',
+  ])
+    assert.equal(await status(site + path), 404)
+  assert.equal(await status(url, 'https://foreign.example.org'), 403)
+  assert.equal(await status(url.replace('neilbhandari.net', 'example.org')), 404)
+})
 test('hosted edit requests require the usual budget and contain no trip data', async () => {
   const sent = []
   const env = {

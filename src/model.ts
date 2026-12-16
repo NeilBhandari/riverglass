@@ -7,6 +7,7 @@ import {
   DYNAMIC_FACADE_STYLES,
 } from './upstream/facade_dynamic.js'
 import { shapeFromLocalPolygon, ROAD_WIDTH_BY_CLASS, treeCrownGeometry } from './upstream/surfaces.js'
+import { detailTiles } from './detailTiles.ts'
 import { riverReflection } from './river.ts'
 import { city, local, stops } from './district.ts'
 import { extent, type Building, type Point, type Polygon } from './geo.ts'
@@ -34,7 +35,8 @@ export function buildModel(scene: T.Scene) {
   const facades = new Map<string, T.MeshStandardMaterial>()
   const reflectedSky = { value: new T.Color() }
   const roof = new T.MeshStandardMaterial({ color: '#c9d2d8', roughness: 0.94 })
-  const edges: number[] = []
+  const edgeMaterial = new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.74 })
+  const detail = detailTiles(scene, edgeMaterial)
   const groups = new Map<string, T.BufferGeometry[]>()
   const batches: T.Mesh[] = []
   const solids = new Map<string, T.BufferGeometry[]>()
@@ -54,6 +56,7 @@ export function buildModel(scene: T.Scene) {
 
   // Upstream non-indexed prisms preserve both architectural UVs and a per-face pick index.
   city.buildings.forEach((b, index) => {
+    const edges = detail.add(local(b.center))
     const seed = Number(b.id.split('/')[1]) % 4001
     const shapes: T.BufferGeometry[] = []
     for (const v of [b, ...b.parts]) {
@@ -147,15 +150,12 @@ export function buildModel(scene: T.Scene) {
     if (!hit?.face) return
     return city.buildings[(hit.object as T.Mesh).geometry.attributes.pick.getX(hit.face.a)]
   }
-  const rim = new T.BufferGeometry()
-  rim.setAttribute('position', new T.Float32BufferAttribute(edges, 3))
-  const edgeMaterial = new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.74 })
-  scene.add(new T.LineSegments(rim, edgeMaterial))
   const ground = terrain(scene)
   return {
     highlight,
     pick,
     batches,
+    detail,
     clock: ground.clock,
     reflections(on: boolean) {
       ground.surface.visible = !on

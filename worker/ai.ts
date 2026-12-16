@@ -1,4 +1,4 @@
-import { editPrompt, editSchema, validIntent, validEditRequest } from '../shared/edits.ts'
+import { editPrompt, editSchema, providerIntent, validEditRequest } from '../shared/edits.ts'
 import {
   currencies,
   interests,
@@ -211,7 +211,8 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
             if (typeof content === 'string' && content.length <= 4096) {
               const raw = JSON.parse(content)
               if (editing) {
-                if (validIntent(raw, body.text)) return reply(200, { intent: raw, provider: name })
+                const intent = providerIntent(raw, body.text)
+                if (intent) return reply(200, { intent, provider: name })
               } else {
                 const change = decode(raw, body.text, body.today)
                 if (change && Object.keys(change).length) return reply(200, { change, provider: name })

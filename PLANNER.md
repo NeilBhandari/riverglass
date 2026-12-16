@@ -14,6 +14,14 @@ Choose **Build my itinerary**. Try “Five days in Chicago for two with a flexib
 - **Budget** totals the costs you enter in the selected currency. Activity prices can cover the group or each person. Hotel rates cover everyone per night. The whole group flight cost is optional when included in the brief. Missing prices stay unknown. Changing currency clears prices after confirmation. The editor makes no reservations or price requests.
 - Use the title to rename your trip. **Save** writes one trip to this browser on this device. Save again after making changes. Reopen **My trip** at the same address. Use the back arrow to return to your brief, adjust preferences, or clear your saved copy. Updating a brief keeps days you edited and refreshes suggestions on other days. Manually selected stays take priority over automatic selections.
 
+## Follow a walk or jump straight to a spot
+
+Choose **Follow route** on a planned day, tap a walking time between stops or select a point on the route line in the city. A tap on the map or distance bar moves the camera immediately. Use the walk menu to skip between legs, including hotel walks. **Start**, **End** and the arrow keys on the distance bar provide precise control. Play follows the walk at preview speed. Pan to look around and use the crosshair to recenter. Close the preview for an overview.
+
+The dot shows a preview along the saved walking path. It does not use GPS. Playback stops at a missing connection. The next verified walk remains available in the menu. A custom stop without a location has no estimated route. At a crossing, use the menu and distance bar to choose the intended leg.
+
+[Desktop route preview](qa/Route-jump.png) · [Mobile route preview](qa/Route-jump-390.png)
+
 ## Change one part of the itinerary
 
 Use the message field at the bottom of the itinerary. The sparkle button offers examples. Ask for one change at a time. The assistant uses the day on screen unless you name a day. You can also select a stop on the map and say “Move it to 3 pm”.

@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react'
 import {
   ArrowUp,
   Cloud,
@@ -9,6 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Footprints,
+  Route,
   GripVertical,
   MapPin,
   Minus,
@@ -41,6 +50,8 @@ import {
   PriceInput,
   amount,
 } from './tripForms.tsx'
+import { RoutePlayer } from './RoutePlayer.tsx'
+import { routeTrack, type Jump, type Trace } from './routeTrack.ts'
 import type { TripLayer } from './dayRoute.ts'
 import './itinerary.css'
 import { TripAssistant, type EditSession } from './TripAssistant.tsx'
@@ -48,6 +59,7 @@ import { wordLimit } from '../shared/profile.ts'
 
 export type MapControls = {
   target?: Item
+  trace: Trace
   sync: (layer?: TripLayer) => void
   locate: (item?: Item) => void
   overview: () => void
@@ -68,16 +80,24 @@ type Props = {
 }
 const tabs = ['Itinerary', 'Stays', 'Budget'] as const
 type Tab = (typeof tabs)[number]
-function Leg({ walk }: { walk: ReturnType<typeof schedule>['back'] }) {
-  return (
-    <div className="walk-leg">
+function Leg({ walk, start }: { walk: ReturnType<typeof schedule>['back']; start: () => void }) {
+  const detail = (
+    <>
       <Footprints size={13} />
       {walk
         ? walk.minutes +
           ' min walk · ' +
           (walk.meters < 1000 ? walk.meters + ' m' : (walk.meters / 1000).toFixed(1) + ' km')
         : 'Travel time unknown'}
-    </div>
+    </>
+  )
+  return walk?.points.length ? (
+    <button className="walk-leg" title="Jump to this walk" onClick={start}>
+      {detail}
+      <ChevronRight size={12} />
+    </button>
+  ) : (
+    <div className="walk-leg">{detail}</div>
   )
 }
 function spanText(from: number, until: number) {
@@ -123,6 +143,24 @@ export function TripEditor({
     if (!open) setRequest(undefined)
   }, [open])
   const today = useMemo(() => schedule(plan, day), [plan, day])
+  const track = useMemo(() => routeTrack(today), [today])
+  const [preview, setCursor] = useState<{ track: typeof track; spot: Jump }>()
+  const cursor = preview?.track === track ? preview.spot : undefined
+  const canFollow = tab === 'Itinerary' && open && !form && !jump && !assistant
+  const seek = useCallback(
+    (spot: Jump) => {
+      setCursor({ track, spot })
+      if (scroll.current) scroll.current.scrollTop = 0
+    },
+    [track],
+  )
+  function startLeg(slot: number) {
+    const index = track.findIndex((leg) => leg.slot === slot)
+    if (index >= 0) seek({ index, fraction: 0 })
+  }
+  useLayoutEffect(() => {
+    setCursor(undefined)
+  }, [track, canFollow])
   const color = colorFor(day)
   const bill = costOf(plan)
   const recordedStop = Object.values(plan.days).some((d) =>
@@ -146,9 +184,9 @@ export function TripEditor({
     }
     const order = today.stops.map((a) => a.stop.id)
     const ids = [...order, today.start?.id, today.end?.id].filter((id): id is string => !!id)
-    sync({ ids, order, paths: today.paths, color })
+    sync({ ids, order, paths: today.paths, color, track, jump: canFollow ? seek : undefined })
     return () => sync()
-  }, [today, color, sync, tab, plan.stays])
+  }, [today, color, sync, tab, plan.stays, track, canFollow, seek])
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = 0
   }, [form, tab, day, jump])
@@ -442,25 +480,46 @@ export function TripEditor({
                 <ChevronRight size={19} />
               </button>
             </div>
-            <div className="day-summary">
-              <Sparkles size={15} />
-              <span>
-                {today.stops.length
-                  ? plan.days[day].edited
-                    ? 'Your edits are in. '
-                    : p.pace === 'Relaxed'
-                      ? 'I left some room between stops. '
-                      : p.pace === 'Packed'
-                        ? 'I kept the breaks short. '
-                        : 'Here’s a first pass at your day. '
-                  : 'I’ve left this day open. Pick a place on the map or add your own.'}
-                {today.minutes > 0 && (
-                  <b>
-                    ~{today.minutes} min walking{today.missing ? ' on known legs' : ''}.
-                  </b>
+            {cursor && track[cursor.index] ? (
+              <RoutePlayer
+                track={track}
+                jump={cursor}
+                trace={map.trace}
+                close={() => {
+                  setCursor(undefined)
+                  overview()
+                }}
+              />
+            ) : (
+              <>
+                <div className="day-summary">
+                  <Sparkles size={15} />
+                  <span>
+                    {today.stops.length
+                      ? plan.days[day].edited
+                        ? 'Your edits are in. '
+                        : p.pace === 'Relaxed'
+                          ? 'I left some room between stops. '
+                          : p.pace === 'Packed'
+                            ? 'I kept the breaks short. '
+                            : 'Here’s a first pass at your day. '
+                      : 'I’ve left this day open. Pick a place on the map or add your own.'}
+                    {today.minutes > 0 && (
+                      <b>
+                        ~{today.minutes} min walking{today.missing ? ' on known legs' : ''}.
+                      </b>
+                    )}
+                  </span>
+                </div>
+                {track.length > 0 && (
+                  <button className="route-open" onClick={() => seek({ index: 0, fraction: 0 })}>
+                    <Route size={15} />
+                    Follow route
+                    <ChevronRight size={14} />
+                  </button>
                 )}
-              </span>
-            </div>
+              </>
+            )}
             {today.longWalk && (
               <p className="trip-warn">
                 One walk takes over 10 minutes. You can swap a stop or arrange a ride.
@@ -493,7 +552,7 @@ export function TripEditor({
                       dragging.current = null
                     }}
                   >
-                    {(i > 0 || today.start) && <Leg walk={leg} />}
+                    {(i > 0 || today.start) && <Leg walk={leg} start={() => startLeg(i)} />}
                     <div className="visit-body">
                       <span className="num">{i + 1}</span>
                       <button
@@ -547,7 +606,7 @@ export function TripEditor({
             {today.end && (
               <>
                 {(today.stops.length > 0 || (today.start && today.start !== today.end)) && (
-                  <Leg walk={today.back} />
+                  <Leg walk={today.back} start={() => startLeg(today.stops.length)} />
                 )}
                 {stayButton(today.end, today.end === today.start ? 'Return to' : 'Stay tonight')}
               </>

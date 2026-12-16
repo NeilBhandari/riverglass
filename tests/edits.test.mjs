@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { makeWorker } from '../worker/index.ts'
 import { askPath } from '../shared/profile.ts'
 import { sandboxOrigin } from '../shared/stay.ts'
-import { validIntent, validEditRequest } from '../shared/edits.ts'
+import { providerIntent, validIntent, validEditRequest } from '../shared/edits.ts'
 import { localIntent, parseDay, parseTime, multipleEdits, priceRequest } from '../src/editLanguage.ts'
 import { resolveEdit } from '../src/edits.ts'
 import { hotels } from '../src/discovery.ts'
@@ -244,6 +244,12 @@ test('model output must quote this message, never an invented place, hidden fiel
     { ...edit, text: 'x'.repeat(601) },
   ])
     assert.equal(validEditRequest(bad), false)
+})
+test('only identical destination duplicates in model replies can be discarded', () => {
+  assert.deepEqual(providerIntent({ ...intent, value: intent.to }, text), intent)
+  assert.equal(providerIntent({ ...intent, value: 'second stop' }, text), undefined)
+  assert.equal(providerIntent({ ...intent, value: intent.to, trip: {} }, text), undefined)
+  assert.equal(providerIntent({ ...intent, to: 'day 9', value: 'day 9' }, text), undefined)
 })
 test('edits share the free-only Worker budget and fall back on invalid provider output', async () => {
   const calls = []

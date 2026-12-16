@@ -1,4 +1,9 @@
-// Only a public web origin belongs in the Pages build. Reject credentials,
+// The personal site's static page and the single optional inference route.
+export const siteOrigin = 'https://neilbhandari.net'
+export const sitePath = '/riverglass'
+export const siteEndpoint = sitePath + '/api/preferences'
+
+// Only a public web origin belongs in the site build. Reject credentials,
 // fragments, paths, wildcards and query strings before bundling anything.
 export function webOrigin(value: unknown): string {
   if (typeof value !== 'string' || !value) return ''

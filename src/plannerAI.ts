@@ -1,5 +1,6 @@
 import { validEditRequest, validIntent, type Intent } from '../shared/edits.ts'
 import { askPath, sensitive, validTrip, type Trip, type Topic } from '../shared/profile.ts'
+import { siteOrigin, sitePath, siteEndpoint } from '../shared/origin.ts'
 import { sandboxOrigin } from '../shared/stay.ts'
 
 const hosted = import.meta.env.RIVERGLASS_API_ORIGIN as string | undefined
@@ -8,7 +9,11 @@ const endpoint =
     ? askPath
     : hosted && location.protocol === 'https:'
       ? hosted + askPath
-      : ''
+      : import.meta.env.MODE === 'domain' &&
+          location.origin === siteOrigin &&
+          [sitePath, sitePath + '/'].includes(location.pathname)
+        ? siteEndpoint
+        : ''
 export const hasBackend = !!endpoint
 const provider = (s: unknown) => s === 'Groq' || s === 'Cloudflare'
 async function request(body: object, signal: AbortSignal) {
