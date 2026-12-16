@@ -39,11 +39,20 @@ export function distance(a: Point, b: Point) {
     [u, v] = local(b)
   return Math.hypot(x - u, z - v)
 }
+// Normalize common names consistently in the brief, search and edit requests.
+export function landmarkNames(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/\bthe bean\b|^bean$/g, 'cloud gate')
+    .replace(/\bsears tower\b/g, 'willis tower')
+}
 export function results(filter: string) {
-  const q = filter.trim().toLowerCase()
+  const q = landmarkNames(filter.trim())
   return Array.from(items.values())
     .filter((i) => [i.name, i.building?.address, i.kind, i.id].join(' ').toLowerCase().includes(q))
-    .sort((a, b) => Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)))
+    .sort(
+      (a, b) => Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)),
+    )
 }
 const key = 'riverglass.saved.v1'
 export function readSaved(): string[] {

@@ -211,14 +211,15 @@ test('local storage rejects invalid references, overlapping stays and malformed 
   }
 })
 test('Valhalla rows match the extract and decode to real local geometry', () => {
-  assert.equal(data.sha256, city.sha256)
-  assert.equal(routedIds.length, data.rows.length)
+  assert.equal(data.sha256, city.coreSha256)
+  assert.equal(data.ids.length, data.rows.length)
+  assert.ok(routedIds.length > data.ids.length)
   assert.ok(hotels.every((x) => routedIds.includes(x.id)))
   let total = 0
-  for (const id of routedIds) {
+  for (const id of data.ids) {
     const start = getItem(id)
     assert.ok(start)
-    for (const end of routedIds) {
+    for (const end of data.ids) {
       if (end === id) continue
       const route = walkingLeg(id, end)
       if (!route) continue

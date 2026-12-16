@@ -1,7 +1,7 @@
 import { validTrip, type Trip } from '../shared/profile.ts'
-import { getItem, distance, hotels, type Item } from './discovery.ts'
+import { getItem, distance, hotels, landmarkNames, type Item } from './discovery.ts'
 import { nextTopic } from './preferences.ts'
-import { routedIds, walkingLeg } from './pedestrian.ts'
+import { coreIds, routedIds, walkingLeg } from './pedestrian.ts'
 
 export type PlaceRef = { id?: string; custom?: string }
 export type Activity = PlaceRef & {
@@ -146,7 +146,7 @@ const normalized = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
-const venues = routedIds.map(getItem).filter((x) => x.kind !== 'hotel')
+const venues = routedIds.map(getItem).filter((x) => x.kind !== 'hotel' && (x.place || coreIds.has(x.id)))
 const categories: Record<string, string[]> = {
   Shopping: ['Nordstrom', 'The Shops at North Bridge', 'Apple Store'],
   'Live music': ['House of Blues', 'Blue Chicago'],
@@ -177,6 +177,15 @@ export function category(item: Item) {
   if (item.kind === 'cafe') return 'Café'
   if (item.kind === 'restaurant') return 'Restaurant'
   if (item.kind === 'hotel') return 'Hotel'
+  if (item.kind === 'park') return 'Outdoors'
+  if (
+    item.kind === 'gallery' ||
+    item.kind === 'museum' ||
+    item.name === 'Cloud Gate' ||
+    item.name === 'Crown Fountain'
+  )
+    return 'Art & museums'
+  if (item.name === 'Jay Pritzker Pavilion') return 'Live music'
   return (
     Object.keys(categories).find((c) => categories[c].includes(item.name)) ??
     (item.kind === 'theatre'
@@ -229,9 +238,11 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
   const used = new Set<string>()
   const notes = profile.notes ?? ''
   const exclusions = /\b(?:avoid|skip|no|don't want|not into)\s+[^,.;!?]+/gi
-  const wanted = normalized([profile.must, notes.replace(exclusions, '')].filter(Boolean).join(' '))
-  const avoided = normalized(
-    [profile.avoid, ...(notes.match(exclusions) ?? [])].filter(Boolean).join(' '),
+  const wanted = landmarkNames(
+    normalized([profile.must, notes.replace(exclusions, '')].filter(Boolean).join(' ')),
+  )
+  const avoided = landmarkNames(
+    normalized([profile.avoid, ...(notes.match(exclusions) ?? [])].filter(Boolean).join(' ')),
   )
   const interests = profile.interests ?? []
   const focused = interests.includes('Architecture') || interests.includes('History')

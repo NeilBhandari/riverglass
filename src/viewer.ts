@@ -25,6 +25,8 @@ export const viewpoints = [
   { name: 'West along the river', from: [537, 149, 69], to: [0, 134, 44], fov: 67 },
   { name: 'Across downtown', from: [451, 206, -495], to: [-45, 161, 0], fov: 57 },
   { name: 'East along the river', from: [-540, 184, 170], to: [0, 158, 70], fov: 69 },
+  { name: 'Millennium Park', from: [780, 148, 763], to: [90, 84, 724], fov: 60 },
+  { name: 'Willis Tower', from: [-966, 305, 1570], to: [-819, 313, 1118], fov: 61 },
 ]
 export function view(
   host: HTMLDivElement,
@@ -45,7 +47,7 @@ export function view(
   const fog = new T.Fog(bg, 900, 1630)
   scene.background = bg
   scene.fog = fog
-  const camera = new T.PerspectiveCamera(37, 1, 2, 5000)
+  const camera = new T.PerspectiveCamera(37, 1, 2, 7300)
   const [west, south, east, north] = city.bounds
   const minPivot = vector([west, north])
   const maxPivot = vector([east, south], 270)
@@ -53,7 +55,7 @@ export function view(
   controls.enableDamping = true
   controls.dampingFactor = 0.16
   controls.minDistance = 145
-  controls.maxDistance = 2150
+  controls.maxDistance = 4350
   controls.minPolarAngle = 0.025
   controls.maxPolarAngle = 1.32
   controls.screenSpacePanning = false
@@ -124,7 +126,8 @@ export function view(
       controls.enableDamping = false
       controls.update()
       controls.enableDamping = true
-      move(goal, mobile() ? 305 : 365, 0.48, angle, false)
+      // A steep approach keeps street-level turns legible between tall towers.
+      move(goal, mobile() ? 455 : 500, 0.18, angle, false)
     } else if (following) {
       camera.position.add(goal.clone().sub(controls.target))
       controls.target.copy(goal)
@@ -222,7 +225,7 @@ export function view(
     controls.minPolarAngle = 0.025
     controls.maxPolarAngle = 1.66
     controls.minDistance = 145
-    controls.maxDistance = 2150
+    controls.maxDistance = 4350
     controls.minAzimuthAngle = -Infinity
     controls.maxAzimuthAngle = Infinity
     controls.enablePan = !skyline
@@ -275,7 +278,7 @@ export function view(
       const across = size.x + (mobile() ? 0 : 0.17 * size.z)
       const vertical = size.z * Math.cos(phi) + size.y * Math.sin(phi)
       const fit = 1.58 * h * Math.max(across / usableW, vertical / usableH) + size.z * 0.24
-      const r = clamp(fit, mobile() ? 715 : 1180, Math.min(dist(), 2050))
+      const r = clamp(fit, mobile() ? 715 : 1180, 4350)
       target.y = Math.max(mobile() ? 65 : 155, target.y)
       move(target, r, phi, mobile() ? 0 : 0.16, animate)
       return
@@ -283,7 +286,7 @@ export function view(
     overview = true
     move(center(), dist(), mapTilt, azimuth(), animate)
   }
-  function focus(b?: Building, position?: Point) {
+  function focus(b?: Building, position?: Point, animate = true) {
     if (active) return
     following = false
     selected = b?.id ?? ''
@@ -294,8 +297,14 @@ export function view(
         h = c?.value ?? 0
       const place = position ?? c!.volume.anchor
       const target = vector(place, h * 0.43)
-      const r = Math.max(415, Math.min(960, 320 + h * 1.7))
-      move(target, r, 0.68, clamp(controls.getAzimuthalAngle(), -Math.PI, Math.PI))
+      const r = Math.max(415, Math.min(1460, 320 + h * 1.84))
+      move(
+        target,
+        r,
+        h > 370 ? 0.94 : 0.68,
+        clamp(controls.getAzimuthalAngle(), -Math.PI, Math.PI),
+        animate,
+      )
     }
   }
   function zoom(mult: number) {
@@ -520,10 +529,11 @@ export function view(
     }
     const wide = skyline ? 0 : T.MathUtils.smoothstep(range, 700, 1380)
     const horizon = mobile() && !planning && !folded && !active ? 0.27 : 0.395
-    atmosphere.frame(camera, controls.getAzimuthalAngle() - azimuth() + Math.PI / 2, horizon)
+    atmosphere.frame(camera, controls.getAzimuthalAngle() - azimuth() + Math.PI / 2, horizon, wide)
     fog.near = skyline ? range * 0.64 : Math.max(range * 0.82, range - 188)
     fog.far = fog.near + (skyline ? 890 : 705 + wide * 460)
     if (!reduced.matches) model.clock.value = time * 0.0005
+    model.populate([controls.target.x, controls.target.z], skyline ? Infinity : range)
     model.detail.update(
       [controls.target.x, controls.target.z],
       skyline ? Infinity : range,
@@ -553,6 +563,8 @@ export function view(
       metrics.calls = renderer.info.render.calls
       metrics.triangles = renderer.info.render.triangles
     }
+    metrics.calls = renderer.info.render.calls
+    metrics.triangles = renderer.info.render.triangles
     metrics.frames++
     if (++frames >= 60) {
       metrics.fps = (frames * 1000) / (time - startMs)

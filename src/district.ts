@@ -4,8 +4,33 @@ export const city = data as unknown as City
 export const { local, world } = projection(city.origin)
 export const buildings = new Map(city.buildings.map((b) => [b.id, b]))
 export const placesByBuilding = new Map<string, Place[]>()
+// Bin actual footprint bounds. Only inspect nearby outlines when matching
+// places, preserving courtyard and overlapping-footprint checks.
+const cells = new Map<string, typeof city.buildings>()
+const cell = (v: number) => Math.floor(v / 120)
+for (const b of city.buildings) {
+  let west = Infinity,
+    east = -Infinity,
+    south = -Infinity,
+    north = Infinity
+  for (const polygon of b.rings)
+    for (const point of polygon[0]) {
+      const [x, z] = local(point)
+      west = Math.min(west, x)
+      east = Math.max(east, x)
+      north = Math.min(north, z)
+      south = Math.max(south, z)
+    }
+  for (let x = cell(west); x <= cell(east); x++)
+    for (let z = cell(north); z <= cell(south); z++) {
+      const key = x + ',' + z
+      if (!cells.has(key)) cells.set(key, [])
+      cells.get(key)!.push(b)
+    }
+}
 export const placeLinks = city.places.map((place) => {
-  const building = associate(place, city.buildings)
+  const [x, z] = local(place.point)
+  const building = buildings.get(place.id) ?? associate(place, cells.get(cell(x) + ',' + cell(z)) ?? [])
   if (building) placesByBuilding.set(building.id, [...(placesByBuilding.get(building.id) ?? []), place])
   return { place, building }
 })

@@ -39,6 +39,20 @@ function apply(text, p = base, n = 1, pick = {}) {
   assert.deepEqual(base, pristine)
   return result.plan
 }
+test('landmark nicknames resolve in the brief and in targeted day edits', () => {
+  const plan = createPlan({ ...profile, must: 'The Bean and Sears Tower' })
+  const ids = plan.days[1].stops.map((s) => s.id)
+  assert.ok(ids.includes('way/137060274') && ids.includes('way/380868216'))
+  const removed = apply('Remove The Bean from day 1', plan)
+  assert.deepEqual(
+    removed.days[1].stops.map((s) => s.id),
+    ids.filter((id) => id !== 'way/137060274'),
+  )
+  const restored = apply('Add The Bean on day 1', removed)
+  assert.ok(restored.days[1].stops.some((s) => s.id === 'way/137060274'))
+  assert.deepEqual(plan.days[2], restored.days[2])
+  assert.deepEqual(plan.stays, restored.stays)
+})
 test('a cross-day move changes only source and destination and retains the visit details', () => {
   const mine = { custom: 'Meet Sam', price: 19, perPerson: true, duration: 65, time: 1200 }
   const plan = setDay(base, 2, [...base.days[2].stops, mine])

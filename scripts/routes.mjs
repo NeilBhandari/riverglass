@@ -27,9 +27,19 @@ const plan = setDay(
   1,
   ['node/5457071877', 'way/95486962', 'way/64388609'].map((id) => ({ id, duration: 45 })),
 )
-const track = routeTrack(schedule(plan, 1))
+const expandedPlan = setDay(
+  plan,
+  1,
+  ['way/380868216', 'way/150407241', 'way/137060274'].map((id) => ({ id, duration: 45 })),
+)
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-webgl'] })
-async function check(width, height) {
+async function check(width, height, expanded = false) {
+  const trip = expanded ? expandedPlan : plan
+  const track = routeTrack(schedule(trip, 1))
+  if (expanded)
+    assert.ok(
+      track[0].meters > 2000 && track[0].from === 'Willis Tower' && track[0].to === 'Tribune Tower',
+    )
   const mobile = width < 901
   const page = await browser.newPage({
     viewport: { width, height },
@@ -66,7 +76,7 @@ async function check(width, height) {
           'riverglass.chicago.brief.v1',
           JSON.stringify({ version: 2, day: 1, plan }),
         ),
-      plan,
+      trip,
     )
     await page.goto(pathToFileURL('dist/index.html').href)
     await page.waitForFunction(() => window.metrics?.frames > 5)
@@ -74,7 +84,23 @@ async function check(width, height) {
     await click('Follow route')
     await position(0, 0)
     const first = await stats()
-    await click('End')
+    if (expanded) {
+      const seek = await button('End').evaluate((button) => {
+        const start = window.metrics.frames
+        button.click()
+        return new Promise((resolve) =>
+          requestAnimationFrame(() =>
+            resolve({ frames: window.metrics.frames - start, point: window.metrics.routePoint }),
+          ),
+        )
+      })
+      assert.equal(seek.frames, 1)
+      const [x, z] = along(track[0], 1)
+      assert.ok(
+        Math.hypot(seek.point[0] - x, seek.point[1] - z) < 0.4,
+        'reached end by first rendered frame',
+      )
+    } else await click('End')
     await position(0, 1)
     const far = await stats()
     assert.ok(far.details.loaded > first.details.loaded && far.details.released > first.details.released)
@@ -90,7 +116,7 @@ async function check(width, height) {
     const fraction = (await bar.inputValue()) / 1000
     assert.ok(fraction > 0.48 && fraction < 0.6, 'bar seeks directly')
     await position(0, fraction)
-    await shot('Route-jump')
+    await shot(expanded ? 'Across-downtown' : 'Route-jump')
     const [cx, cy] = (await stats()).routePixels
     assert.ok(cx > 0 && cx < width && cy > 0 && cy < height)
     // A desktop pan or a mobile pan from keyboard moves the route away from center.
@@ -120,6 +146,16 @@ async function check(width, height) {
     await click('Close route preview')
     await page.waitForFunction(() => window.metrics.routePoint.length === 0)
     assert.equal(await page.getByLabel('Quick trip actions').count(), 1)
+    if (expanded) {
+      await page.reload()
+      await page.waitForFunction(() => window.metrics?.frames > 5)
+      await click('Explore map')
+      const jump = page.getByLabel('Jump to a landmark')
+      assert.equal(await jump.locator('option:enabled').count(), 12)
+      await jump.selectOption('way/23888253')
+      await page.getByRole('heading', { name: 'Millennium Park', exact: true }).first().waitFor()
+      await shot('Millennium-Park')
+    }
     assert.deepEqual(errors, [])
     assert.deepEqual(outbound, [])
     console.log(width, 'passed', track[0].meters, 'm', far.details)
@@ -140,6 +176,8 @@ async function check(width, height) {
 try {
   await check(1380, 900)
   await check(390, 844)
+  await check(1380, 900, true)
+  await check(390, 844, true)
 } finally {
   await browser.close()
 }

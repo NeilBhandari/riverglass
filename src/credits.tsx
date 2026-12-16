@@ -1,4 +1,5 @@
 import compressionLicense from '../node_modules/fflate/LICENSE?raw'
+import streets from './data/streets.json' with { type: 'json' }
 import pedestrian from './data/pedestrian.json' with { type: 'json' }
 import chronoLicense from '../node_modules/chrono-node/LICENSE.txt?raw'
 import licenses from '../licenses/NOTICE.txt?raw'
@@ -17,6 +18,7 @@ function downloadData() {
     city,
     walk,
     pedestrian,
+    streets,
   })
   const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }))
   const a = document.createElement('a')
@@ -76,9 +78,13 @@ export function Credits({ close }: { close: () => void }) {
           <a {...external} href="https://opendatacommons.org/licenses/odbl/1-0/">
             ODbL 1.0
           </a>
-          . The local extract was processed on December 16, 2026. Buildings use tagged heights, a 3 m per
-          floor estimate or a 12 m display default. Façades, roofs, colors, tree shapes and bridge
-          elevations are illustrative.
+          . The downtown expansion uses the{' '}
+          <a {...external} href="https://download.bbbike.org/osm/bbbike/Chicago/">
+            BBBike Chicago extract
+          </a>
+          , processed on December 16, 2026. Buildings use tagged heights, a 3 m per floor estimate or a
+          12 m display default. Façades, roofs, colors, tree shapes and bridge elevations are
+          illustrative.
         </p>
         <button className="next" onClick={downloadData}>
           Download map and route data · ODbL
@@ -86,8 +92,10 @@ export function Credits({ close }: { close: () => void }) {
         <p>
           The self-guided walk uses an approximate {walk.engine} pedestrian route. Dashes show parts
           hidden behind buildings. The estimate excludes stops. It includes stairs and does not check
-          closures. Hotel listings are map records and may be outdated. Rates and availability are
-          unknown.
+          closures. For itinerary walks, Riverglass uses saved Valhalla routes in the original district
+          and searches nearby mapped paths for other trips. Pins connect to nearby street points.
+          Entrances, access and current conditions may differ. Hotel listings are map records and may be
+          outdated. Rates and availability are unknown.
         </p>
         <p>
           Riverglass uses the procedural geometry and window shaders from{' '}

@@ -16,8 +16,8 @@ test('local projection compared with WGS84 Geod.inv east/south reference vectors
     assert.ok(Math.hypot(x - reference[i][0], z - reference[i][1]) < 0.05)
   })
 })
-test('342 unique selectable outlines and all volumes round-trip', () => {
-  assert.equal(buildings.size, 342)
+test('1,318 unique selectable outlines and all volumes round-trip', () => {
+  assert.equal(buildings.size, 1318)
   for (const b of city.buildings) {
     assert.ok(b.rings.some((p) => contains(p, b.center)))
     for (const v of [b, ...b.parts]) {
@@ -66,10 +66,12 @@ test('courtyards are excluded, overlaps require explicit resolution', () => {
   assert.ok(placesByBuilding.get(stops[2].id).length > 1)
 })
 test('hotel inventory stays grounded, incomplete data remains missing', () => {
-  assert.equal(hotels.length, 54)
-  assert.equal(hotels.filter((i) => i.building).length, 52)
+  assert.equal(hotels.length, 91)
+  assert.equal(hotels.filter((i) => i.building).length, 89)
   assert.ok(
-    hotels.every((i) => !('price' in i) && (!i.place.site || new URL(i.place.site).protocol === 'https:')),
+    hotels.every(
+      (i) => !('price' in i) && (!i.place.site || new URL(i.place.site).protocol === 'https:'),
+    ),
   )
   assert.equal(results('Wrigley Building')[0].id, stops[2].id)
   assert.equal(results('no such address qvlm').length, 0)

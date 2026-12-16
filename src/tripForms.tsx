@@ -11,7 +11,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { after } from '../shared/stay.ts'
-import { getItem, hotels, readSaved, results, type Item } from './discovery.ts'
+import { getItem, hotels, landmarkNames, readSaved, results, type Item } from './discovery.ts'
 import {
   category,
   clock,
@@ -121,7 +121,7 @@ export function Finder({
 }) {
   const [search, setSearch] = useState(query)
   const [tab, setTab] = useState('Sights')
-  const q = norm(search)
+  const q = landmarkNames(norm(search))
   const saved = readSaved()
   const food = (x: Item) => ['restaurant', 'cafe'].includes(x.kind)
   const matches = (x: Item) =>

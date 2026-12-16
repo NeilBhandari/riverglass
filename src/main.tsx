@@ -47,6 +47,17 @@ import type { TripLayer } from './dayRoute.ts'
 import { Planner } from './planner.tsx'
 import { useStays } from './stays.tsx'
 
+const landmarks = [
+  'way/380868216',
+  'way/23888253',
+  'way/137060274',
+  'relation/1870546',
+  'way/224231352',
+  'way/28293211',
+  'relation/15899437',
+  'way/126978545',
+  ...stops.map((b) => b.id),
+].map(getItem)
 const tabs = ['Explore', 'Hotels', 'Saved'] as const
 type Tab = (typeof tabs)[number]
 const stopIndex = (item: Item) => stops.findIndex((b) => b.id === item.id)
@@ -176,12 +187,12 @@ function App() {
     }
     engine.current?.mode(index)
   }
-  function select(item?: Item) {
+  function select(item?: Item, animate = true) {
     if (item) {
       setDetail(item)
       setClosed(false)
       setWide(false)
-      engine.current?.focus(item.building, item.building ? undefined : item.point)
+      engine.current?.focus(item.building, item.building ? undefined : item.point, animate)
     } else {
       setDetail(undefined)
       engine.current?.focus()
@@ -382,7 +393,12 @@ function App() {
             {b.address}
           </p>
         )}
-        {!b && <p>Map point only. No unique building match.</p>}
+        {!b &&
+          (item.kind === 'park' ? (
+            <p>The pin marks a point inside the park. Entrances may vary.</p>
+          ) : (
+            <p>Map point only. No unique building match.</p>
+          ))}
         {item.kind === 'hotel' && stays.details(item)}
         {item.place?.site && (
           <a className="link" href={item.place.site} {...external}>
@@ -565,6 +581,25 @@ function App() {
                     <div className={'scroll ' + (featured ? 'featured' : '')} key={tab + query}>
                       {featured ? (
                         <div className="intro">
+                          <label className="landmark-jump">
+                            <MapPin size={15} /> Jump to a landmark <ChevronDown size={15} />
+                            <select
+                              aria-label="Jump to a landmark"
+                              value=""
+                              onChange={(event) => {
+                                if (event.target.value) select(getItem(event.target.value), false)
+                              }}
+                            >
+                              <option value="" disabled>
+                                Choose a Chicago landmark
+                              </option>
+                              {landmarks.map((item) => (
+                                <option value={item.id} key={item.id}>
+                                  {item.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
                           <small>Self-guided walk</small>
                           <h1>Riverfront icons</h1>
                           <div className="facts">

@@ -1,3 +1,4 @@
+import { streetIds, streetLeg } from './streetRouting.ts'
 import { gunzipSync, strFromU8 } from 'fflate'
 import data from './data/pedestrian.json' with { type: 'json' }
 import type { Point } from './geo.ts'
@@ -35,7 +36,7 @@ export function walkingLeg(from?: string, to?: string) {
   if (from === to) return { minutes: 0, meters: 0, points: [] as Point[] }
   const i = index.get(from),
     j = index.get(to)
-  if (i === undefined || j === undefined) return
+  if (i === undefined || j === undefined) return streetLeg(from, to)
   // Only decompress rows needed by the currently displayed day.
   let row = cache.get(i)
   if (!row) {
@@ -49,4 +50,5 @@ export function walkingLeg(from?: string, to?: string) {
   return { minutes: Math.ceil(entry[0] / 60), meters: entry[1], points: decode(entry[2]) }
 }
 
-export const routedIds = data.ids
+export const routedIds = [...new Set([...data.ids, ...streetIds])]
+export const coreIds = new Set(data.ids)

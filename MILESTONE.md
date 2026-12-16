@@ -1,5 +1,7 @@
 # Milestone 1 · Chicago River district
 
+These measurements describe the original 1.095 km² demo. See the [current map and routing data](README.md) for the expanded district.
+
 Tested December 16, 2026. This is a development prototype. The skyline, map, walk, conversational trip brief and multi-day itinerary editor work offline. The local Worker includes Groq and Cloudflare Workers AI adapters. Live inventory, a developer profile and production deployment remain future work.
 
 ## Upstream investigation

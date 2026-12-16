@@ -18,8 +18,11 @@ export type Building = Volume & {
 }
 export type Place = { id: string; type: string; point: Point; site: string; name: string }
 export type City = {
+  sha256: string
+  coreSha256: string
   origin: Point
   bounds: [number, number, number, number]
+  groundBounds?: [number, number, number, number]
   buildings: Building[]
   water: Polygon[]
   greens: Polygon[]
@@ -70,8 +73,17 @@ export function height(v: Volume) {
 export function extent(b: Building, v: Volume) {
   let top = height(v)
   // A parent outline may carry the maximum height while parts describe the setbacks.
-  if (v === b && b.parts.length > 1 && b.levels && Math.max(...b.parts.map(height)) >= top) {
-    top = Math.min(top, b.levels * 3, Math.max(3, Math.min(...b.parts.map(height))))
+  if (
+    v === b &&
+    b.parts.length > 1 &&
+    Math.max(...b.parts.map(height)) >= top &&
+    b.parts.some((p) => p.base === 0)
+  ) {
+    top = Math.min(
+      top,
+      b.levels ? b.levels * 3 : top,
+      Math.max(3, Math.min(...b.parts.filter((p) => p.base === 0).map(height))),
+    )
   }
   return { top, base: wallBase({ min_height: v.base }, top) }
 }

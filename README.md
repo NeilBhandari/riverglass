@@ -1,8 +1,8 @@
 # Riverglass · Chicago
 
-Explore downtown Chicago in 3D, change the light from noon to night, and plan a trip while you move through the city. This prototype covers about 1.095 km² along the Chicago River. It uses local map data and works without API keys.
+Explore downtown Chicago in 3D, change the light from noon to night, and plan a trip while you move through the city. The current 4.38 km² downtown area reaches from Willis Tower and the Art Institute through the Loop and north across the river. It uses local map data and works without API keys.
 
-![Riverglass skyline at sunset](qa/Sunset.png)
+![The Loop from Millennium Park at sunset](qa/Downtown.png)
 
 ## Run locally
 
@@ -17,7 +17,7 @@ Run `npm run build` to generate a self-contained `dist/index.html` for offline u
 
 ## Explore Chicago
 
-**Start with the skyline.** Drag to orbit or use the arrow keys. Choose the left and right buttons to switch among three viewpoints. Scrub the bottom slider from noon to 10 PM, or select **Day**, **Sunset** or **Night**. When reduced motion is enabled, lighting and viewpoint changes are immediate. The light and clock are illustrative. The model covers one downtown district.
+**Start with the skyline.** Drag to orbit or use the arrow keys. Choose the left and right buttons to switch among five viewpoints. Scrub the bottom slider from noon to 10 PM, or select **Day**, **Sunset** or **Night**. When reduced motion is enabled, lighting and viewpoint changes are immediate. The light and clock are illustrative. The two newest views look over Millennium Park and Willis Tower.
 
 **Plan my trip.** Open the conversational [trip planner](PLANNER.md), describe your Chicago visit and edit the details it picks up. Drag or zoom the city, change the lighting and switch views as you chat. The standalone file works on device. The local Worker includes Groq and Cloudflare Workers AI adapters. For Windows setup, open **Set up AI.cmd** and then **Start Chicago.cmd**. Keep your credentials private.
 
@@ -27,19 +27,19 @@ Run `npm run build` to generate a self-contained `dist/index.html` for offline u
 
 ![Reviewing a proposed change in Chicago](qa/Trip-edit-preview.png)
 
-**Explore the map.** Select **Explore map** to open the travel guide. The sky stays visible above the district when you zoom out. Switch between **Day**, **Sunset** and **Night** using the same lighting presets. Zoom in again to bring the streets into view. Click a building in either view or use **/** to search for Wrigley Building. Choose **Preview walk** to follow an approximate, stair-inclusive route between four mapped entrances. The player supports pause, skip, previous, replay and exit. Drag to pan, right-drag to orbit and use the wheel to zoom. Use the settings button to reduce rendering quality. The **Skyline** button returns to the low-angle views. Mobile devices can expand the bottom sheet. The information button includes attribution and an ODbL data download.
+**Explore the map.** Select **Explore map** to open the travel guide. Use **Jump to a landmark** to go straight to any of 12 places, or search for “The Bean” to find Cloud Gate. The planner recognizes “Sears Tower” as Willis Tower. The sky stays visible above the district when you zoom out. Switch between **Day**, **Sunset** and **Night** using the same lighting presets. Zoom in again to bring the streets into view. Click a building in either view or use **/** to search for Wrigley Building. Choose **Preview walk** to follow an approximate, stair-inclusive route between four mapped entrances. The player supports pause, skip, previous, replay and exit. Drag to pan, right-drag to orbit and use the wheel to zoom. Use the settings button to reduce rendering quality. The **Skyline** button returns to the low-angle views. Mobile devices can expand the bottom sheet. The information button includes attribution and an ODbL data download.
 
 ## Website setup
 
 Hosting is separate from this repository. The [deployment guide](DEPLOY.md) covers connecting a custom domain to the optional AI Worker on Cloudflare. Keep `worker/.env` private.
 
-**Follow a route.** Choose a walk in the itinerary, then tap any point on the line or distance bar to jump there. Play previews the path and stops at unmapped gaps. [See the mobile controls](qa/Route-jump-390.png).
+**Follow a route.** Choose a walk in the itinerary, then tap any point on the line or distance bar to jump there. Play previews the path and stops at unmapped gaps. [See the mobile route from Willis Tower to Tribune Tower](qa/Across-downtown-390.png).
 
 **Cloudflare site build.** The planned home is `neilbhandari.net/riverglass`. See the [domain build and verification steps](DEPLOY.md). This repository does not publish the portfolio.
 
 ## Hotel sandbox
 
-Choose **Explore map** and then **Hotels** to rank 54 map listings by straight-line distance from any of the four stops. The standalone file stays offline. For the local Worker, follow the [sandbox setup and test results](SANDBOX.md). After `npm ci`, use `npm run sandbox` to start the local edition at [127.0.0.1 on port 8787](http://127.0.0.1:8787/). Sandbox rates require your own sandbox key in the private Worker file. The production credential format is blocked.
+Choose **Explore map** and then **Hotels** to rank 91 map listings by straight-line distance from any of the four stops. The standalone file stays offline. For the local Worker, follow the [sandbox setup and test results](SANDBOX.md). After `npm ci`, use `npm run sandbox` to start the local edition at [127.0.0.1 on port 8787](http://127.0.0.1:8787/). Sandbox rates require your own sandbox key in the private Worker file. The production credential format is blocked.
 
 ## Build and test
 
@@ -82,15 +82,22 @@ The [checks workflow](.github/workflows/checks.yml) runs lint, tests, a local Wo
 
 ## Regenerating the data
 
-The included [district](src/data/chicago.json), [walk](src/data/walk.json) and [route table](src/data/pedestrian.json) are sufficient to rebuild the website offline after installing packages. For a new data snapshot use Python 3.12 in a virtual environment, install [scripts/requirements.txt](scripts/requirements.txt), and provide a local OSM XML file covering the specified area. No automatic public map download runs during build or CI.
+The included [district](src/data/chicago.json), [walk](src/data/walk.json), [route table](src/data/pedestrian.json) and [street graph](src/data/streets.json) are sufficient to rebuild the website offline after installing packages. For a new data snapshot use Python 3.12 in a virtual environment, install [scripts/requirements.txt](scripts/requirements.txt), and provide the [original downtown XML](MILESTONE.md) and a [BBBike Chicago PBF](https://download.bbbike.org/osm/bbbike/Chicago/). Use a fresh filename for the clipped XML. No automatic public map download runs during build or CI.
 
 ```sh
 python -m pip install -r scripts/requirements.txt
 python scripts/prepare.py path/to/chicago.osm
 python scripts/route.py path/to/chicago.osm --planner
+python scripts/clip.py path/to/Chicago.osm.pbf path/to/central.osm
+python scripts/prepare.py path/to/central.osm --expanded path/to/chicago.osm
+python scripts/footpaths.py path/to/central.osm
 ```
 
 With `--planner`, the router also generates a table of walking paths between 274 mapped destinations. This snapshot has 74,800 directed routes. Row and column order follow `ids`. Each base64-encoded, gzip-compressed JSON row stores a list of [seconds, metres, polyline6] values with null for missing routes. The offline app decompresses only the origins it needs.
+
+The first two commands after installation rebuild the original district and its Valhalla table. Skip those two to keep the bundled table. The remaining commands clip the regional file with an extra routing buffer of about 300 m, rebuild the model and preserve older stops by ID. The December 12, 2026 Chicago PBF had SHA-256 `733f1509fe6346430b63dd5283db7636dbf7b9ccd046abc09b55b7fd568f50be`. Both XML hashes are recorded in the expanded district file.
+
+The model includes streets for about 120 m beyond the building district. All nodes in the walk network stay within this rendered area. The graph connects 1,184 locations through 15,264 nodes and 34,594 directed links. [The on-device router](src/streetRouting.ts) uses A* when a trip extends beyond the original table, with a cache of 128 legs. It connects map points within 65 m of a reachable node and uses only shared OSM nodes for path connections. Street points can differ from entrances. The estimated times assume 1.32 m/s on level paths, 0.8 m/s on steps and 9 seconds at signals. The estimates omit current closures and accessibility checks. The model and graph load up front. Roof detail and trees change with the camera and route.
 
 The first script produces WGS84 polygon rings with holes, point records and centerlines in compact JSON. The second converts the same XML to an OSM PBF in a temporary directory, builds local tiles and invokes the Valhalla pedestrian router. The checked-in snapshot is pinned by the source SHA-256 in the district JSON. Upstream map edits may change entrance IDs or geometry. Review changes, rerun tests and update snapshot assertions where warranted.
 

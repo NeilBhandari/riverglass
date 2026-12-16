@@ -26,7 +26,8 @@ const shot = (p, file) => p.screenshot({ path: 'qa/' + file + '.png' })
 const button = (p, name) => p.getByRole('button', { name, exact: true })
 const click = (p, name) => button(p, name).click()
 const wait = (p, ms = 1250) => p.waitForTimeout(ms)
-const info = (p) => p.evaluate(() => ({ ...window.metrics, usedHeap: performance.memory?.usedJSHeapSize }))
+const info = (p) =>
+  p.evaluate(() => ({ ...window.metrics, usedHeap: performance.memory?.usedJSHeapSize }))
 try {
   const page = await setup(1440, 900)
   await wait(page, 2000)
@@ -52,6 +53,12 @@ try {
   await click(page, 'Day')
   await wait(page, 1800)
   await shot(page, 'East')
+  await click(page, 'Next viewpoint')
+  await wait(page, 1810)
+  assert.match(await page.locator('.sky-caption').innerText(), /Millennium Park/)
+  await click(page, 'Next viewpoint')
+  await wait(page, 1810)
+  assert.match(await page.locator('.sky-caption').innerText(), /Willis Tower/)
   await click(page, 'Next viewpoint')
   await wait(page, 1810)
   assert.match(await page.locator('.sky-caption').innerText(), /West along/)
@@ -124,7 +131,7 @@ try {
   assert.equal(await page.locator('.row').count(), 1)
   await click(page, 'Unsave Chicago Theatre')
   await click(page, 'Hotels')
-  assert.equal(await page.locator('.row').count(), 54)
+  assert.equal(await page.locator('.row').count(), 91)
   await wait(page, 400)
   await shot(page, 'Hotels')
   const hotelOverlap = await page.evaluate(() => {
@@ -158,7 +165,7 @@ try {
   await click(page, 'Download map and route data · ODbL')
   const file = await download
   const data = JSON.parse(readFileSync(await file.path(), 'utf8'))
-  assert.equal(data.city.buildings.length, 342)
+  assert.equal(data.city.buildings.length, 1318)
   await click(page, 'Close information')
   await click(page, 'Collapse guide')
   const original = (await info(page)).markers

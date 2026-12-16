@@ -1014,3 +1014,31 @@ pre {
     display: none;
   }
 }
+
+.landmark-jump {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 12px;
+  margin: -7px 0 19px;
+  background: var(--mist);
+  color: var(--blue);
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.landmark-jump svg:last-of-type { margin-left: auto; }
+.landmark-jump:hover, .landmark-jump:focus-within { box-shadow: inset 0 0 0 1px var(--blue); }
+.landmark-jump select {
+  cursor: pointer;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  font-size: 16px;
+}
+@media (max-width:900px) {
+  .landmark-jump { margin: 0 0 9px; padding: 8px 11px; }
+}

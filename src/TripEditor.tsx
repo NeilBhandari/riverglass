@@ -310,6 +310,7 @@ export function TripEditor({
         'Live music',
         'Shopping',
         'Art & museums',
+        'Outdoors',
       ].includes(x),
   )
   const manualNotes = [

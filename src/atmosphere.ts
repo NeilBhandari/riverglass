@@ -27,7 +27,7 @@ uniform vec4 mapFrame;
 uniform mat4 projectionMatrix;
 uniform vec2 bearing;
 uniform vec3 highSky, lowSky, horizon, vapor, sun, haze;
-uniform float night, gold;
+uniform float night, gold, aerial;
 float hash(vec2 p){
   vec3 h=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));
   h+=dot(h,h.yzx+19.19);
@@ -43,6 +43,13 @@ void main(){
   // The steep aerial camera would point below the horizon. Give the sky its own
   // lens centred over the usable map area while retaining the orbit's azimuth.
   vec2 screen=screenRay.xy/screenRay.z;
+  float opacity=1.;
+  #ifdef AERIAL_HAZE
+    // Soften the far edge of the finite district where it meets the sky.
+    float band=(screen.y-mapFrame.y)/(1.-mapFrame.y);
+    opacity=aerial*smoothstep(.27,.66,band);
+    if(opacity<=.001)discard;
+  #endif
   vec2 lens=(screen-mapFrame.xy)*vec2(projectionMatrix[1][1]/projectionMatrix[0][0],1.)*mapFrame.z;
   vec3 wide=vec3(-bearing.y + lens.x*bearing.x, lens.y, -bearing.x - lens.x*bearing.y);
   d=normalize(mix(d,normalize(wide),mapFrame.w));
@@ -83,7 +90,7 @@ void main(){
     lowerSky=mix(haze,air,mapFrame.w);
   }
   sky=mix(sky,lowerSky,smoothstep(0.,.18,-d.y));
-  gl_FragColor=sRGBTransferEOTF(vec4(sky,1.));
+  gl_FragColor=sRGBTransferEOTF(vec4(sky,opacity));
   #include <colorspace_fragment>
 }`
 export function createAtmosphere(
@@ -103,6 +110,7 @@ export function createAtmosphere(
     sun: { value: new T.Vector3() },
     night: { value: 0 },
     gold: { value: 0 },
+    aerial: { value: 0 },
   }
   const dome = new T.Mesh(
     new T.SphereGeometry(1, 32, 16),
@@ -117,7 +125,27 @@ export function createAtmosphere(
   dome.frustumCulled = false
   dome.renderOrder = 900
   scene.add(dome)
-  function frame(camera: T.PerspectiveCamera, angle: number, horizon: number) {
+  // Shade only pixels occupied by distant map geometry in the upper band.
+  // The dome already supplies the open sky. Skip the pass for close views.
+  const veil = new T.Mesh(
+    dome.geometry,
+    new T.ShaderMaterial({
+      uniforms,
+      vertexShader,
+      fragmentShader,
+      defines: { AERIAL_HAZE: 1 },
+      transparent: true,
+      side: T.BackSide,
+      depthWrite: false,
+      depthFunc: T.GreaterDepth,
+    }),
+  )
+  veil.frustumCulled = false
+  veil.renderOrder = 901
+  scene.add(veil)
+  function frame(camera: T.PerspectiveCamera, angle: number, horizon: number, wide: number) {
+    uniforms.aerial.value = wide
+    veil.visible = wide > 0
     const blend = 1 - T.MathUtils.smoothstep(camera.fov, 37, 57)
     const centerX = -camera.projectionMatrix.elements[8]
     uniforms.mapFrame.value.set(centerX, 1 - 2 * horizon, 0.316 / horizon, blend)
@@ -160,7 +188,8 @@ export function createAtmosphere(
       Math.max(0.25, 1.2 - (hour - 12) * 0.15),
       0.68 + 0.27 * Math.sin(angle),
     )
-    if (hour >= 19) sun.position.lerp(new T.Vector3(0.55, 0.84, -0.5), T.MathUtils.smoothstep(hour, 19, 21))
+    if (hour >= 19)
+      sun.position.lerp(new T.Vector3(0.55, 0.84, -0.5), T.MathUtils.smoothstep(hour, 19, 21))
     sun.position.normalize().multiplyScalar(1060)
     return { night, gold, reflection: color(2).convertSRGBToLinear() }
   }

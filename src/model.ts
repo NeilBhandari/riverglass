@@ -6,7 +6,7 @@ import {
   autoFacadeName,
   DYNAMIC_FACADE_STYLES,
 } from './upstream/facade_dynamic.js'
-import { shapeFromLocalPolygon, ROAD_WIDTH_BY_CLASS, treeCrownGeometry } from './upstream/surfaces.js'
+import { shapeFromLocalPolygon, ROAD_WIDTH_BY_CLASS } from './upstream/surfaces.js'
 import { detailTiles } from './detailTiles.ts'
 import { riverReflection } from './river.ts'
 import { city, local, stops } from './district.ts'
@@ -156,6 +156,7 @@ export function buildModel(scene: T.Scene) {
     pick,
     batches,
     detail,
+    populate: ground.populate,
     clock: ground.clock,
     reflections(on: boolean) {
       ground.surface.visible = !on
@@ -185,7 +186,7 @@ export function buildModel(scene: T.Scene) {
 }
 
 function terrain(scene: T.Scene) {
-  const [w, s, e, n] = city.bounds
+  const [w, s, e, n] = city.groundBounds ?? city.bounds
   const [x0, z0] = local([w, s]),
     [x1, z1] = local([e, n])
   const base = new T.Mesh(
@@ -211,6 +212,9 @@ function terrain(scene: T.Scene) {
   layer(city.water, '#249caf', 0.38)
   layer(city.bridges, '#b5ab9d', 0.69)
   const surfaces = ROAD_WIDTH_BY_CLASS as Record<string, number>
+  // Batch the road strips directly. Creating a Three.js geometry per strip
+  // caused tens of thousands of short-lived objects at district startup.
+  const streets = new Map<string, number[]>()
   function strip(start: Point, end: Point, width: number, y: number, color: string, offset = 0) {
     const [a, b] = start,
       [c, d] = end
@@ -225,10 +229,8 @@ function terrain(scene: T.Scene) {
       r = at(0, width / 2),
       u = at(1, -width / 2),
       v = at(1, width / 2)
-    const g = new T.BufferGeometry()
-    g.setAttribute('position', new T.Float32BufferAttribute([...l, ...u, ...v, ...l, ...v, ...r], 3))
-    g.computeVertexNormals()
-    add(color, g)
+    if (!streets.has(color)) streets.set(color, [])
+    streets.get(color)!.push(...l, ...u, ...v, ...l, ...v, ...r)
   }
   const lights: number[] = []
   const rail: T.Matrix4[] = []
@@ -278,6 +280,12 @@ function terrain(scene: T.Scene) {
   }
   const dots = new T.BufferGeometry()
   dots.setAttribute('position', new T.Float32BufferAttribute(lights, 3))
+  for (const [color, coords] of streets) {
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute('position', new T.Float32BufferAttribute(coords, 3))
+    geometry.computeVertexNormals()
+    add(color, geometry)
+  }
   const streetlights = new T.Points(
     dots,
     new T.ShaderMaterial({
@@ -360,23 +368,57 @@ function terrain(scene: T.Scene) {
     scene.add(mesh)
   }
   const leaves = new T.InstancedMesh(
-    treeCrownGeometry('compact'),
+    new T.IcosahedronGeometry(1, 0),
     new T.MeshStandardMaterial({ flatShading: true }),
     city.trees.length,
   )
   const trunks = new T.InstancedMesh(
-    new T.CylinderGeometry(0.27, 0.35, 5, 5),
+    new T.CylinderGeometry(0.27, 0.35, 5, 4, 1, true),
     new T.MeshStandardMaterial({ color: '#8d7256' }),
     city.trees.length,
   )
-  city.trees.forEach((p, i) => {
-    const [x, z] = local(p),
-      r = 2.2 + 1.5 * Math.sin(i * 17) ** 2
-    leaves.setMatrixAt(i, new T.Matrix4().makeScale(r, 1.2 * r, r).setPosition(x, 4 + r * 0.55, z))
-    leaves.setColorAt(i, new T.Color(['#80a549', '#588954', '#73a368', '#96b559'][i % 4]))
-    trunks.setMatrixAt(i, new T.Matrix4().makeTranslation(x, 2.5, z))
+  // Reuse two instance buffers as the camera crosses 180 m blocks. The
+  // miniature overview uses a sparse canopy, with trunks only at close range.
+  const trees = city.trees.map(local)
+  const colors = ['#80a549', '#588954', '#73a368', '#96b559'].map((x) => new T.Color(x))
+  const mat = new T.Matrix4()
+  const grid = new Map<string, number[]>()
+  trees.forEach(([x, z], i) => {
+    const key = Math.floor(x / 180) + ',' + Math.floor(z / 180)
+    if (!grid.has(key)) grid.set(key, [])
+    grid.get(key)!.push(i)
   })
+  let last = ''
+  function populate([x, z]: Point, range: number) {
+    const wide = range >= 1100
+    const ix = Math.floor(x / 180),
+      iz = Math.floor(z / 180)
+    const radius = Math.max(2, Math.ceil(range / 180))
+    const key = wide ? 'wide' : ix + ',' + iz + ',' + radius
+    if (key === last) return
+    last = key
+    let count = 0
+    const plant = (i: number) => {
+      const [x, z] = trees[i],
+        r = 2.2 + 1.5 * Math.sin(i * 17) ** 2
+      leaves.setMatrixAt(count, mat.makeScale(r, 1.2 * r, r).setPosition(x, 4 + r * 0.55, z))
+      leaves.setColorAt(count, colors[i % 4])
+      if (!wide) trunks.setMatrixAt(count, mat.makeTranslation(x, 2.5, z))
+      count++
+    }
+    if (wide) {
+      for (let i = 0; i < trees.length; i += 2) plant(i)
+    } else
+      for (let a = ix - radius; a <= ix + radius; a++)
+        for (let b = iz - radius; b <= iz + radius; b++) grid.get(a + ',' + b)?.forEach(plant)
+    leaves.count = count
+    trunks.count = wide ? 0 : count
+    trunks.visible = !wide
+    leaves.instanceMatrix.needsUpdate = trunks.instanceMatrix.needsUpdate = true
+    if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true
+    leaves.frustumCulled = trunks.frustumCulled = false
+  }
   leaves.castShadow = leaves.receiveShadow = true
   scene.add(leaves, trunks)
-  return { water, clock, river, surface, lanes, streetlights }
+  return { water, clock, river, surface, lanes, streetlights, populate }
 }

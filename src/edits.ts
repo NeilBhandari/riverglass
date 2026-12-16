@@ -1,5 +1,5 @@
 import type { Intent } from '../shared/edits.ts'
-import { getItem, hotels, distance, type Item } from './discovery.ts'
+import { getItem, hotels, landmarkNames, distance, type Item } from './discovery.ts'
 import { offsetMinutes, parseDay, parseDuration, parseTime, stopNumber } from './editLanguage.ts'
 import {
   category,
@@ -53,6 +53,7 @@ function matchCategory(q: string) {
   if (/^(?:cafe|coffee|coffee (?:stop|shop|break)|espresso|breakfast|tea)$/.test(q)) return 'Café'
   if (/^(?:(?:lunch|dinner|food|brunch|meal|restaurant)(?: (?:spot|stop|place))?|place to eat)$/.test(q))
     return 'Restaurant'
+  if (/^(?:park|outdoors|garden)$/i.test(q)) return 'Outdoors'
   if (/^(?:museum|art|art gallery|art museum|gallery|museums)$/.test(q)) return 'Art & museums'
   if (/^(?:sight|landmark|architecture|building|skyscraper)$/.test(q)) return 'Architecture'
   if (/^(?:music|live music|blues|jazz)$/.test(q)) return 'Live music'
@@ -68,7 +69,7 @@ function findPlace(
   index: number,
   id?: string,
 ): Question | Item {
-  const q = clean(raw).replace(/^(?:hotel|stay) (?:in|near|at) /, '')
+  const q = landmarkNames(clean(raw)).replace(/^(?:hotel|stay) (?:in|near|at) /, '')
   const cat = matchCategory(q)
   const stops = p.days[n]?.stops ?? []
   const nearby = stops[index - 1]?.id ?? stops[index + 1]?.id ?? stayOn(p, n)?.id ?? stayOn(p, n - 1)?.id
@@ -113,7 +114,7 @@ function target(
   if (!all.length) return ask('Day ' + n + ' has no stops yet. Try “Add a café on day ' + n + '”.')
   const number = stopNumber(raw, all.length)
   if (number !== undefined && all[number - 1]) return number - 1
-  const q = clean(raw)
+  const q = landmarkNames(clean(raw))
   const cat = matchCategory(q)
   const exact = all.filter((s) => s.name === q)
   const matches =
@@ -354,7 +355,7 @@ export function resolveEdit(p: Plan, current: number, intent: Intent, pick: Choi
               a.id &&
               a.time === undefined &&
               a.price === undefined &&
-              !clean(p.profile.must ?? '').includes(clean(nameOf(a)))
+              !clean(landmarkNames(p.profile.must ?? '')).includes(clean(nameOf(a)))
                 ? i
                 : best,
             -1,
