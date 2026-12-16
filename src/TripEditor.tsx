@@ -1,0 +1,734 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import {
+  ArrowUp,
+  BedDouble,
+  Bookmark,
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Footprints,
+  GripVertical,
+  MapPin,
+  Minus,
+  Pencil,
+  Plus,
+  Sparkles,
+  Undo2,
+  Wallet,
+  X,
+} from 'lucide-react'
+import { type Item, getItem } from './discovery.ts'
+import {
+  colorFor,
+  costOf,
+  gaps,
+  labelOf,
+  moveStop,
+  nameOf,
+  schedule,
+  type Plan,
+  type StayBlock,
+} from './itinerary.ts'
+import {
+  calendar,
+  cash,
+  clock,
+  EditPlace,
+  type EditView,
+  DayInput,
+  PriceInput,
+  amount,
+} from './tripForms.tsx'
+import type { TripLayer } from './dayRoute.ts'
+import './itinerary.css'
+
+export type MapControls = {
+  target?: Item
+  sync: (layer?: TripLayer) => void
+  locate: (item?: Item) => void
+  overview: () => void
+}
+type Props = {
+  plan: Plan
+  open: boolean
+  day: number
+  changeDay: (day: number) => void
+  change: (p: Plan) => void
+  notice: string
+  saved: boolean
+  save: () => void
+  brief: () => void
+  minimize: () => void
+  map: MapControls
+}
+const tabs = ['Itinerary', 'Stays', 'Budget'] as const
+type Tab = (typeof tabs)[number]
+function Leg({ walk }: { walk: ReturnType<typeof schedule>['back'] }) {
+  return (
+    <div className="walk-leg">
+      <Footprints size={13} />
+      {walk
+        ? walk.minutes +
+          ' min walk · ' +
+          (walk.meters < 1000 ? walk.meters + ' m' : (walk.meters / 1000).toFixed(1) + ' km')
+        : 'Travel time unknown'}
+    </div>
+  )
+}
+function spanText(from: number, until: number) {
+  return (
+    'Day ' + from + ' → ' + until + ' · ' + (until - from) + (until - from === 1 ? ' night' : ' nights')
+  )
+}
+export function TripEditor({
+  plan,
+  day,
+  changeDay,
+  change,
+  open,
+  save,
+  saved,
+  notice,
+  brief,
+  minimize,
+  map,
+}: Props) {
+  const [tab, setTab] = useState<Tab>('Itinerary')
+  const [form, setForm] = useState<EditView>()
+  const [jump, setJump] = useState(false)
+  const [jumpTo, setJumpTo] = useState(String(day))
+  const [title, setTitle] = useState(plan.title)
+  const [message, setMessage] = useState('')
+  const [draft, setDraft] = useState('')
+  const [undo, setUndo] = useState<{ plan: Plan; day: number }[]>([])
+  const [flight, setFlight] = useState(String(plan.flights ?? ''))
+  const scroll = useRef<HTMLDivElement>(null)
+  const dragging = useRef<number | null>(null)
+  const p = plan.profile,
+    count = p.days!,
+    currency = p.currency ?? 'USD'
+  const { target, locate, overview, sync } = map
+  const today = useMemo(() => schedule(plan, day), [plan, day])
+  const color = colorFor(day)
+  const bill = costOf(plan)
+  const recordedStop = Object.values(plan.days).some((d) =>
+    d.stops.some((stop) => stop.price !== undefined),
+  )
+  const recordedStay = plan.stays.some((s) => s.rate !== undefined)
+  const uncovered = gaps(plan.stays, count)
+  const showStays = count > 1
+  const unassigned = uncovered.reduce((a, b) => a + b.until - b.from, 0)
+  const activeStop = today.stops.findIndex((x) => x.stop.id === target?.id && !!target)
+  const date = calendar(plan, day)
+  useEffect(() => {
+    if (tab === 'Stays') {
+      sync({
+        ids: plan.stays.flatMap((s) => (s.id ? [s.id] : [])),
+        order: [],
+        paths: [],
+        color: '#1658ed',
+      })
+      return () => sync()
+    }
+    const order = today.stops.map((a) => a.stop.id)
+    const ids = [...order, today.start?.id, today.end?.id].filter((id): id is string => !!id)
+    sync({ ids, order, paths: today.paths, color })
+    return () => sync()
+  }, [today, color, sync, tab, plan.stays])
+  useLayoutEffect(() => {
+    if (scroll.current) scroll.current.scrollTop = 0
+  }, [form, tab, day, jump])
+  useEffect(() => {
+    if (!form && tab === 'Itinerary' && activeStop >= 0)
+      scroll.current?.querySelectorAll('.visit')[activeStop]?.scrollIntoView({ block: 'nearest' })
+  }, [target, form, tab, activeStop])
+  function closeForm() {
+    setForm(undefined)
+    setJump(false)
+    locate()
+  }
+  function section(t: Tab) {
+    closeForm()
+    setTab(t)
+    setMessage('')
+    setDraft('')
+  }
+  function visit(n: number) {
+    if (!Number.isSafeInteger(n) || n < 1 || n > count) {
+      setMessage('Choose a day between 1 and ' + count + '.')
+      return
+    }
+    section('Itinerary')
+    changeDay(n)
+    overview()
+  }
+  function commit(next: Plan, text: string, n = day) {
+    setUndo((h) => [...h.slice(-19), { plan, day }])
+    change(next)
+    setFlight(String(next.flights ?? ''))
+    setMessage(text)
+    changeDay(n)
+    setDraft('')
+    closeForm()
+    overview()
+  }
+  function editStop(index?: number, seed?: Item, query?: string) {
+    setTab('Itinerary')
+    setMessage('')
+    setForm({ kind: 'activity', index, seed: seed ? { id: seed.id } : undefined, query })
+    const id = seed?.id ?? (index === undefined ? undefined : today.stops[index].stop.id)
+    locate(id ? getItem(id) : undefined)
+  }
+  function stayEditor(from: number, until: number, original?: StayBlock, seed?: Item, query?: string) {
+    setTab('Stays')
+    setMessage('')
+    setForm({ kind: 'stay', original, from, until, seed: seed ? { id: seed.id } : undefined, query })
+    const id = seed?.id ?? original?.id
+    locate(id ? getItem(id) : undefined)
+  }
+  function anotherStay(seed?: Item, query?: string) {
+    if (count === 1) {
+      setMessage('Extend your trip in the brief to add an overnight stay.')
+      return
+    }
+    const first = uncovered[0]
+    const from = first?.from ?? Math.min(count - 1, Math.max(day, Math.ceil((count - 1) / 2) + 1))
+    stayEditor(from, first?.until ?? count, undefined, seed, query)
+  }
+  function reply() {
+    const text = draft.trim()
+    if (!text) return
+    setDraft('')
+    const match = text.match(/^(?:(?:go to|show me|show|jump to)\s+)?day\s*(\d+)[.!]?$/i)
+    if (match) return visit(+match[1])
+    if (/^next day$/i.test(text)) return visit(day + 1)
+    if (/^(?:previous|last) day$/i.test(text)) return visit(day - 1)
+    if (/^(?:my |show )?(budget|costs?|expenses)$/i.test(text)) return section('Budget')
+    if (/^(?:my |show )?(hotels?|stays?|lodging)$/i.test(text) && showStays) return section('Stays')
+    if (/^(add |find )?(a |another )?hotel\b/i.test(text))
+      return anotherStay(undefined, text.replace(/^(add |find )?(a |another )?hotel\s*/i, ''))
+    const term = text.replace(/^(?:add|find|let.s add|show me)\s+(?:an? )?/i, '')
+    editStop(undefined, undefined, term)
+  }
+  function stayButton(s: StayBlock, prefix: string) {
+    return (
+      <button
+        className="stay-anchor"
+        onClick={() => {
+          if (s.id) locate(getItem(s.id))
+          else stayEditor(s.from, s.until, s)
+        }}
+      >
+        <BedDouble size={17} />
+        <span>
+          <em>{prefix}</em>
+          {nameOf(s)}
+        </span>
+        <ChevronRight size={15} />
+      </button>
+    )
+  }
+  function openJump() {
+    setJumpTo(String(day))
+    setTitle(plan.title)
+    setJump(true)
+    setForm(undefined)
+    setMessage('')
+  }
+  const extra = target && !form && !jump
+  const overspent = (bill.remaining ?? 0) < 0
+  const unsupported = (p.interests ?? []).filter(
+    (x) =>
+      ![
+        'Open to ideas',
+        'Food',
+        'Architecture',
+        'History',
+        'Live music',
+        'Shopping',
+        'Art & museums',
+      ].includes(x),
+  )
+  const manualNotes = [
+    p.must,
+    p.avoid && 'Avoid ' + p.avoid,
+    p.diet,
+    p.access,
+    p.notes !== 'None' && p.notes,
+  ].filter(Boolean)
+  return (
+    <section
+      className="planner panel-bg itinerary"
+      hidden={!open}
+      aria-label="Chicago itinerary"
+      style={{ '--accent': color } as CSSProperties}
+    >
+      <div className="trip-top">
+        <button className="icon" onClick={brief} title="Trip brief" aria-label="Trip brief">
+          <ChevronLeft size={20} />
+        </button>
+        <button className="trip-title" onClick={openJump} aria-label="Trip name and day">
+          <b>{plan.title}</b>
+          <Pencil size={12} />
+        </button>
+        {undo.length > 0 && !form && !jump && (
+          <button
+            className="icon"
+            aria-label="Undo trip change"
+            title="Undo trip change"
+            onClick={() => {
+              const prev = undo.at(-1)!
+              change(prev.plan)
+              changeDay(prev.day)
+              setFlight(String(prev.plan.flights ?? ''))
+              setUndo(undo.slice(0, -1))
+              setMessage('Undone.')
+              overview()
+            }}
+          >
+            <Undo2 size={16} />
+          </button>
+        )}
+        <button
+          className="trip-save"
+          disabled={!!form || jump}
+          aria-label="Save trip"
+          title="Save trip on this device"
+          onClick={() => {
+            setMessage('')
+            save()
+          }}
+        >
+          {saved ? <Check size={15} /> : <Bookmark size={15} />}
+          {saved ? 'Saved' : 'Save'}
+        </button>
+        <button
+          className="icon"
+          aria-label="Minimize planner"
+          title="Minimize planner"
+          onClick={minimize}
+        >
+          <Minus size={19} />
+        </button>
+      </div>
+      {!form && !jump && (
+        <div className="trip-tabs">
+          {tabs.map((t, i) => {
+            if (t === 'Stays' && !showStays) return null
+            const Icon = [CalendarDays, BedDouble, Wallet][i]
+            return (
+              <button key={t} aria-label={t} aria-pressed={tab === t} onClick={() => section(t)}>
+                <Icon size={15} />
+                {t}
+                {t === 'Stays' && plan.stays.length > 1 && <b>{plan.stays.length}</b>}
+                {t === 'Budget' && overspent && <b className="trip-warn">!</b>}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <div className="trip-scroll" ref={scroll}>
+        {jump ? (
+          <form
+            className="trip-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!title.trim() || /[<>]/.test(title)) {
+                setMessage('Use a short name without angle brackets.')
+                return
+              }
+              visit(+jumpTo)
+              if (plan.title !== title.trim())
+                commit({ ...plan, title: title.trim() }, 'Trip renamed.', +jumpTo)
+            }}
+          >
+            <h2>Which day shall we explore?</h2>
+            <label>
+              Trip name
+              <input required value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            <DayInput label={'Go to day · 1 to ' + count} p={plan} n={jumpTo} set={setJumpTo} />
+            <p>Change your trip length, dates or preferences in the brief.</p>
+            <button type="submit" className="primary">
+              Go to day {jumpTo}
+            </button>
+            <div className="options">
+              <button type="button" onClick={brief}>
+                Edit trip brief
+              </button>
+              <button type="button" onClick={closeForm}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : form ? (
+          <EditPlace
+            plan={plan}
+            day={day}
+            view={form}
+            target={target}
+            commit={commit}
+            back={closeForm}
+            focus={locate}
+          />
+        ) : tab === 'Itinerary' ? (
+          <>
+            <div className="day-nav">
+              <button
+                className="icon"
+                aria-label="Previous day"
+                disabled={day === 1}
+                onClick={() => visit(day - 1)}
+              >
+                <ChevronLeft size={19} />
+              </button>
+              <button className="day-heading" onClick={openJump} aria-label="Jump to day">
+                <b>
+                  Day {day} <span>of {count}</span>
+                </b>
+                <em>{date || p.pace + ' pace'}</em>
+              </button>
+              <button
+                className="icon"
+                aria-label="Next day"
+                disabled={day >= count}
+                onClick={() => visit(day + 1)}
+              >
+                <ChevronRight size={19} />
+              </button>
+            </div>
+            <div className="day-summary">
+              <Sparkles size={15} />
+              <span>
+                {today.stops.length
+                  ? plan.days[day].edited
+                    ? 'Your edits are in. '
+                    : p.pace === 'Relaxed'
+                      ? 'I left some room between stops. '
+                      : p.pace === 'Packed'
+                        ? 'I kept the breaks short. '
+                        : 'Here’s a first pass at your day. '
+                  : 'I’ve left this day open. Pick a place on the map or add your own.'}
+                {today.minutes > 0 && (
+                  <b>
+                    ~{today.minutes} min walking{today.missing ? ' on known legs' : ''}.
+                  </b>
+                )}
+              </span>
+            </div>
+            {today.longWalk && (
+              <p className="trip-warn">
+                One walk takes over 10 minutes. You can swap a stop or arrange a ride.
+              </p>
+            )}
+            {(today.conflict || today.stops.some((s) => s.warnings.length > 0)) && (
+              <p className="trip-warn">
+                {today.conflict
+                  ? 'You’d reach your hotel after midnight.'
+                  : 'Check the marked stops for conflicts.'}
+              </p>
+            )}
+            {today.start && stayButton(today.start, 'Start at')}
+            <div className="timeline">
+              {today.stops.map(({ stop, leg, time, warnings }, i) => {
+                const name = nameOf(stop)
+                return (
+                  <div
+                    className="visit"
+                    key={i}
+                    data-active={!!target && target.id === stop.id}
+                    onDragOver={(e) => {
+                      if (dragging.current !== null) e.preventDefault()
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault()
+                      const source = dragging.current
+                      if (source !== null && source !== i)
+                        commit(moveStop(plan, day, source, day, i), 'Order updated.')
+                      dragging.current = null
+                    }}
+                  >
+                    {(i > 0 || today.start) && <Leg walk={leg} />}
+                    <div className="visit-body">
+                      <span className="num">{i + 1}</span>
+                      <button
+                        className="visit-label"
+                        aria-label={'Locate stop ' + (i + 1) + ' ' + name}
+                        onClick={() => (stop.id ? locate(getItem(stop.id)) : editStop(i))}
+                      >
+                        <em>
+                          {clock(time)} · {stop.duration} min
+                          {stop.price !== undefined
+                            ? ' · ' + cash(stop.price, plan) + (stop.perPerson ? ' each' : '')
+                            : ''}
+                        </em>
+                        <strong>{name}</strong>
+                        <span>
+                          {labelOf(stop)}
+                          {stop.id ? '' : ' · Off map'}
+                        </span>
+                        {warnings.map((x) => (
+                          <span className="trip-warn" key={x}>
+                            {x}
+                          </span>
+                        ))}
+                      </button>
+                      <button
+                        className="icon"
+                        onClick={() => editStop(i)}
+                        aria-label={'Edit stop ' + (i + 1)}
+                        title="Edit or move stop"
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <span
+                        className="handle"
+                        title="Drag to reorder"
+                        draggable
+                        onDragStart={(e) => {
+                          dragging.current = i
+                          e.dataTransfer.effectAllowed = 'move'
+                          e.dataTransfer.setData('text/plain', String(i))
+                        }}
+                        onDragEnd={() => (dragging.current = null)}
+                      >
+                        <GripVertical size={16} />
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+            {today.end && (
+              <>
+                {(today.stops.length > 0 || (today.start && today.start !== today.end)) && (
+                  <Leg walk={today.back} />
+                )}
+                {stayButton(today.end, today.end === today.start ? 'Return to' : 'Stay tonight')}
+              </>
+            )}
+            {day < count && !today.end && (
+              <button
+                className="text-action"
+                onClick={() =>
+                  stayEditor(
+                    day,
+                    uncovered.find((g) => g.from <= day && day < g.until)?.until ?? day + 1,
+                  )
+                }
+              >
+                <BedDouble size={16} />
+                Add tonight’s stay
+              </button>
+            )}
+            <button className="next" onClick={() => editStop()}>
+              <Plus size={16} />
+              Add a stop
+            </button>
+            <p className="trip-small">
+              Suggested times only. Check hours, access and any dietary needs. Walks are approximate and
+              may include stairs.
+              {p.transport !== 'Flexible' && p.transport !== 'Walk'
+                ? ' Other travel modes aren’t timed.'
+                : ''}
+            </p>
+            {unsupported.length > 0 && (
+              <p>
+                I don’t have verified matches for {unsupported.join(', ')} here. Add a stop of your own
+                to include it.
+              </p>
+            )}
+            {manualNotes.length > 0 && <p>For you to check · {manualNotes.join(' · ')}</p>}
+            <button className="text-action" onClick={brief}>
+              Edit dates & preferences
+            </button>
+          </>
+        ) : tab === 'Stays' ? (
+          <>
+            <h2>Where will you stay?</h2>
+            <p>
+              {count - 1} {count === 2 ? 'night' : 'nights'} ·{' '}
+              {unassigned ? unassigned + ' unassigned' : 'All nights covered'}. Choose one base or split
+              your stay. Rates and availability aren’t verified.
+            </p>
+            {p.hotel && p.hotel !== 'Split my stay' && p.hotel !== 'Flexible' && (
+              <p>Your preference · {p.hotel}. Check the match before booking.</p>
+            )}
+            {plan.stays.map((s) => (
+              <div key={s.from} className="stay-block">
+                <button
+                  className="stay-name"
+                  onClick={() => (s.id ? locate(getItem(s.id)) : stayEditor(s.from, s.until, s))}
+                >
+                  <small>{spanText(s.from, s.until)}</small>
+                  <strong>{nameOf(s)}</strong>
+                  {date && (
+                    <span>
+                      {calendar(plan, s.from)} – {calendar(plan, s.until)}
+                    </span>
+                  )}
+                  <span>
+                    {s.rate === undefined ? 'Rate unknown' : cash(s.rate, plan) + ' / night'}
+                    {s.id ? '' : ' · Off map'}
+                  </span>
+                </button>
+                <div className="options">
+                  <button onClick={() => stayEditor(s.from, s.until, s)}>
+                    <Pencil size={13} />
+                    Edit stay
+                  </button>
+                  {s.until - s.from > 1 && (
+                    <button
+                      onClick={() => stayEditor(s.from + Math.ceil((s.until - s.from) / 2), s.until)}
+                    >
+                      Split stay
+                    </button>
+                  )}
+                  <button onClick={() => visit(s.from)}>View day {s.from}</button>
+                </div>
+              </div>
+            ))}
+            {uncovered.map((g) => (
+              <button
+                className="pick-line emphasis"
+                key={g.from}
+                onClick={() => stayEditor(g.from, g.until)}
+              >
+                <Plus size={16} />
+                Assign {spanText(g.from, g.until).toLowerCase()}
+              </button>
+            ))}
+            <button className="primary" onClick={() => anotherStay()}>
+              <Plus size={16} />
+              {plan.stays.length ? 'Add another hotel' : 'Choose a hotel'}
+            </button>
+            <p>
+              Check-in starts a stay. Checkout is the morning you leave. You can change hotels on that
+              same day.
+            </p>
+          </>
+        ) : (
+          <>
+            <h2>How’s the budget looking?</h2>
+            <p>
+              {p.travelers === 1 ? 'Solo trip' : p.travelers + ' travelers'} · {currency} ·{' '}
+              {typeof p.budget === 'number' ? cash(p.budget, plan) + ' trip budget' : 'Flexible budget'}
+            </p>
+            <div className="spend">
+              <em>Known costs</em>
+              <strong>{cash(bill.total, plan)}</strong>
+              {bill.remaining !== undefined && (
+                <b className={overspent ? 'trip-warn' : ''}>
+                  {cash(Math.abs(bill.remaining), plan)}{' '}
+                  {overspent ? 'over budget' : 'left before unknown costs'}
+                </b>
+              )}
+              {bill.missing > 0 && (
+                <p>
+                  Missing prices for {bill.missing} {bill.missing === 1 ? 'item' : 'items'}, including
+                  any unpriced nights in your budget.
+                </p>
+              )}
+            </div>
+            <button className="pick-line" onClick={() => section('Itinerary')}>
+              <CalendarDays size={16} />
+              <span>Stops & meals</span>
+              {recordedStop ? cash(bill.activities, plan) : 'Unknown'}
+              <ChevronRight size={15} />
+            </button>
+            {showStays && (
+              <button className="pick-line" onClick={() => section('Stays')}>
+                <BedDouble size={16} />
+                <span>Hotels{p.lodging === false ? ' · excluded' : ''}</span>
+                {recordedStay ? cash(bill.lodging, plan) : 'Unknown'}
+                <ChevronRight size={15} />
+              </button>
+            )}
+            {p.flights ? (
+              <form
+                className="trip-form"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  commit({ ...plan, flights: amount(flight) }, 'Flight costs updated.')
+                }}
+              >
+                <PriceInput
+                  value={flight}
+                  set={setFlight}
+                  label={'Flights for everyone · ' + currency}
+                />
+                <button className="text-action" type="submit">
+                  Apply flight cost
+                </button>
+              </form>
+            ) : (
+              <p>Flights are outside this total.</p>
+            )}
+            <p>
+              Use the pencil on a stop to enter its price.{' '}
+              {showStays ? 'Add a nightly group rate under Stays. ' : ''}Unknown expenses aren’t
+              included.
+            </p>
+            <button className="text-action" onClick={brief}>
+              Edit budget & preferences
+            </button>
+          </>
+        )}
+      </div>
+      <div className="trip-bottom">
+        {(message || notice) && (
+          <div role="status" className="trip-note">
+            {message || notice}
+          </div>
+        )}
+        {extra ? (
+          <div className="map-choice">
+            <MapPin size={16} />
+            <strong>{target.name}</strong>
+            <button
+              className="text-action"
+              onClick={() => {
+                if (target.kind === 'hotel') {
+                  const s =
+                    plan.stays.find((x) => x.id === target.id && x.from <= day && x.until >= day) ??
+                    plan.stays.find((x) => x.id === target.id)
+                  if (s) stayEditor(s.from, s.until, s)
+                  else anotherStay(target)
+                } else if (activeStop >= 0) editStop(activeStop)
+                else editStop(undefined, target)
+              }}
+            >
+              {target.kind === 'hotel' ? 'Stay' : activeStop >= 0 ? 'Edit' : 'Add'}
+            </button>
+            <button className="icon" aria-label="Clear map selection" onClick={() => locate()}>
+              <X size={16} />
+            </button>
+          </div>
+        ) : (
+          !form &&
+          !jump && (
+            <form
+              className="composer"
+              onSubmit={(e) => {
+                e.preventDefault()
+                reply()
+              }}
+            >
+              <input
+                aria-label="Quick trip actions"
+                placeholder="Try “add a café” or “day 3”"
+                maxLength={120}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              <button disabled={!draft.trim()} aria-label="Send trip request">
+                <ArrowUp size={18} />
+              </button>
+            </form>
+          )
+        )}
+      </div>
+    </section>
+  )
+}

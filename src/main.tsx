@@ -42,6 +42,7 @@ import { type Item, getItem, readSaved, results, storeSaved, walkItems } from '.
 import { walk, duration } from './walk.ts'
 import { attribution, external, Credits, pictures } from './credits.tsx'
 import './style.css'
+import type { TripLayer } from './dayRoute.ts'
 import { Planner } from './planner.tsx'
 import { useStays } from './stays.tsx'
 
@@ -49,7 +50,8 @@ const tabs = ['Explore', 'Hotels', 'Saved'] as const
 type Tab = (typeof tabs)[number]
 const stopIndex = (item: Item) => stops.findIndex((b) => b.id === item.id)
 function Icon({ kind }: { kind: string }) {
-  const Type = kind === 'hotel' ? BedDouble : ['restaurant', 'cafe'].includes(kind) ? Utensils : Building2
+  const Type =
+    kind === 'hotel' ? BedDouble : ['restaurant', 'cafe'].includes(kind) ? Utensils : Building2
   return <Type size={20} />
 }
 function logo() {
@@ -88,6 +90,31 @@ function App() {
   const [last, setLast] = useState(0)
   const stays = useStays()
   const [planning, setPlanning] = useState(false)
+  const [tripLayer, setTripLayer] = useState<TripLayer>()
+  const [target, setTarget] = useState<Item>()
+  const editing = useRef(false)
+  const itinerary = planning && tripLayer
+  editing.current = !!itinerary
+  function locate(item?: Item) {
+    setTarget(item)
+    if (!item) {
+      engine.current?.focus()
+      return
+    }
+    if (inSky) go(-1)
+    engine.current?.focus(item.building, item.building ? undefined : item.point)
+  }
+  function tripOverview() {
+    setClosed(false)
+    setTarget(undefined)
+    setDetail(undefined)
+    setSettings(false)
+    if (inSky) go(-1)
+    else {
+      engine.current?.focus()
+      engine.current?.home()
+    }
+  }
   const [tripLabel, setTripLabel] = useState('Plan my trip')
   const planButton = planning ? null : (
     <button
@@ -96,6 +123,7 @@ function App() {
       title={tripLabel}
       onClick={() => {
         setPlanning(true)
+        if (tripLayer) tripOverview()
         setSettings(false)
       }}
     >
@@ -149,6 +177,7 @@ function App() {
     }
   }
   function reset() {
+    setTarget(undefined)
     select()
     setTab('Explore')
     setQuery('')
@@ -165,6 +194,13 @@ function App() {
   }
   useEffect(() => {
     function picked(b?: Building) {
+      if (editing.current) {
+        if (b) setSkyIndex(-1)
+        const item = b ? getItem(b.id) : undefined
+        setTarget(item)
+        engine.current?.focus(b)
+        return
+      }
       if (b) {
         setPlanning(false)
         setSkyIndex(-1)
@@ -218,26 +254,33 @@ function App() {
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
   })
-  const pins = play
-    ? [walkItems[playback.stop]]
-    : detail
-      ? [detail]
-      : featured
-        ? walkItems
-        : list.slice(0, 6)
+  const pins = itinerary
+    ? [...new Set([...(target ? [target.id] : []), ...itinerary.ids])].map(getItem)
+    : play
+      ? [walkItems[playback.stop]]
+      : detail
+        ? [detail]
+        : featured
+          ? walkItems
+          : list.slice(0, 6)
   const markers: Marker[] = pins.map((item) =>
-    item.building ? { ...pin(item.building), key: item.id } : { key: item.id, point: item.point, alt: 3 },
+    item.building
+      ? { ...pin(item.building), key: item.id }
+      : { key: item.id, point: item.point, alt: 3 },
   )
   useEffect(() => {
     engine.current?.layout(
-      closed,
-      !inSky && (labels || play || detail) ? markers : [],
+      itinerary ? false : closed,
+      !inSky && (labels || play || detail || (target && itinerary)) ? markers : [],
       featured && !inSky,
       planning,
+      itinerary || undefined,
     )
   }, [
     inSky,
     planning,
+    itinerary,
+    target,
     closed,
     labels,
     detail,
@@ -416,16 +459,22 @@ function App() {
       )}
       {!noGL &&
         !inSky &&
-        (labels || detail || play) &&
+        (labels || detail || play || (itinerary && target)) &&
         pins.map((item) => {
-          const idx = stopIndex(item)
+          const idx = itinerary ? itinerary.order.indexOf(item.id) : stopIndex(item)
+          const chosen = itinerary ? item.id === target?.id : detail || play
           return (
             <button
               key={item.id}
               id={'marker-' + item.id}
-              className={'marker ' + (idx < 0 ? 'other ' : '') + (detail || play ? 'chosen' : '')}
+              className={'marker ' + (idx < 0 ? 'other ' : '') + (chosen ? 'chosen' : '')}
+              style={itinerary ? ({ '--route': itinerary.color } as React.CSSProperties) : undefined}
               aria-label={'Locate ' + item.name}
               onClick={() => {
+                if (itinerary) {
+                  locate(item)
+                  return
+                }
                 if (!play) {
                   setPlanning(false)
                   select(item)
@@ -566,10 +615,16 @@ function App() {
                     )}
                   </>
                 )}
-                {!persist && <p className="warning">Browser storage unavailable. Saves are temporary.</p>}
+                {!persist && (
+                  <p className="warning">Browser storage unavailable. Saves are temporary.</p>
+                )}
               </section>
             ) : (
-              <button className="reopen panel-bg" onClick={() => setClosed(false)} aria-label="Open guide">
+              <button
+                className="reopen panel-bg"
+                onClick={() => setClosed(false)}
+                aria-label="Open guide"
+              >
                 {logo()}
                 <span>Riverglass</span>
               </button>
@@ -672,8 +727,15 @@ function App() {
         </>
       )}
       <Planner
+        map={{ target, locate, sync: setTripLayer, overview: tripOverview }}
         open={planning && !play}
-        minimize={() => setPlanning(false)}
+        minimize={() => {
+          if (itinerary) {
+            setTarget(undefined)
+            engine.current?.focus()
+          }
+          setPlanning(false)
+        }}
         onProgress={setTripLabel}
         browse={(t) => {
           setPlanning(false)
@@ -689,7 +751,11 @@ function App() {
               <small>Stop {playback.stop + 1} of 4</small>
               <h3>{stops[playback.stop].name}</h3>
             </div>
-            <button className="icon right" aria-label="Exit preview" onClick={() => engine.current?.exit()}>
+            <button
+              className="icon right"
+              aria-label="Exit preview"
+              onClick={() => engine.current?.exit()}
+            >
               <X />
             </button>
           </div>
@@ -704,7 +770,9 @@ function App() {
             </button>
             <button
               className="icon mainplay"
-              aria-label={playback.playing ? 'Pause' : playback.seconds >= duration ? 'Replay' : 'Resume'}
+              aria-label={
+                playback.playing ? 'Pause' : playback.seconds >= duration ? 'Replay' : 'Resume'
+              }
               onClick={() => engine.current?.pause()}
             >
               {playback.playing ? <Pause /> : playback.seconds >= duration ? <RotateCcw /> : <Play />}

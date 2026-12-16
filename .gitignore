@@ -7,6 +7,9 @@ qa/*
 !qa/Map-sunset.png
 !qa/Map-wide.png
 !qa/Planner-390.png
+!qa/Itinerary.png
+!qa/Itinerary-390.png
+!qa/Hotel-split.png
 !qa/Planner.png
 !qa/Sandbox.png
 !qa/Skyline.png

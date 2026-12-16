@@ -2,12 +2,11 @@
 
 ## Recommended next steps
 
-The [conversational questionnaire](PLANNER.md) now produces an editable Chicago trip brief. It runs locally with optional Groq and Cloudflare support.
-1. **First usable itinerary.** Use existing map IDs to assemble a short downtown plan. Let the traveler swap a stop, adjust the pace and see the change on the map. Distinguish sourced walking times and test pricing from unknown values. Add a route for each new leg before showing its animation.
-2. **Conversational editing.** Extend the Worker to translate itinerary edits into validated actions. Keep schedule calculations, source IDs and price checks in application code. Route to the manual questionnaire when credentials or free quotas are unavailable.
-3. **Wider Chicago coverage.** Test loading adjacent geographic tiles and lower-detail geometry at a distance. Measure initial load time, frame rate and memory on a lower-end phone before increasing the downtown area to approximately 4 km². Expand neighborhood by neighborhood after verifying seams and route continuity.
+The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversational trip brief. The first version supports multiple hotels, mapped walking routes, price entry and on-device saving. It stays interactive while you explore the city.
 
-The first usable milestone is a traveler answering questions, getting an editable plan for this district and seeing it on the map. The itinerary editor and expansion work remain planned.
+1. **Conversational editing.** Extend the existing quick actions to translate natural language into targeted, validated changes. Keep travel times, known costs, place IDs and conflict checks in application code.
+2. **Wider Chicago coverage.** Test loading adjacent tiles and reducing distant detail before increasing the downtown area to about 4 km². Measure route payload size and mobile frame rate.
+3. **Trip portability.** Add a library of saved trips, validated import and export, and privacy-conscious sharing.
 
 ## Development checklist
 
@@ -19,9 +18,11 @@ The first usable milestone is a traveler answering questions, getting an editabl
 - [x] **3b. Local hotel sandbox.** Add date and guest controls, distance and test-total sorting, a sandbox-only Worker and automated tests with simulated provider responses.
 - [ ] **3c. Verify provider access.** Test a successful response with a personal sandbox key. Review hotel identity, permitted photo and amenity sources and public display rights. Add approved inventory adapters and more real experiences.
 - [x] **4a. Walk.** Precompute and verify one three-leg Valhalla walk and a controllable geographic flyover.
-- [ ] **4b. Routing.** Prepare other modes, more routes and time matrices.
+- [x] **4b. Walking routes.** Precompute walking times, distances and paths between planner destinations.
+- [ ] **4c. Transport.** Add other routing modes and accessible route options.
 - [x] **5a. Trip brief.** Collect preferences, dates, group size, budget and constraints with editable rows and opt-in local saving.
-- [ ] **5b. Trip editor.** Build multi-day schedules, costs, conflict checks, routing, persistence, import, export and privacy-conscious sharing.
+- [x] **5b. Trip editor.** Multi-day schedules, hotel changes, known costs, conflict checks, walking routes and local persistence.
+- [ ] **5c. Portability.** Add import, export, multiple saved plans and sharing.
 - [x] **6a. Questionnaire AI.** Local Worker adapters, validation, timeouts, provider fallback and an offline option.
 - [x] **6b. Verify provider access.** Test live, validated preference extraction through each provider separately. Check provider selection in the local Worker.
 - [x] **6c. Deployment preparation.** Create a separate AI-only Worker, persistent daily cap, origin checks and a configurable static build.

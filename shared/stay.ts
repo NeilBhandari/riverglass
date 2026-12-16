@@ -21,7 +21,9 @@ export function chicagoDate(now = new Date()) {
 }
 export function after(date: string, days: number) {
   const time = Date.parse(date + 'T00:00:00Z')
-  return Number.isFinite(time) ? new Date(time + days * 86400000).toISOString().slice(0, 10) : ''
+  const dateValue = new Date(time + days * 86400000)
+  const year = dateValue.getUTCFullYear()
+  return year >= 1 && year <= 9999 ? dateValue.toISOString().slice(0, 10) : ''
 }
 export function stayValid(stay: unknown, today = chicagoDate()): stay is Stay {
   if (!stay || typeof stay !== 'object' || Object.keys(stay).length !== 3) return false

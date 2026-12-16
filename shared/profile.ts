@@ -68,6 +68,8 @@ export function validTrip(value: unknown): value is Trip {
   for (const [key, v] of Object.entries(value)) {
     switch (key) {
       case 'days':
+        if (!Number.isSafeInteger(v) || v < 1) return false
+        break
       case 'travelers':
         if (!Number.isInteger(v) || v < 1 || v > 30) return false
         break
@@ -86,7 +88,8 @@ export function validTrip(value: unknown): value is Trip {
         if (typeof v !== 'string' || (v !== 'Flexible' && !calendarDate(v))) return false
         break
       case 'interests':
-        if (!Array.isArray(v) || !v.length || v.length > 16 || !v.every((x) => plain(x, 65))) return false
+        if (!Array.isArray(v) || !v.length || v.length > 16 || !v.every((x) => plain(x, 65)))
+          return false
         break
       case 'pace':
         if (!paces.includes(v)) return false
@@ -109,6 +112,9 @@ export function validTrip(value: unknown): value is Trip {
         return false
     }
   }
+  const trip = value as Trip
+  if (trip.start && trip.start !== 'Flexible' && trip.days && !after(trip.start, trip.days - 1))
+    return false
   return true
 }
 function plain(v: unknown, max: number) {

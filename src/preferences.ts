@@ -19,6 +19,12 @@ const numbers = [
   'twelve',
   'thirteen',
   'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+  'twenty',
 ]
 const numWords = new RegExp('\\b(' + numbers.join('|') + ')\\b', 'gi')
 const flex =
@@ -63,8 +69,20 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
   const text = clean(input).replace(/\s+/g, ' ')
   const s = text
     .toLowerCase()
+    .replace(
+      /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](one|two|three|four|five|six|seven|eight|nine)\b)?\b/g,
+      (_, tens, units) =>
+        String(
+          20 +
+            10 *
+              ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'].indexOf(
+                tens,
+              ) +
+            (units ? numbers.indexOf(units) : 0),
+        ),
+    )
     .replace(numWords, (w) => String(numbers.indexOf(w)))
-    .replace(/(\d)[–-](day|night|person)/g, '$1 $2')
+    .replace(/(\d)[–-](day|night|week|person)/g, '$1 $2')
   const p: Trip = {}
   const unsure = flex.test(text)
   const plain = /^\d+$/.test(s) ? Number(s) : undefined
@@ -84,14 +102,19 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
     )
   )
     return warn('I can plan for downtown Chicago right now. Would a Chicago trip work?')
-  const duration = s.match(/\b(\d+)\s*(days?|nights?)\b/)
+  if (/(?:^|\s)(?:-\d+|\d*\.\d+)\s*(?:days?|nights?|weeks?)\b/.test(s))
+    return warn('How many whole days will you be here?')
+  const duration = s.match(/\b(\d+)\s*(days?|nights?|weeks?)\b/)
   if (duration && !s.slice(0, duration.index).endsWith('in '))
-    p.days = Number(duration[1]) + Number(duration[2].startsWith('night'))
+    p.days =
+      Number(duration[1]) * (duration[2].startsWith('week') ? 7 : 1) +
+      Number(duration[2].startsWith('night'))
   else if (/\b(day trip|just today|a day|one day|day only)\b/.test(s)) p.days = 1
   else if (/\blong weekend\b/.test(s)) p.days = 3
   else if (/\bweekend\b/.test(s)) p.days = 2
   else if (/\b(a|1) week\b/.test(s)) p.days = 7
   else if (q === 'days' && plain !== undefined) p.days = plain
+  if (q === 'hotel' && prior.days) delete p.days
   const travelers = s.match(
     /\b(?:party of|group of|there are|we(?:'re| are)|for|us)\s+(\d+)\b(?![/-]\d|\s*(?:days?|nights?|weeks?|dollars?|usd|hours?|am|pm)\b)/,
   )
@@ -108,10 +131,10 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
     p.travelers = 2
   else if (q === 'travelers' && plain !== undefined) p.travelers = plain
   if (
-    (p.days !== undefined && (p.days > 30 || p.days < 1)) ||
+    (p.days !== undefined && (!Number.isSafeInteger(p.days) || p.days < 1)) ||
     (p.travelers !== undefined && (p.travelers > 30 || p.travelers < 1))
   )
-    return warn('I can handle 1–30 travelers and trips of 1–30 days. Could you check those numbers?')
+    return warn('Please use a positive whole number of days and 1–30 travelers.')
 
   if (
     (q === 'start' && unsure) ||
@@ -138,7 +161,7 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
       if (p.start < today) return warn('That date is in the past. When would you like to arrive?')
       if (date.end) {
         const days = separated(p.start, iso(date.end))
-        if (days < 1 || days > 30) return warn('Pick an end date within 30 days of arrival.')
+        if (days < 1) return warn('Choose an end date on or after your arrival.')
         if (p.days && p.days !== days && duration)
           return warn('The dates and trip length don’t match. Which dates should I use?')
         p.days = days
@@ -150,7 +173,9 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
     money.match(
       /(?:[$€£₹¥]|\b(?:usd|eur|gbp|cad|aud|inr|jpy|mxn)\s*|\bbudget(?: of| is| around)?\s+)(\d+(?:\.\d+)?)(k\b)?/,
     ) ??
-    money.match(/\b(\d+(?:\.\d+)?)(k\b)?\s*(?:dollars?|usd|eur|gbp|cad|aud|inr|jpy|mxn|bucks|budget)\b/) ??
+    money.match(
+      /\b(\d+(?:\.\d+)?)(k\b)?\s*(?:dollars?|usd|eur|gbp|cad|aud|inr|jpy|mxn|bucks|budget)\b/,
+    ) ??
     (q === 'budget'
       ? money.match(/^(?:about |under |around )?(\d+(?:\.\d+)?)(k\b)?(?: total| for .*| per .*| each)?$/)
       : null)
@@ -186,7 +211,10 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
     .replace(/\s+(?=(?:excluding|including|without|not including)\b)/g, ',')
     .split(/[,.;]/)
   for (const part of scope) {
-    if (q !== 'scope' && !/includ|exclud|without|plus|no flights|covered|separat|not counting/.test(part))
+    if (
+      q !== 'scope' &&
+      !/includ|exclud|without|plus|no flights|covered|separat|not counting/.test(part)
+    )
       continue
     const exclude = /exclud|without|not includ|not counting|separat|covered|\bno\b/.test(part)
     if (/flights?|airfare/.test(part)) p.flights = !exclude
@@ -235,7 +263,8 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
     if (!prior.transport) p.transport = 'Flexible'
     if (!prior.walking) p.walking = 'Flexible'
   }
-  if (/already (?:booked|have a hotel|arranged)|no hotel|staying with/.test(s)) p.hotel = 'Already arranged'
+  if (/already (?:booked|have a hotel|arranged)|no hotel|staying with/.test(s))
+    p.hotel = 'Already arranged'
   else if (
     /\b(?:downtown|luxury|boutique|budget|quiet|affordable|central|riverfront|cheap|upscale)(?: [a-z]+)? (?:hotel|accommodation|room)\b/i.test(
       text,
@@ -259,6 +288,14 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
   const tags = classify(avoiding ? text.replace(avoiding[0], '') : text)
   if (p.avoid === 'Tourist traps' && !tags.includes('Local spots')) tags.push('Local spots')
   if (tags.length) p.interests = tags
+  if (
+    /\b(?:multiple|different|several|[2-9]) (?:hotels|neighbou?rhoods)|split (?:my |our |the )?stay\b/.test(
+      s,
+    )
+  )
+    p.hotel = 'Split my stay'
+  const hotelCount = s.match(/\b(\d+) (?:different )?hotels\b/)
+  if (hotelCount && +hotelCount[1] > 1) p.hotel = 'Split across ' + hotelCount[1] + ' hotels'
   if (q === 'hotel' && !p.hotel) {
     p.hotel = unsure ? 'Flexible' : text
     if (!prior.interests?.length) delete p.interests

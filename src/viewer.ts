@@ -2,6 +2,7 @@ import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { gsap } from 'gsap'
 import { createAtmosphere } from './atmosphere.ts'
+import { dayRoute, type TripLayer } from './dayRoute.ts'
 import { buildModel } from './model.ts'
 import { atTime, pathModel, duration, times } from './walk.ts'
 import { local, stops } from './district.ts'
@@ -24,7 +25,11 @@ export const viewpoints = [
   { name: 'Across downtown', from: [451, 206, -495], to: [-45, 161, 0], fov: 57 },
   { name: 'East along the river', from: [-540, 184, 170], to: [0, 158, 70], fov: 69 },
 ]
-export function view(host: HTMLDivElement, onPick: (b?: Building) => void, onTime: (p?: Playback) => void) {
+export function view(
+  host: HTMLDivElement,
+  onPick: (b?: Building) => void,
+  onTime: (p?: Playback) => void,
+) {
   const canvas = document.createElement('canvas')
   canvas.setAttribute(
     'aria-label',
@@ -53,7 +58,14 @@ export function view(host: HTMLDivElement, onPick: (b?: Building) => void, onTim
   const sky = new T.HemisphereLight(0xf6faff, 0xa1c8f4, 1.83)
   const sun = new T.DirectionalLight(0xfff2de, 2.27)
   sun.position.set(570, 810, 310)
-  Object.assign(sun.shadow.camera, { left: -690, right: 690, bottom: -690, top: 690, near: 1, far: 2000 })
+  Object.assign(sun.shadow.camera, {
+    left: -690,
+    right: 690,
+    bottom: -690,
+    top: 690,
+    near: 1,
+    far: 2000,
+  })
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.mapSize.set(2048, 2048)
   sun.shadow.bias = -0.00017
@@ -65,7 +77,8 @@ export function view(host: HTMLDivElement, onPick: (b?: Building) => void, onTim
   renderer.shadowMap.needsUpdate = true
   scene.add(sky, sun)
   const model = buildModel(scene),
-    route = pathModel(scene)
+    route = pathModel(scene),
+    daily = dayRoute(scene)
   const atmosphere = createAtmosphere(scene, fog, sky, sun)
   function timeOfDay(hour: number) {
     const { night, gold, reflection } = atmosphere.light(hour)
@@ -82,6 +95,7 @@ export function view(host: HTMLDivElement, onPick: (b?: Building) => void, onTim
     overview = false,
     selected = '',
     pins: Marker[] = stops.map(pin)
+  let itinerary: TripLayer | undefined
   let frameId = 0,
     frames = 0,
     first = 0,
@@ -190,6 +204,7 @@ export function view(host: HTMLDivElement, onPick: (b?: Building) => void, onTim
     model.reflections(skyline && highQuality)
     model.highlight(undefined, false)
     route.group.visible = !skyline
+    daily.group.visible = false
     frame()
     if (!skyline) {
       if (!directPick) home(animate)
@@ -205,6 +220,30 @@ export function view(host: HTMLDivElement, onPick: (b?: Building) => void, onTim
   }
   function home(animate = true) {
     if (active) return
+    const itineraryPins = pins.filter((p) => itinerary?.ids.includes(p.key))
+    if (itineraryPins.length) {
+      overview = false
+      const bounds = new T.Box3()
+      for (const mark of itineraryPins) {
+        bounds.expandByPoint(vector(mark.point, mark.alt))
+        bounds.expandByPoint(vector(mark.point))
+      }
+      for (const path of itinerary!.paths) for (const point of path) bounds.expandByPoint(vector(point))
+      const size = bounds.getSize(new T.Vector3())
+      const target = bounds.getCenter(new T.Vector3())
+      const h = host.clientHeight,
+        w = host.clientWidth
+      const usableW = Math.max(150, w - (mobile() ? 88 : 510))
+      const usableH = Math.max(115, h - (mobile() ? 125 : 215))
+      const phi = mobile() ? 0.84 : 0.95
+      const across = size.x + (mobile() ? 0 : 0.17 * size.z)
+      const vertical = size.z * Math.cos(phi) + size.y * Math.sin(phi)
+      const fit = 1.58 * h * Math.max(across / usableW, vertical / usableH) + size.z * 0.24
+      const r = clamp(fit, mobile() ? 715 : 1180, Math.min(dist(), 2050))
+      target.y = Math.max(mobile() ? 65 : 155, target.y)
+      move(target, r, phi, mobile() ? 0 : 0.16, animate)
+      return
+    }
     overview = true
     move(center(), dist(), mapTilt, azimuth(), animate)
   }
@@ -354,7 +393,13 @@ export function view(host: HTMLDivElement, onPick: (b?: Building) => void, onTim
     clock.t = 0
     tourStop = -1
     frame()
-    tour = gsap.to(clock, { t: duration, ease: 'none', duration, onUpdate: syncTour, onComplete: syncTour })
+    tour = gsap.to(clock, {
+      t: duration,
+      ease: 'none',
+      duration,
+      onUpdate: syncTour,
+      onComplete: syncTour,
+    })
     syncTour()
   }
   function exit() {
@@ -435,8 +480,13 @@ export function view(host: HTMLDivElement, onPick: (b?: Building) => void, onTim
     metrics.markers = positions.map(({ x, y, z }, index) => {
       const el = document.getElementById('marker-' + pins[index].key)
       if (el) {
+        let dx = 0,
+          dy = 0
         const collides = (half: number) =>
-          used.some(([a, b, r]) => Math.abs(x - a) < r + half + 5 && Math.abs(y - b) < (mobile() ? 34 : 41))
+          used.some(
+            ([a, b, r]) =>
+              Math.abs(x + dx - a) < r + half + 5 && Math.abs(y + dy - b) < (mobile() ? 34 : 41),
+          )
         const half = el.classList.contains('other')
           ? 127
           : Math.min(122, 40 + (el.textContent?.length || 12) * 3.45)
@@ -447,7 +497,29 @@ export function view(host: HTMLDivElement, onPick: (b?: Building) => void, onTim
           positions.some(
             (p, i) => i > index && Math.abs(x - p.x) < half + radius + 5 && Math.abs(y - p.y) < 41,
           )
-        const compact = mobile() || closePair || collides(half) || x < edge + half || x > innerWidth - half
+        const compact =
+          mobile() || closePair || collides(half) || x < edge + half || x > innerWidth - half
+        if (itinerary && collides(radius)) {
+          // Keep the true anchor with a thin leader for nearby stops.
+          const step = mobile() ? 36 : 43
+          for (const [u, v] of [
+            [-1, 0],
+            [1, 0],
+            [-1, -1],
+            [1, -1],
+            [0, -1],
+            [-2, 0],
+            [2, 0],
+            [0, -2],
+            [0, -3],
+          ]) {
+            const left = x + u * step
+            if (y + v * step < 87 || left < edge + 18 || left > innerWidth - 24) continue
+            dx = u * step
+            dy = v * step
+            if (!collides(radius)) break
+          }
+        }
         const visible =
           z < 1 &&
           z > -1 &&
@@ -459,9 +531,16 @@ export function view(host: HTMLDivElement, onPick: (b?: Building) => void, onTim
         el.hidden = !visible
         if (visible) {
           el.classList.toggle('mini', compact)
+          if (dx || dy) {
+            el.style.setProperty('--leader', Math.hypot(dx, dy) + 'px')
+            el.style.setProperty('--angle', Math.atan2(dx, -dy) + 'rad')
+          } else if (el.style.getPropertyValue('--leader')) {
+            el.style.removeProperty('--leader')
+            el.style.removeProperty('--angle')
+          }
           el.style.transform =
-            'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-100%)'
-          used.push([x, y, compact ? radius : half])
+            'translate(' + Math.round(x + dx) + 'px,' + Math.round(y + dy) + 'px) translate(-50%,-100%)'
+          used.push([x + dx, y + dy, compact ? radius : half])
         }
       }
       return [x, y]
@@ -483,12 +562,16 @@ export function view(host: HTMLDivElement, onPick: (b?: Building) => void, onTim
     orient() {
       move(controls.target.clone(), controls.getDistance(), controls.getPolarAngle(), 0)
     },
-    layout(closed: boolean, markers: Marker[], walk: boolean, planner = false) {
+    layout(closed: boolean, markers: Marker[], walk: boolean, planner = false, layer?: TripLayer) {
+      const refit = layer && layer !== itinerary
+      itinerary = layer
       planning = planner
       pins = markers
       folded = closed
-      route.group.visible = !skyline && (walk || active)
+      route.group.visible = !skyline && ((!layer && walk) || active)
+      daily.update(skyline || active ? undefined : layer)
       frame()
+      if (refit && !skyline && !selected) home()
     },
     quality(high: boolean) {
       renderer.setPixelRatio(high ? Math.max(1.35, Math.min(devicePixelRatio, 1.8)) : 0.85)

@@ -1,0 +1,408 @@
+import { validTrip, type Trip } from '../shared/profile.ts'
+import { getItem, distance, hotels, type Item } from './discovery.ts'
+import { nextTopic } from './preferences.ts'
+import { routedIds, walkingLeg } from './pedestrian.ts'
+
+export type PlaceRef = { id?: string; custom?: string }
+export type Activity = PlaceRef & {
+  duration: number
+  time?: number
+  price?: number
+  perPerson?: boolean
+}
+export type StayBlock = PlaceRef & { from: number; until: number; rate?: number }
+export type Day = { stops: Activity[]; edited?: boolean }
+export type Plan = {
+  profile: Trip
+  staysEdited?: boolean
+  title: string
+  days: Record<number, Day>
+  stays: StayBlock[]
+  flights?: number
+}
+export const palette = ['#1658ed', '#087d71', '#8b46c4', '#c84b28', '#196a92']
+export const colorFor = (day: number) => palette[(day - 1) % palette.length]
+export const nameOf = (place: PlaceRef) => (place.id ? getItem(place.id).name : place.custom!)
+export const stayOn = (plan: Plan, night: number) =>
+  plan.stays.find((s) => s.from <= night && night < s.until)
+export const rateOK = (n: unknown) =>
+  n === undefined || (typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1e9)
+const dayOK = (day: number, count: number) => Number.isSafeInteger(day) && day >= 1 && day <= count
+const textOK = (x: unknown) => typeof x === 'string' && !!x.trim() && x.length <= 120 && !/[<>]/.test(x)
+function refOK(r: PlaceRef, hotel = false) {
+  if (typeof r?.id === 'string') {
+    const item = getItem(r.id)
+    return !!item && (!hotel || item.kind === 'hotel') && r.custom === undefined
+  }
+  return r?.id === undefined && textOK(r?.custom)
+}
+export function validPlan(value: unknown): value is Plan {
+  if (!value || typeof value !== 'object') return false
+  const p = value as Plan
+  if (
+    (p.staysEdited !== undefined && typeof p.staysEdited !== 'boolean') ||
+    !validTrip(p.profile) ||
+    nextTopic(p.profile) !== 'review' ||
+    !textOK(p.title) ||
+    !rateOK(p.flights) ||
+    !Array.isArray(p.stays) ||
+    !p.days ||
+    Array.isArray(p.days) ||
+    typeof p.days !== 'object'
+  )
+    return false
+  const count = p.profile.days!
+  let end = 1
+  for (const s of p.stays) {
+    if (
+      !refOK(s, true) ||
+      !dayOK(s.from, count) ||
+      !dayOK(s.until, count) ||
+      s.from < end ||
+      s.from >= s.until ||
+      !rateOK(s.rate)
+    )
+      return false
+    end = s.until
+  }
+  return Object.entries(p.days).every(
+    ([key, d]) =>
+      String(+key) === key &&
+      dayOK(+key, count) &&
+      Array.isArray(d?.stops) &&
+      (d.edited === undefined || typeof d.edited === 'boolean') &&
+      d.stops.every(
+        (a) =>
+          refOK(a) &&
+          dayOK(a.duration, 1440) &&
+          rateOK(a.price) &&
+          (a.perPerson === undefined || typeof a.perPerson === 'boolean') &&
+          (a.time === undefined || (Number.isInteger(a.time) && a.time >= 0 && a.time < 1440)),
+      ),
+  )
+}
+
+// Nights are half-open intervals. Assigning nights replaces only the overlapping portion.
+export function putStay(stays: StayBlock[], entry: StayBlock, count: number, editing?: StayBlock) {
+  if (
+    !dayOK(entry.from, count) ||
+    !dayOK(entry.until, count) ||
+    entry.until <= entry.from ||
+    !refOK(entry, true) ||
+    !rateOK(entry.rate)
+  )
+    throw Error('Invalid hotel or dates')
+  const next: StayBlock[] = []
+  for (const s of stays) {
+    if (s === editing) continue
+    if (s.until <= entry.from || s.from >= entry.until) next.push(s)
+    else {
+      if (s.from < entry.from) next.push({ ...s, until: entry.from })
+      if (s.until > entry.until) next.push({ ...s, from: entry.until })
+    }
+  }
+  next.push(entry)
+  return next
+    .sort((a, b) => a.from - b.from)
+    .reduce<StayBlock[]>((all, s) => {
+      const last = all.at(-1)
+      if (
+        last &&
+        last.until === s.from &&
+        last.id === s.id &&
+        last.custom === s.custom &&
+        last.rate === s.rate
+      )
+        all[all.length - 1] = { ...last, until: s.until }
+      else all.push(s)
+      return all
+    }, [])
+}
+export function gaps(stays: StayBlock[], count: number) {
+  const open: { from: number; until: number }[] = []
+  let start = 1
+  for (const s of stays) {
+    if (start < s.from) open.push({ from: start, until: s.from })
+    start = s.until
+  }
+  if (start < count) open.push({ from: start, until: count })
+  return open
+}
+export function setDay(plan: Plan, n: number, stops: Activity[]): Plan {
+  return { ...plan, days: { ...plan.days, [n]: { stops, edited: true } } }
+}
+export function moveStop(p: Plan, from: number, i: number, to: number, index: number) {
+  if (!dayOK(to, p.profile.days!)) return p
+  const source = [...p.days[from].stops]
+  const [activity] = source.splice(i, 1)
+  if (!activity) return p
+  const next = setDay(p, from, source)
+  const dest = [...(next.days[to]?.stops ?? [])]
+  dest.splice(index, 0, activity)
+  return setDay(next, to, dest)
+}
+const normalized = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+const venues = routedIds.map(getItem).filter((x) => x.kind !== 'hotel')
+const categories: Record<string, string[]> = {
+  Shopping: ['Nordstrom', 'The Shops at North Bridge', 'Apple Store'],
+  'Live music': ['House of Blues', 'Blue Chicago'],
+  'Art & museums': [
+    'Arts Club of Chicago',
+    'Tree Studios',
+    'Illinois Holocaust Museum Presents Experience360',
+  ],
+  History: [
+    'Former Chicago Historical Society Building',
+    'Former Medinah Temple',
+    'Page Brothers Building',
+    'Reid-Murdoch Center',
+    '35 East Wacker',
+  ],
+  Architecture: [
+    'Wrigley Building',
+    'Tribune Tower',
+    'London Guarantee Building',
+    'Chicago Theatre',
+    'Marina City 1',
+    'Aqua',
+    '333 North Michigan',
+    'NBC Tower',
+  ],
+}
+export function category(item: Item) {
+  if (item.kind === 'cafe') return 'Café'
+  if (item.kind === 'restaurant') return 'Restaurant'
+  if (item.kind === 'hotel') return 'Hotel'
+  return (
+    Object.keys(categories).find((c) => categories[c].includes(item.name)) ??
+    (item.kind === 'theatre'
+      ? 'Theatre'
+      : item.kind === 'arts_centre'
+        ? 'Art & museums'
+        : 'Architecture')
+  )
+}
+export const labelOf = (a: PlaceRef) => (a.id ? category(getItem(a.id)) : 'Your activity')
+export const timeFor = (item?: Item) =>
+  item?.kind === 'restaurant' ? 75 : item?.kind === 'cafe' ? 30 : 45
+const isMeal = (x: Item) => x.kind === 'restaurant' || x.kind === 'cafe'
+function initialStays(p: Trip): StayBlock[] {
+  if (p.days === 1 || !p.hotel || p.hotel === 'Already arranged') return []
+  const q = normalized(p.hotel)
+  const exact =
+    hotels.find((h) => normalized(h.name) === q) ??
+    hotels.find((h) => q.length > 4 && normalized(h.name).includes(q))
+  const requested = Number(q.match(/\b(\d+) hotels\b/)?.[1] ?? 0)
+  if ((p.hotel === 'Split my stay' || requested > 1) && p.days! > 2) {
+    const bases = ['Loop', 'River North', 'Magnificent Mile'].map((name) =>
+      hotels.find((h) => h.name.includes(name))!,
+    )
+    const list = [...new Set([...bases, ...hotels])]
+    const nights = p.days! - 1
+    const parts = Math.min(requested || 2, nights, list.length)
+    return list.slice(0, parts).map((item, i) => ({
+      from: 1 + Math.ceil((i * nights) / parts),
+      until: 1 + Math.ceil(((i + 1) * nights) / parts),
+      id: item.id,
+    }))
+  }
+  // Keep specific unmapped stays as the traveler's own entry, with no invented coordinates.
+  if (
+    !exact &&
+    !/^(?:flexible|downtown|boutique|budget friendly|split my stay|(?:downtown|luxury|boutique|budget|quiet|affordable|central|riverfront|cheap|upscale) (?:hotel|room|accommodation))$/.test(
+      q,
+    ) &&
+    !requested &&
+    p.hotel.length <= 120
+  )
+    return [{ from: 1, until: p.days!, custom: p.hotel }]
+  return [{ from: 1, until: p.days!, id: (exact ?? hotels[0]).id }]
+}
+
+function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
+  const count = profile.days!
+  const days: Record<number, Day> = {}
+  const used = new Set<string>()
+  const notes = profile.notes ?? ''
+  const exclusions = /\b(?:avoid|skip|no|don't want|not into)\s+[^,.;!?]+/gi
+  const wanted = normalized([profile.must, notes.replace(exclusions, '')].filter(Boolean).join(' '))
+  const avoided = normalized(
+    [profile.avoid, ...(notes.match(exclusions) ?? [])].filter(Boolean).join(' '),
+  )
+  const interests = profile.interests ?? []
+  const focused = interests.includes('Architecture') || interests.includes('History')
+  const foodie = interests.includes('Food')
+  const short = profile.walking === 'Short walks'
+  const pace = profile.pace
+  const slots = pace === 'Relaxed' ? 3 : pace === 'Packed' ? 6 : 4
+  const remember = (id: string) => used.add(normalized(getItem(id).name))
+  for (const [key, old] of Object.entries(previous?.days ?? {})) {
+    if (old.edited && +key <= count) {
+      days[+key] = old
+      for (const a of old.stops) if (a.id) remember(a.id)
+    }
+  }
+  const options = venues.filter((x) => {
+    const value = normalized(x.name)
+    return (
+      !avoided ||
+      (!avoided.includes(value) &&
+        !value.includes(avoided) &&
+        !(avoided.includes('restaurant') && x.kind === 'restaurant') &&
+        !(avoided.includes('cafe') && x.kind === 'cafe'))
+    )
+  })
+  const scored = options.map((item) => {
+    const tag = category(item)
+    let weight = interests.includes(tag) ? 950 : 0
+    if (tag === 'Architecture' && categories.Architecture.includes(item.name)) weight += 400
+    if (item.kind === 'theatre') weight += focused ? 90 : 260
+    if (wanted.includes(normalized(item.name))) weight += 9000
+    return { item, weight }
+  })
+  // Only materialize days with distinct suggestions or edits. Long trips stay sparse.
+  for (let n = 1; n <= count; n++) {
+    if (days[n]) continue
+    const stops: Activity[] = []
+    const last = stays.find((s) => s.from <= Math.max(1, n - 1) && s.until > Math.max(1, n - 1))?.id
+    const end = stays.find((s) => s.from <= n && s.until > n)?.id
+    let anchor = getItem(last ?? end ?? hotels[0].id)
+    for (let i = 0; i < slots; i++) {
+      const cafe = i === 0 && (foodie || pace === 'Packed')
+      const meal =
+        i === (pace === 'Relaxed' ? 1 : 2) ||
+        (pace === 'Packed' && i === slots - 1 && (foodie || interests.includes('Romance')))
+      let choice: Item | undefined,
+        best = -Infinity
+      for (const { item, weight } of scored) {
+        if (used.has(normalized(item.name))) continue
+        const preferred = cafe ? item.kind === 'cafe' : meal ? item.kind === 'restaurant' : !isMeal(item)
+        if (!preferred && weight < 9000) continue
+        let cost = distance(anchor.point, item.point)
+        if (end && i === slots - 1) cost += distance(getItem(end).point, item.point) * 0.65
+        const rank = weight - cost * (short ? 3 : 1)
+        if (rank > best) {
+          best = rank
+          choice = item
+        }
+      }
+      if (!choice) continue
+      stops.push({ id: choice.id, duration: timeFor(choice) })
+      remember(choice.id)
+      anchor = choice
+    }
+    if (!stops.length) break
+    days[n] = { stops }
+  }
+  return days
+}
+
+export function createPlan(profile: Trip, previous?: Plan, stayChange?: StayBlock[]): Plan {
+  const count = profile.days!
+  const currencyChanged = (previous?.profile.currency ?? 'USD') !== (profile.currency ?? 'USD')
+  const staysEdited = stayChange !== undefined || previous?.staysEdited
+  let stays =
+    stayChange ??
+    (previous && staysEdited
+      ? previous.stays
+          .filter((s) => s.from < count)
+          .map((s) => ({ ...s, until: Math.min(s.until, count) }))
+      : initialStays(profile))
+  if (currencyChanged) stays = stays.map((s) => ({ ...s, rate: undefined }))
+  const days = buildDays(profile, stays, previous)
+  if (currencyChanged)
+    for (const [key, d] of Object.entries(days))
+      days[+key] = { ...d, stops: d.stops.map((s) => ({ ...s, price: undefined })) }
+  return {
+    profile,
+    stays,
+    staysEdited,
+    days,
+    title: previous?.title ?? 'My Chicago trip',
+    flights: currencyChanged ? undefined : previous?.flights,
+  }
+}
+
+export function schedule(p: Plan, day: number) {
+  const start = stayOn(p, day - 1),
+    end = stayOn(p, day)
+  let prev: PlaceRef | undefined = start
+  const pace = p.profile.pace
+  const first = pace === 'Relaxed' ? 600 : pace === 'Packed' ? 510 : 540
+  let next = first,
+    minutes = 0,
+    meters = 0,
+    missing = 0
+  const seen = new Set<string>()
+  function travel(to: PlaceRef) {
+    const leg = prev && walkingLeg(prev.id, to.id)
+    if (prev && !leg) missing++
+    if (leg) {
+      minutes += leg.minutes
+      meters += leg.meters
+    }
+    prev = to
+    return leg
+  }
+  const stops = (p.days[day]?.stops ?? []).map((stop, i) => {
+    const leg = travel(stop)
+    const earliest = next + (leg?.minutes ?? 0)
+    const buffer = pace === 'Relaxed' ? 30 : pace === 'Packed' ? 5 : 15
+    // Leave space for independent exploring. A pinned time always wins.
+    const spacing = pace === 'Packed' ? 85 : pace === 'Relaxed' ? 165 : 125
+    const anchor = first + i * spacing
+    const meal = stop.id && getItem(stop.id).kind === 'restaurant'
+    const slot = meal && i >= 1 && anchor < 720 ? 720 : anchor
+    const time = stop.time ?? Math.max(slot, Math.ceil((earliest + (i ? buffer : 0)) / 5) * 5)
+    const warnings: string[] = []
+    if (i && time < earliest) warnings.push('Too close to the previous stop')
+    if (time + stop.duration > 1440) warnings.push('Runs past midnight')
+    if (stop.id && seen.has(stop.id)) warnings.push('Repeated stop')
+    if (stop.id) seen.add(stop.id)
+    next = Math.max(i ? next : 0, time + stop.duration)
+    return { stop, time, leg, warnings }
+  })
+  const back = end && prev && (stops.length || start !== end) ? travel(end) : undefined
+  const conflict = !!(back && next + back.minutes > 1440)
+  const legs = [...stops.map((s) => s.leg), back]
+  return {
+    stops,
+    start,
+    end,
+    back,
+    minutes,
+    meters,
+    missing,
+    conflict,
+    longWalk: p.profile.walking === 'Short walks' && legs.some((l) => l && l.minutes > 10),
+    paths: legs.flatMap((leg) => (leg?.points.length ? [leg.points] : [])),
+  }
+}
+export function costOf(plan: Plan) {
+  const p = plan.profile
+  let activities = 0,
+    lodging = 0,
+    missing = 0
+  for (const d of Object.values(plan.days))
+    for (const a of d.stops) {
+      if (a.price === undefined) missing++
+      else activities += Math.round(a.price * 100) * (a.perPerson ? p.travelers! : 1)
+    }
+  for (const s of plan.stays) {
+    if (s.rate !== undefined) lodging += Math.round(s.rate * 100) * (s.until - s.from)
+    else if (p.lodging !== false) missing += s.until - s.from
+  }
+  if (p.lodging !== false) for (const r of gaps(plan.stays, p.days!)) missing += r.until - r.from
+  if (p.flights && plan.flights === undefined) missing++
+  const total =
+    (activities +
+      (p.lodging === false ? 0 : lodging) +
+      (p.flights ? Math.round((plan.flights ?? 0) * 100) : 0)) /
+    100
+  const remaining = typeof p.budget === 'number' ? Math.round((p.budget - total) * 100) / 100 : undefined
+  return { activities: activities / 100, lodging: lodging / 100, total, remaining, missing }
+}

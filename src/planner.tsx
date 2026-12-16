@@ -21,22 +21,36 @@ import { interpret, mergeTrip, nextTopic } from './preferences.ts'
 import { choices, question, recap, rows, when } from './questions.ts'
 import { configured, hasBackend, privateReply, readWithAI } from './plannerAI.ts'
 import './planner.css'
+import { TripEditor, type MapControls } from './TripEditor.tsx'
+import { createPlan, validPlan, type Plan } from './itinerary.ts'
 
 const storageKey = 'riverglass.chicago.brief.v1'
 type Turn = { p: Trip; q: Topic; answer?: string; summary?: string; origin?: string }
-function initial(): Turn[] {
+function initial(): { turns: Turn[]; plan?: Plan; day?: number } {
   try {
-    const p: unknown = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    const raw = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    if (raw?.version === 2 && validPlan(raw.plan)) {
+      const plan: Plan = raw.plan
+      const day =
+        Number.isSafeInteger(raw.day) && raw.day >= 1 && raw.day <= plan.profile.days! ? raw.day : 1
+      return {
+        plan,
+        day,
+        turns: [{ p: plan.profile, q: 'review', summary: 'I’ve opened your saved trip.' }],
+      }
+    }
+    const p: unknown = raw
     if (validTrip(p) && Object.keys(p).length) {
       if (p.start && p.start !== 'Flexible' && p.start < chicagoDate()) delete p.start
-      return [{ p, q: nextTopic(p), summary: 'Welcome back. I’ve opened your saved brief.' }]
+      return { turns: [{ p, q: nextTopic(p), summary: 'Welcome back. I’ve opened your saved brief.' }] }
     }
   } catch {
     /* Browser storage may be disabled. */
   }
-  return [{ p: {}, q: 'intro' }]
+  return { turns: [{ p: {}, q: 'intro' }] }
 }
 type Props = {
+  map: MapControls
   open: boolean
   minimize: () => void
   onProgress: (label: string) => void
@@ -62,8 +76,14 @@ function preparing(p: Trip, q: Topic) {
   if (q === 'hotel' && copy.hotel === 'Already arranged') delete copy.lodging
   return copy
 }
-export function Planner({ open, minimize, onProgress, browse }: Props) {
-  const [turns, setTurns] = useState(initial)
+export function Planner({ open, minimize, onProgress, browse, map }: Props) {
+  const [loaded] = useState(initial)
+  const [turns, setTurns] = useState(loaded.turns)
+  const [plan, setPlan] = useState(loaded.plan)
+  const [show, setShow] = useState(!!loaded.plan)
+  const [day, setDay] = useState(loaded.day ?? 1)
+  const [storedPlan, setStoredPlan] = useState(loaded.plan)
+  const [shrink, setShrink] = useState(false)
   const [saved, setSaved] = useState(!!turns[0].summary)
   const [edit, setEdit] = useState<Topic>()
   const [brief, setBrief] = useState(false)
@@ -91,7 +111,7 @@ export function Planner({ open, minimize, onProgress, browse }: Props) {
     onProgress(complete ? 'My trip' : active ? 'Resume trip' : 'Plan my trip')
   }, [active, complete, onProgress])
   useEffect(() => {
-    if (!open) return
+    if (!open || show) return
     let alive = true
     if (hasBackend)
       configured().then((list) => {
@@ -102,7 +122,7 @@ export function Planner({ open, minimize, onProgress, browse }: Props) {
     return () => {
       alive = false
     }
-  }, [open])
+  }, [open, show])
   useEffect(() => () => pending.current?.abort(), [])
   useLayoutEffect(() => {
     const box = chat.current
@@ -112,7 +132,7 @@ export function Planner({ open, minimize, onProgress, browse }: Props) {
       const question = box.querySelector<HTMLElement>('.current-question')
       if (question) box.scrollTop = Math.max(0, question.offsetTop - 12)
     }
-  }, [turns, q, open, review, busy, confirm, edit, notice])
+  }, [turns, q, open, review, busy, confirm, edit, notice, show])
   useLayoutEffect(() => {
     const el = field.current
     if (el && open) {
@@ -122,6 +142,7 @@ export function Planner({ open, minimize, onProgress, browse }: Props) {
   }, [draft, open, q])
   function clearUI() {
     setEdit(undefined)
+    setShrink(false)
     setBrief(false)
     setDraft('')
     setTags([])
@@ -205,13 +226,16 @@ export function Planner({ open, minimize, onProgress, browse }: Props) {
       )
       return
     }
+    if (q === 'hotel' && p.days) delete change.days
     update(value, change, origin, true)
   }
   function startEdit(topic: Topic) {
     setEdit(topic)
     setNotice('')
     setTags(topic === 'interests' ? (p.interests ?? []).filter((t) => t !== 'Open to ideas') : [])
-    setDraft(topic === 'notes' ? (rows(p).find((r) => r[0] === 'notes' && r[2] !== 'None')?.[2] ?? '') : '')
+    setDraft(
+      topic === 'notes' ? (rows(p).find((r) => r[0] === 'notes' && r[2] !== 'None')?.[2] ?? '') : '',
+    )
   }
   function reset() {
     try {
@@ -223,11 +247,44 @@ export function Planner({ open, minimize, onProgress, browse }: Props) {
         return
       }
     }
+    setPlan(undefined)
+    setStoredPlan(undefined)
+    setDay(1)
     setSaved(false)
     setStored('')
     setCloud(false)
     setTurns([{ q: 'intro', p: {} }])
     clearUI()
+  }
+  function launch() {
+    if (!complete || busy) return
+    if (
+      plan &&
+      !shrink &&
+      (plan.profile.days! > p.days! || (plan.profile.currency ?? 'USD') !== (p.currency ?? 'USD'))
+    ) {
+      setShrink(true)
+      return
+    }
+    if (!plan || JSON.stringify(plan.profile) !== JSON.stringify(p)) {
+      setPlan(createPlan(p, plan))
+      setDay(Math.min(day, p.days!))
+    }
+    clearUI()
+    map.overview()
+    setShow(true)
+  }
+  function savePlan() {
+    try {
+      if (!plan || !validPlan(plan)) throw Error()
+      localStorage.setItem(storageKey, JSON.stringify({ version: 2, plan, day }))
+      setStoredPlan(plan)
+      setStored(JSON.stringify(plan.profile))
+      setSaved(true)
+      setNotice('Saved on this device. Save again after changes.')
+    } catch {
+      setNotice('I couldn’t save this trip. Keep this window open to keep your edits.')
+    }
   }
   function save() {
     try {
@@ -239,6 +296,30 @@ export function Planner({ open, minimize, onProgress, browse }: Props) {
       setNotice('This browser blocked saving. Your answers will last until you reload.')
     }
   }
+  if (show && plan)
+    return (
+      <TripEditor
+        open={open}
+        plan={plan}
+        day={day}
+        changeDay={setDay}
+        change={(next) => {
+          setPlan(next)
+          setNotice('')
+        }}
+        map={map}
+        saved={plan === storedPlan}
+        save={savePlan}
+        notice={notice}
+        minimize={minimize}
+        brief={() => {
+          setShow(false)
+          setBrief(true)
+          setNotice('')
+          map.locate()
+        }}
+      />
+    )
   const here = question(q, base)
   const tagList = [...new Set([...interests, ...tags])]
   const mode = cloud && providers.length && q !== 'notes' ? 'Cloud AI' : 'On device'
@@ -334,6 +415,34 @@ export function Planner({ open, minimize, onProgress, browse }: Props) {
                     ? 'Tap a detail to edit it or tell me what to change.'
                     : 'Here’s what we’ve covered. You can edit any detail.'}
                 </p>
+                {complete && (
+                  <div className="build-trip">
+                    {shrink && (
+                      <p role="alert">
+                        A shorter trip drops stops and nights beyond checkout. Changing currency clears
+                        entered prices. Your saved copy stays as it is until you save again.
+                      </p>
+                    )}
+                    <button className="primary" disabled={busy} onClick={launch}>
+                      <Sparkles size={16} />
+                      {shrink
+                        ? 'Apply changes'
+                        : plan
+                          ? JSON.stringify(plan.profile) === JSON.stringify(p)
+                            ? 'Back to itinerary'
+                            : 'Update itinerary'
+                          : 'Build my itinerary'}
+                    </button>
+                    {shrink && (
+                      <button className="stop-edit" onClick={() => setShrink(false)}>
+                        Cancel
+                      </button>
+                    )}
+                    {plan && JSON.stringify(plan.profile) !== JSON.stringify(p) && (
+                      <p>I’ll keep days you edited and refresh the other suggestions.</p>
+                    )}
+                  </div>
+                )}
                 {last.origin && <span className="msg-origin">{last.origin}</span>}
                 {rows(p).map(([topic, label, text]) => (
                   <button
@@ -354,14 +463,16 @@ export function Planner({ open, minimize, onProgress, browse }: Props) {
                       Keep planning
                     </button>
                   )}
-                  <button
-                    className={complete ? 'solid' : ''}
-                    onClick={save}
-                    disabled={busy || (saved && !dirty)}
-                  >
-                    {saved && !dirty ? <Check size={15} /> : <Bookmark size={15} />}
-                    {saved ? (dirty ? 'Update saved trip' : 'Saved on device') : 'Save on device'}
-                  </button>
+                  {!plan && (
+                    <button
+                      className={complete ? '' : 'solid'}
+                      onClick={save}
+                      disabled={busy || (saved && !dirty)}
+                    >
+                      {saved && !dirty ? <Check size={15} /> : <Bookmark size={15} />}
+                      {saved ? (dirty ? 'Update saved trip' : 'Saved on device') : 'Save on device'}
+                    </button>
+                  )}
                   {complete && (
                     <>
                       <button onClick={() => browse('Explore')}>
@@ -446,7 +557,9 @@ export function Planner({ open, minimize, onProgress, browse }: Props) {
                         aria-pressed={tags.includes(label)}
                         onClick={() =>
                           setTags(
-                            tags.includes(label) ? tags.filter((tag) => tag !== label) : [...tags, label],
+                            tags.includes(label)
+                              ? tags.filter((tag) => tag !== label)
+                              : [...tags, label],
                           )
                         }
                       >
@@ -515,13 +628,15 @@ export function Planner({ open, minimize, onProgress, browse }: Props) {
                   rows={1}
                   aria-label="Message trip planner"
                   placeholder={
-                    q === 'intro'
-                      ? 'A few days of jazz and great food…'
-                      : review
-                        ? 'What would you change?'
-                        : q === 'budget'
-                          ? 'Group total, e.g. $800 USD'
-                          : 'Type a reply…'
+                    q === 'days'
+                      ? 'Any length, e.g. 45 days'
+                      : q === 'intro'
+                        ? 'A few days of jazz and great food…'
+                        : review
+                          ? 'What would you change?'
+                          : q === 'budget'
+                            ? 'Group total, e.g. $800 USD'
+                            : 'Type a reply…'
                   }
                   maxLength={wordLimit}
                   value={draft}

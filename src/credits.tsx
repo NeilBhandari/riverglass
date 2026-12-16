@@ -1,3 +1,5 @@
+import compressionLicense from '../node_modules/fflate/LICENSE?raw'
+import pedestrian from './data/pedestrian.json' with { type: 'json' }
 import chronoLicense from '../node_modules/chrono-node/LICENSE.txt?raw'
 import licenses from '../licenses/NOTICE.txt?raw'
 import { X } from 'lucide-react'
@@ -14,6 +16,7 @@ function downloadData() {
     license: 'https://opendatacommons.org/licenses/odbl/1-0/',
     city,
     walk,
+    pedestrian,
   })
   const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }))
   const a = document.createElement('a')
@@ -52,15 +55,16 @@ export function Credits({ close }: { close: () => void }) {
         <h2>Exploring Riverglass</h2>
         <p>
           In Skyline, drag to orbit, use the arrows to switch viewpoints and move the slider to preview
-          daylight, sunset or night. Lighting is illustrative and does not track the local clock or weather.
+          daylight, sunset or night. Lighting is illustrative and does not track the local clock or
+          weather.
         </p>
         <p>
           On the map, drag to pan, right-drag to orbit and scroll to zoom. On a touch screen, pinch or
           rotate with two fingers. Select any building to see its map record.
         </p>
         <p>
-          With the map focused, use arrow keys to pan, Shift with arrows to orbit, and + or − to zoom. Press
-          / to search and Esc to go back. The preview follows your device’s reduced motion setting.
+          With the map focused, use arrow keys to pan, Shift with arrows to orbit, and + or − to zoom.
+          Press / to search and Esc to go back. The preview follows your device’s reduced motion setting.
         </p>
         <h3>How the city was built</h3>
         <p>
@@ -80,9 +84,10 @@ export function Credits({ close }: { close: () => void }) {
           Download map and route data · ODbL
         </button>
         <p>
-          The self-guided walk uses an approximate {walk.engine} pedestrian route. Dashes show parts hidden
-          behind buildings. The estimate excludes stops. It includes stairs and does not check closures.
-          Hotel listings are map records and may be outdated. Rates and availability are unknown.
+          The self-guided walk uses an approximate {walk.engine} pedestrian route. Dashes show parts
+          hidden behind buildings. The estimate excludes stops. It includes stairs and does not check
+          closures. Hotel listings are map records and may be outdated. Rates and availability are
+          unknown.
         </p>
         <p>
           Riverglass uses the procedural geometry and window shaders from{' '}
@@ -105,7 +110,9 @@ export function Credits({ close }: { close: () => void }) {
             · {author} ·{' '}
             <a
               {...external}
-              href={'https://creativecommons.org/' + (i === 3 ? 'publicdomain/' : 'licenses/') + lic + '/'}
+              href={
+                'https://creativecommons.org/' + (i === 3 ? 'publicdomain/' : 'licenses/') + lic + '/'
+              }
             >
               {['CC BY-SA 4.0', 'CC BY 2.0', 'CC BY-SA 4.0', 'CC0 1.0'][i]}
             </a>
@@ -117,6 +124,8 @@ export function Credits({ close }: { close: () => void }) {
             {licenses}
             {'\nchrono-node\n'}
             {chronoLicense}
+            {'\nfflate\n'}
+            {compressionLicense}
           </pre>
         </details>
       </article>

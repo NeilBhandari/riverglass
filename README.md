@@ -21,6 +21,10 @@ Run `npm run build` to generate a self-contained `dist/index.html` for offline u
 
 **Plan my trip.** Open the conversational [trip planner](PLANNER.md), describe your Chicago visit and edit the details it picks up. Drag or zoom the city, change the lighting and switch views as you chat. The standalone file works on device. The local Worker includes Groq and Cloudflare Workers AI adapters. For Windows setup, open **Set up AI.cmd** and then **Start Chicago.cmd**. Keep your credentials private.
 
+**Build my itinerary.** Ask for a five-day trip with two hotels, finish the brief, then choose **Build my itinerary**. Edit stops, switch days, plan hotel changes, add your own expenses and save the trip on this device. Each day has a walking route where data is available. Keep exploring the city while you plan.
+
+![An editable day in Chicago](qa/Itinerary.png)
+
 **Explore the map.** Select **Explore map** to open the travel guide. The sky stays visible above the district when you zoom out. Switch between **Day**, **Sunset** and **Night** using the same lighting presets. Zoom in again to bring the streets into view. Click a building in either view or use **/** to search for Wrigley Building. Choose **Preview walk** to follow an approximate, stair-inclusive route between four mapped entrances. The player supports pause, skip, previous, replay and exit. Drag to pan, right-drag to orbit and use the wheel to zoom. Use the settings button to reduce rendering quality. The **Skyline** button returns to the low-angle views. Mobile devices can expand the bottom sheet. The information button includes attribution and an ODbL data download.
 
 ## Website setup
@@ -46,6 +50,7 @@ node scripts/subpath.mjs
 npm run build:sandbox
 npm run test:stays
 npm run test:planner
+npm run test:itinerary
 ```
 
 The build includes all runtime dependencies, fonts, photos and data. Opening an external link leaves the viewer. For persistent saves, use the same local server address each time.
@@ -59,19 +64,22 @@ The [checks workflow](.github/workflows/checks.yml) runs lint, tests, a local Wo
 - [src/geo.ts](src/geo.ts) converts WGS84 longitude and latitude to local east and south in meters. It handles courtyards, ambiguous points and explicit association overrides. The scene uses a flat reference plane.
 - [src/district.ts](src/district.ts) binds the local extract to the four stops and retains multiple places per building. [src/discovery.ts](src/discovery.ts) provides local search, hotel ordering and bookmarks. Listings reflect map tags and have no live pricing.
 - [src/walk.ts](src/walk.ts) and [src/viewer.ts](src/viewer.ts) follow the precomputed pedestrian line. Blue dashes indicate occlusion. The walk takes roughly 12 minutes excluding stops. Its 22-second preview uses GSAP, with a fixed-camera alternative when the system requests reduced motion.
+- [src/itinerary.ts](src/itinerary.ts) schedules stops, maintains non-overlapping hotel stays and tracks known costs. [src/TripEditor.tsx](src/TripEditor.tsx) links the daily schedule to the map.
 - [src/planner.tsx](src/planner.tsx) manages the dialogue and editable trip brief. [src/preferences.ts](src/preferences.ts) handles local input and corrections. [worker/ai.ts](worker/ai.ts) connects the two optional language models with shared validation and local request limits.
 - [worker/index.ts](worker/index.ts) handles sandbox rates on loopback. [src/match.ts](src/match.ts) matches by name and distance. [src/stays.tsx](src/stays.tsx) displays clearly labeled, temporary test totals and optional ratings.
 - [ROADMAP.md](ROADMAP.md) covers remaining milestones. [MILESTONE.md](MILESTONE.md) records the upstream investigation, limits and QA evidence. [COSTS.md](COSTS.md) describes the free-tier decisions.
 
 ## Regenerating the data
 
-The included [district](src/data/chicago.json) and [walk](src/data/walk.json) are sufficient to rebuild the website offline after installing packages. For a new data snapshot use Python 3.12 in a virtual environment, install [scripts/requirements.txt](scripts/requirements.txt), and provide a local OSM XML file covering the specified area. No automatic public map download runs during build or CI.
+The included [district](src/data/chicago.json), [walk](src/data/walk.json) and [route table](src/data/pedestrian.json) are sufficient to rebuild the website offline after installing packages. For a new data snapshot use Python 3.12 in a virtual environment, install [scripts/requirements.txt](scripts/requirements.txt), and provide a local OSM XML file covering the specified area. No automatic public map download runs during build or CI.
 
 ```sh
 python -m pip install -r scripts/requirements.txt
 python scripts/prepare.py path/to/chicago.osm
-python scripts/route.py path/to/chicago.osm
+python scripts/route.py path/to/chicago.osm --planner
 ```
+
+With `--planner`, the router also generates a table of walking paths between 274 mapped destinations. This snapshot has 74,800 directed routes. Row and column order follow `ids`. Each base64-encoded, gzip-compressed JSON row stores a list of [seconds, metres, polyline6] values with null for missing routes. The offline app decompresses only the origins it needs.
 
 The first script produces WGS84 polygon rings with holes, point records and centerlines in compact JSON. The second converts the same XML to an OSM PBF in a temporary directory, builds local tiles and invokes the Valhalla pedestrian router. The checked-in snapshot is pinned by the source SHA-256 in the district JSON. Upstream map edits may change entrance IDs or geometry. Review changes, rerun tests and update snapshot assertions where warranted.
 

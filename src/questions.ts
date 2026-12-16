@@ -45,7 +45,7 @@ export function question(q: Topic, p: Trip) {
     case 'intro':
       return 'What’s your ideal Chicago trip?'
     case 'days':
-      return 'How long would you like to spend in Chicago?'
+      return 'How long will you be in Chicago? Choose a suggestion or type any number of days.'
     case 'start':
       return p.days === 1 ? 'Which day are you visiting?' : 'When do you want to arrive?'
     case 'travelers':
@@ -71,7 +71,7 @@ export function question(q: Topic, p: Trip) {
           ? 'How much walking feels comfortable?'
           : 'How do you like to get around, and how much walking feels good?'
     case 'hotel':
-      return 'Do you have a neighborhood or a hotel style in mind?'
+      return 'Where would you like to stay? You can choose a hotel for each part of your trip.'
     case 'notes':
       return 'Any must-dos, things to avoid, food preferences or access needs? This answer stays on your device.'
     case 'review':
@@ -125,10 +125,14 @@ export function choices(q: Topic, p: Trip): Option[] {
         ['Flexible', { transport: 'Flexible', walking: 'Flexible' }],
       ]
     case 'hotel':
-      return ['Downtown', 'Boutique', 'Budget-friendly', 'Flexible', 'Already arranged'].map((hotel) => [
-        hotel,
-        { hotel },
-      ])
+      return [
+        'Downtown',
+        'Boutique',
+        'Budget-friendly',
+        ...(p.days! > 2 ? ['Split my stay'] : []),
+        'Flexible',
+        'Already arranged',
+      ].map((hotel) => [hotel, { hotel }])
     case 'notes':
       return [['That’s everything', { notes: 'None' }]]
     default:

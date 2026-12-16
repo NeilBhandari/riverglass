@@ -104,9 +104,15 @@ test('an exhausted Groq account stops receiving requests, then Cloudflare takes 
     assert.deepEqual(body.response_format, JSON.parse(calls[0].req.body).response_format)
   }
 })
+test('the preference endpoint accepts trips over 30 days', async () => {
+  const worker = makeWorker(async () => success([{ name: 'days', value: '90' }]))
+  const res = await worker.fetch(post({ ...input, text: 'A 90 day Chicago trip' }), env)
+  assert.equal(res.status, 200)
+  assert.equal((await res.json()).change.days, 90)
+})
 test('reject bad provider output, unknown fields, invented text and excess bytes', async () => {
   for (const bad of [
-    () => success([{ name: 'days', value: '90' }]),
+    () => success([{ name: 'days', value: '0' }]),
     () => success([{ name: 'must', value: 'made up' }]),
     () => success([{ name: '__proto__', value: '1' }]),
     () => success([{ name: 'interests', value: '<b>' }]),
