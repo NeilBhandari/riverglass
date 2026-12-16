@@ -4,16 +4,14 @@
 
 The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversational trip brief. It supports multiple hotels, mapped walking routes, price entry, on-device saving and reviewed conversational edits. It stays interactive while you explore the city.
 
-1. **Wider Chicago coverage.** The first 76 tiles cover about 22 km² in central Chicago. Measure startup on physical phones, then split the overview and routing graph before adding further districts.
+1. **Wider Chicago coverage.** The first 76 tiles cover about 22 km² in central Chicago. Measure startup and longer searches on physical phones, then split the remaining overview before adding further districts.
 2. **Trip portability.** Add a library of saved trips, validated import and export, and privacy-conscious sharing.
 
 ## Keeping routes usable as the map grows
 
-The current downtown build keeps the base model, original Valhalla table and expanded pedestrian graph locally. Each day's route retains geographic paths separately from Three.js meshes. A cumulative distance index maps taps to points without waiting on detail. Roof outlines and trees use 180 m cells. In close views, the graphics buffers near the camera, cursor and a point 120 metres ahead take priority. The source data is still in memory. The overview, routes and original district stay resident. Nearby tiles add building facades and footpaths. The current area covers a portion of Chicago.
+The current build loads the district overview and a small walking index first. Opening a day requests the sections needed by its walks. A Web Worker searches the directed street network across section boundaries. The original Valhalla table also loads in groups. Verified paths have cumulative distances and stay independent of both render tiles and the routing cache. A first route can need a download. Seeking on it needs no further routing requests.
 
-For wider coverage, retain a low-detail city overview and stream versioned, static detail tiles. At a jump, seek immediately on the active route, cancel obsolete tile requests and load the destination before adjacent tiles. Bound the tile cache by memory and release GPU buffers on eviction. Keep the full route and selected stops independent of this cache. Test delayed, missing and out-of-order responses against a fixed device budget.
-
-Avoid precomputing every pair across Chicago. At 10,000 destinations that would require 99,990,000 ordered pairs. Evaluate a tiled pedestrian graph with shared boundary node IDs and on-device routing in a Web Worker. Cache verified legs by endpoint, mode and graph version. Recalculate only changed connections after edits. Validate bridge and multi-level crossings against the reference router and leave missing legs unconnected. A new trip may need a route download before the first jump. Measure the bytes, route accuracy, memory and time to a usable frame on mobile before expanding.
+The next expansion should measure how many sections a long search visits on slow connections. Compare route geometry against the full reference, especially at bridges and multi-level crossings. Keep gaps visible where the graph has no path. Continue to test jumps while destination detail is delayed or unavailable.
 
 ## Development checklist
 
@@ -29,6 +27,7 @@ Avoid precomputing every pair across Chicago. At 10,000 destinations that would 
 - [x] **4a. Walk.** Precompute and verify one three-leg Valhalla walk and a controllable geographic flyover.
 - [x] **4b. Walking routes.** Precompute walking times, distances and paths between planner destinations.
 - [x] **4b.1. Route preview.** Tap-to-jump, continuous playback, gap handling and independent detail eviction in the current district.
+- [x] **4b.2. Sectioned routing.** Load street data on demand and search in a background worker.
 - [ ] **4c. Transport.** Add other routing modes and accessible route options.
 - [x] **5a. Trip brief.** Collect preferences, dates, group size, budget and constraints with editable rows and opt-in local saving.
 - [x] **5b. Trip editor.** Multi-day schedules, hotel changes, known costs, conflict checks, walking routes and local persistence.

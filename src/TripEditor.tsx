@@ -50,6 +50,7 @@ import {
   PriceInput,
   amount,
 } from './tripForms.tsx'
+import { useWalking } from './walkClient.ts'
 import { RoutePlayer } from './RoutePlayer.tsx'
 import { routeTrack, type Jump, type Trace } from './routeTrack.ts'
 import type { TripLayer } from './dayRoute.ts'
@@ -80,7 +81,15 @@ type Props = {
 }
 const tabs = ['Itinerary', 'Stays', 'Budget'] as const
 type Tab = (typeof tabs)[number]
-function Leg({ walk, start }: { walk: ReturnType<typeof schedule>['back']; start: () => void }) {
+function Leg({
+  walk,
+  start,
+  pending,
+}: {
+  pending: boolean
+  walk: ReturnType<typeof schedule>['back']
+  start: () => void
+}) {
   const detail = (
     <>
       <Footprints size={13} />
@@ -88,7 +97,9 @@ function Leg({ walk, start }: { walk: ReturnType<typeof schedule>['back']; start
         ? walk.minutes +
           ' min walk · ' +
           (walk.meters < 1000 ? walk.meters + ' m' : (walk.meters / 1000).toFixed(1) + ' km')
-        : 'Travel time unknown'}
+        : pending
+          ? 'Checking walk…'
+          : 'Travel time unknown'}
     </>
   )
   return walk?.points.length ? (
@@ -142,8 +153,12 @@ export function TripEditor({
   useEffect(() => {
     if (!open) setRequest(undefined)
   }, [open])
-  const today = useMemo(() => schedule(plan, day), [plan, day])
-  const track = useMemo(() => routeTrack(today), [today])
+  const walks = useWalking(
+    useCallback(() => schedule(plan, day), [plan, day]),
+    open && tab === 'Itinerary',
+  )
+  const today = walks.value
+  const track = useMemo(() => (walks.loading ? [] : routeTrack(today)), [today, walks.loading])
   const [preview, setCursor] = useState<{ track: typeof track; spot: Jump }>()
   const cursor = preview?.track === track ? preview.spot : undefined
   const canFollow = tab === 'Itinerary' && open && !form && !jump && !assistant
@@ -496,22 +511,32 @@ export function TripEditor({
                 <div className="day-summary">
                   <Sparkles size={15} />
                   <span>
-                    {today.stops.length
-                      ? plan.days[day].edited
-                        ? 'Your edits are in. '
-                        : p.pace === 'Relaxed'
-                          ? 'I left some room between stops. '
-                          : p.pace === 'Packed'
-                            ? 'I kept the breaks short. '
-                            : 'Here’s a first pass at your day. '
-                      : 'I’ve left this day open. Pick a place on the map or add your own.'}
-                    {today.minutes > 0 && (
+                    {walks.loading
+                      ? 'Finding walks for this day…'
+                      : today.stops.length
+                        ? plan.days[day].edited
+                          ? 'Your edits are in. '
+                          : p.pace === 'Relaxed'
+                            ? 'I left some room between stops. '
+                            : p.pace === 'Packed'
+                              ? 'I kept the breaks short. '
+                              : 'Here’s a first pass at your day. '
+                        : 'I’ve left this day open. Pick a place on the map or add your own.'}
+                    {!walks.loading && today.minutes > 0 && (
                       <b>
                         ~{today.minutes} min walking{today.missing ? ' on known legs' : ''}.
                       </b>
                     )}
                   </span>
                 </div>
+                {!walks.loading && walks.failed && (
+                  <div role="status" className="trip-warn">
+                    Some walking routes didn’t load.{' '}
+                    <button className="route-open" onClick={walks.retry}>
+                      Retry walks
+                    </button>
+                  </div>
+                )}
                 {track.length > 0 && (
                   <button className="route-open" onClick={() => seek({ index: 0, fraction: 0 })}>
                     <Route size={15} />
@@ -553,7 +578,9 @@ export function TripEditor({
                       dragging.current = null
                     }}
                   >
-                    {(i > 0 || today.start) && <Leg walk={leg} start={() => startLeg(i)} />}
+                    {(i > 0 || today.start) && (
+                      <Leg pending={walks.loading} walk={leg} start={() => startLeg(i)} />
+                    )}
                     <div className="visit-body">
                       <span className="num">{i + 1}</span>
                       <button
@@ -607,7 +634,11 @@ export function TripEditor({
             {today.end && (
               <>
                 {(today.stops.length > 0 || (today.start && today.start !== today.end)) && (
-                  <Leg walk={today.back} start={() => startLeg(today.stops.length)} />
+                  <Leg
+                    pending={walks.loading}
+                    walk={today.back}
+                    start={() => startLeg(today.stops.length)}
+                  />
                 )}
                 {stayButton(today.end, today.end === today.start ? 'Return to' : 'Stay tonight')}
               </>

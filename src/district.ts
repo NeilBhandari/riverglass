@@ -1,6 +1,6 @@
 import directory from './data/neighborhoods.json' with { type: 'json' }
 import data from './data/chicago.json' with { type: 'json' }
-import { projection, associate, type City, type Place } from './geo.ts'
+import { projection, type City, type Place } from './geo.ts'
 export const city = data as unknown as City
 export const { local, world } = projection(city.origin)
 export const buildings = new Map(city.buildings.map((b) => [b.id, b]))
@@ -28,30 +28,6 @@ export const neighborhoods = directory as unknown as {
   tiles: Record<string, { file: string; bytes: number; boxes: Block[] }>
 }
 export const placesByBuilding = new Map<string, Place[]>()
-// Bin actual footprint bounds. Only inspect nearby outlines when matching
-// places, preserving courtyard and overlapping-footprint checks.
-const cells = new Map<string, typeof city.buildings>()
-const cell = (v: number) => Math.floor(v / 120)
-for (const b of city.buildings) {
-  let west = Infinity,
-    east = -Infinity,
-    south = -Infinity,
-    north = Infinity
-  for (const polygon of b.rings)
-    for (const point of polygon[0]) {
-      const [x, z] = local(point)
-      west = Math.min(west, x)
-      east = Math.max(east, x)
-      north = Math.min(north, z)
-      south = Math.max(south, z)
-    }
-  for (let x = cell(west); x <= cell(east); x++)
-    for (let z = cell(north); z <= cell(south); z++) {
-      const key = x + ',' + z
-      if (!cells.has(key)) cells.set(key, [])
-      cells.get(key)!.push(b)
-    }
-}
 for (const { boxes } of Object.values(neighborhoods.tiles)) {
   for (const [id, name, kind, address, lon, lat, height, levels] of boxes) {
     const center: [number, number] = [lon, lat]
@@ -71,11 +47,8 @@ for (const { boxes } of Object.values(neighborhoods.tiles)) {
   }
 }
 export const placeLinks = city.places.map((place) => {
-  const [x, z] = local(place.point)
-  const building =
-    buildings.get(place.id) ??
-    buildings.get(neighborhoods.links[place.id]) ??
-    associate(place, cells.get(cell(x) + ',' + cell(z)) ?? [])
+  // The tile generator already matched each point against all footprints.
+  const building = buildings.get(place.id) ?? buildings.get(neighborhoods.links[place.id])
   if (building) placesByBuilding.set(building.id, [...(placesByBuilding.get(building.id) ?? []), place])
   return { place, building }
 })

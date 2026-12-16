@@ -16,6 +16,8 @@ Choose **Build my itinerary**. Try “Five days in Chicago for two with a flexib
 
 ## Follow a walk or jump straight to a spot
 
+When you open an itinerary, the city stays interactive while Riverglass checks that day’s walks. A new walk can take a moment on a slow connection. Choose **Retry walks** if a section fails to load. Completed paths remain available during a jump even if the surrounding buildings are still loading.
+
 Choose **Follow route** on a planned day, tap a walking time between stops or select a point on the route line in the city. A tap on the map or distance bar moves the camera immediately. Use the walk menu to skip between legs, including hotel walks. **Start**, **End** and the arrow keys on the distance bar provide precise control. Play follows the walk at preview speed. Pan to look around and use the crosshair to recenter. Close the preview for an overview.
 
 The dot shows a preview along the saved walking path. It does not use GPS. Playback stops at a missing connection. The next verified walk remains available in the menu. A custom stop without a location has no estimated route. At a crossing, use the menu and distance bar to choose the intended leg.

@@ -1,6 +1,5 @@
 import compressionLicense from '../node_modules/fflate/LICENSE?raw'
-import streets from './data/streets.json' with { type: 'json' }
-import pedestrian from './data/pedestrian.json' with { type: 'json' }
+import { exportNetwork } from './walkClient.ts'
 import chronoLicense from '../node_modules/chrono-node/LICENSE.txt?raw'
 import licenses from '../licenses/NOTICE.txt?raw'
 import { X } from 'lucide-react'
@@ -18,8 +17,7 @@ function downloadData() {
     license: 'https://opendatacommons.org/licenses/odbl/1-0/',
     city,
     walk,
-    pedestrian,
-    streets,
+    walkingNetwork: exportNetwork(),
     neighborhoods,
     detail: exportTiles(),
   })

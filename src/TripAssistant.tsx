@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useWalking } from './walkClient.ts'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   TriangleAlert,
   ArrowDown,
@@ -118,7 +119,10 @@ export function TripAssistant({ session, onClose, onDraft, onApply, onMinimize }
       scroll.current.focus({ preventScroll: true })
     }
   }, [result, picks])
-  const decision = result && decide(session, result, picks.at(-1)!)
+  const review = useWalking(
+    useCallback(() => result && decide(session, result, picks.at(-1)!), [session, result, picks]),
+  )
+  const decision = review.loading || review.failed ? undefined : review.value
   const count = source.days[day]?.stops.length ?? 0
   const examples = [
     ...(count
@@ -174,6 +178,15 @@ export function TripAssistant({ session, onClose, onDraft, onApply, onMinimize }
               <Sparkles size={15} />
               {result?.origin ?? 'Checking your request…'}
             </div>
+            {review.loading && <p role="status">Checking the walks around this change…</p>}
+            {!review.loading && review.failed && (
+              <p role="status">
+                I couldn’t load the walking map.{' '}
+                <button className="route-open" onClick={review.retry}>
+                  Retry walks
+                </button>
+              </p>
+            )}
             {decision?.kind === 'question' && (
               <>
                 <h2>{decision.message}</h2>

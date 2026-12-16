@@ -1,0 +1,172 @@
+import { useEffect, useMemo, useReducer } from 'react'
+import WalkingWorker from './walking.worker.ts?worker&inline'
+import type { Pair, Walk, WalkIndex } from './walkEngine.ts'
+
+declare const __WALK_INDEX__: WalkIndex
+declare const __WALK_EMBEDDED__: Record<string, string> | null
+const index = __WALK_INDEX__
+const embedded = __WALK_EMBEDDED__
+export const coreIds = new Set(index.ids)
+export const routedIds = [...new Set([...index.ids, ...Object.keys(index.anchors)])]
+const allowed = new Set([...index.cells, ...index.rows])
+const ready = new Map<string, Walk | undefined>()
+type Result = { walk?: Walk; failed?: boolean }
+type Task = {
+  id: number
+  key: string
+  cancel: AbortController
+  listeners: Set<(result: Result) => void>
+}
+const tasks = new Map<number, Task>()
+const waiting = new Map<string, Task>()
+let worker: Worker | undefined,
+  next = 0
+export const walkStats = { requests: 0, bytes: 0, failed: 0, cells: 0, groups: 0, rows: 0, legs: 0 }
+const urlFor = (file: string) => new URL('/riverglass-walk/' + file, location.origin).href
+
+export function exportNetwork() {
+  return {
+    index,
+    sections: Object.fromEntries(
+      [...allowed].map((file) => [file, embedded ? embedded[file] : urlFor(file)]),
+    ),
+    format: 'gzip JSON, base64 in the offline edition',
+  }
+}
+
+function finish(task: Task, result: Result) {
+  tasks.delete(task.id)
+  waiting.delete(task.key)
+  task.cancel.abort()
+  if (result.failed) walkStats.failed++
+  else {
+    ready.set(task.key, result.walk)
+    if (ready.size > 128) ready.delete(ready.keys().next().value!)
+    walkStats.legs = ready.size
+  }
+  for (const listen of task.listeners) listen(result)
+}
+async function supply(target: Worker, task: Task, file: string, read: number) {
+  const timeout = new AbortController()
+  const timer = setTimeout(() => timeout.abort(), 12000)
+  const cancel = () => timeout.abort()
+  task.cancel.signal.addEventListener('abort', cancel, { once: true })
+  try {
+    if (!allowed.has(file)) throw Error('Unknown walk section')
+    if (embedded) {
+      target.postMessage({ read, bytes: embedded[file] })
+      return
+    }
+    walkStats.requests++
+    const response = await fetch(urlFor(file), {
+      credentials: 'omit',
+      signal: timeout.signal,
+      redirect: 'error',
+    })
+    if (!response.ok) throw Error('Unavailable')
+    const bytes = await response.arrayBuffer()
+    if (!tasks.has(task.id)) return
+    walkStats.bytes += bytes.byteLength
+    target.postMessage({ read, bytes }, [bytes])
+  } catch {
+    if (tasks.has(task.id)) target.postMessage({ read })
+  } finally {
+    clearTimeout(timer)
+    task.cancel.signal.removeEventListener('abort', cancel)
+  }
+}
+function connect() {
+  const target = new WalkingWorker()
+  target.onmessage = ({ data }) => {
+    const task = tasks.get(data.id)
+    if (!task) return
+    if (data.read) void supply(target, task, data.file, data.read)
+    else {
+      Object.assign(walkStats, data.stats)
+      finish(task, data)
+    }
+  }
+  target.onerror = () => {
+    target.terminate()
+    if (worker === target) worker = undefined
+    for (const task of tasks.values()) finish(task, { failed: true })
+  }
+  target.postMessage({ index })
+  return target
+}
+function subscribe(key: string, pair: Pair, listen: (r: Result) => void) {
+  if (ready.has(key)) {
+    listen({ walk: ready.get(key) })
+    return () => {}
+  }
+  let task = waiting.get(key)
+  if (!task) {
+    task = { key, id: ++next, cancel: new AbortController(), listeners: new Set() }
+    tasks.set(task.id, task)
+    waiting.set(key, task)
+    try {
+      worker ??= connect()
+      worker.postMessage({ id: task.id, pair })
+    } catch {
+      finish(task, { failed: true })
+      listen({ failed: true })
+      return () => {}
+    }
+  }
+  task.listeners.add(listen)
+  return () => {
+    task.listeners.delete(listen)
+    if (!task.listeners.size && tasks.has(task.id)) {
+      task.cancel.abort()
+      tasks.delete(task.id)
+      waiting.delete(key)
+      worker?.postMessage({ cancel: task.id })
+    }
+  }
+}
+
+// Run the normal scheduler or edit preview synchronously against available
+// legs. Only a committed React effect may request missing ones. Keep results
+// for this calculation pinned even if another day's cache entry is evicted.
+type Scope = { missing: Map<string, Pair>; results: Map<string, Result> }
+let scope: Scope | undefined
+export function walkingLeg(from?: string, to?: string): Walk | undefined {
+  if (!from || !to) return
+  if (from === to) return { minutes: 0, meters: 0, points: [] }
+  if (!Object.hasOwn(index.anchors, from) || !Object.hasOwn(index.anchors, to)) return
+  const key = from + '|' + to
+  if (scope?.results.has(key)) return scope.results.get(key)?.walk
+  if (ready.has(key)) {
+    const walk = ready.get(key)
+    scope?.results.set(key, { walk })
+    return walk
+  }
+  scope?.missing.set(key, [from, to])
+}
+export function useWalking<T>(calculate: () => T, enabled = true) {
+  const [attempt, retry] = useReducer((n) => n + 1, 0)
+  const [revision, refresh] = useReducer((n) => n + 1, 0)
+  const results = useMemo(() => new Map<string, Result>(), [calculate, attempt])
+  const { value, missing, failed } = useMemo(() => {
+    const previous = scope,
+      missing = new Map<string, Pair>()
+    scope = { missing, results }
+    try {
+      return { value: calculate(), missing, failed: [...results.values()].some((r) => r.failed) }
+    } finally {
+      scope = previous
+    }
+  }, [calculate, results, revision])
+  useEffect(() => {
+    let pending = missing.size
+    if (!pending || !enabled) return
+    const unsubs = [...missing].map(([key, pair]) =>
+      subscribe(key, pair, (r) => {
+        results.set(key, r)
+        if (--pending === 0) refresh()
+      }),
+    )
+    return () => unsubs.forEach((fn) => fn())
+  }, [missing, results, enabled])
+  return { value, loading: missing.size > 0, failed, retry }
+}

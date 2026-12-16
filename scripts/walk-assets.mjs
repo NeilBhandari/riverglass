@@ -1,0 +1,100 @@
+import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
+
+// Keep downtown table rows together in small origin groups. For the wider
+// graph, a node has exactly one owner, even on the seam between cells.
+export function walkAssets(offline = false) {
+  const data = (name) =>
+    JSON.parse(readFileSync(new URL('../src/data/' + name + '.json', import.meta.url), 'utf8'))
+  const streets = data('streets'),
+    table = data('pedestrian'),
+    city = data('chicago')
+  if (streets.sha256 !== city.sha256 || table.sha256 !== city.coreSha256)
+    throw Error('Mismatched walking data')
+  const files = new Map()
+  function emit(name, value) {
+    const bytes = gzipSync(JSON.stringify(value), { level: 6 })
+    const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
+    const key = name + '-' + hash + '.bin'
+    files.set(key, bytes)
+    return key
+  }
+  const groupSize = 8,
+    rows = []
+  for (let i = 0; i < table.rows.length; i += groupSize)
+    rows.push(emit('origins-' + i, table.rows.slice(i, i + groupSize)))
+  const { points, links } = streets
+  const size = 1200
+  const bins = new Map()
+  const nodeIds = new Uint32Array(points.length / 2)
+  for (let i = 0; i < nodeIds.length; i++) {
+    const x = Math.floor(((points[2 * i] / 1e7 - city.origin[0]) * 83000) / size + 0.5)
+    const z = Math.floor(((city.origin[1] - points[2 * i + 1] / 1e7) * 111100) / size + 0.5)
+    const key = x + '_' + z
+    if (!bins.has(key))
+      bins.set(key, { id: bins.size, points: [], links: [], signals: [], border: new Set() })
+    const bin = bins.get(key),
+      local = bin.points.length / 2
+    if (local >= 65536 || bin.id >= 65536) throw Error('Walking section exceeds node address space')
+    nodeIds[i] = bin.id * 65536 + local
+    bin.points.push(points[i * 2], points[i * 2 + 1])
+  }
+  const blocks = Array.from(bins.values())
+  const owner = (i) => blocks[nodeIds[i] >>> 16]
+  for (const i of streets.signals) owner(i).signals.push(nodeIds[i] & 65535)
+  for (let k = 0; k < links.length; k += 3) {
+    const i = links[k],
+      j = links[k + 1],
+      b = owner(i)
+    b.links.push(nodeIds[i] & 65535, nodeIds[j], links[k + 2])
+    if (b !== owner(j)) b.border.add(j)
+  }
+  const lights = new Set(streets.signals)
+  const cells = []
+  for (const [key, b] of bins) {
+    // A copy of each outbound node's coordinates lets A* evaluate the
+    // crossing without requesting the adjacent file just to price one edge.
+    const border = [...b.border].flatMap((i) => [
+      nodeIds[i],
+      points[2 * i],
+      points[2 * i + 1],
+      +lights.has(i),
+    ])
+    cells.push(emit('streets-' + key, { points: b.points, links: b.links, signals: b.signals, border }))
+  }
+  const anchors = Object.fromEntries(Object.entries(streets.anchors).map(([id, i]) => [id, nodeIds[i]]))
+  const index = {
+    cells,
+    rows,
+    groupSize,
+    anchors,
+    ids: table.ids,
+    sha256: streets.sha256,
+    coreSha256: table.sha256,
+  }
+  const embedded = offline
+    ? Object.fromEntries([...files].map(([name, bytes]) => [name, bytes.toString('base64')]))
+    : null
+  return { files, index, embedded }
+}
+
+export function walkPlugin(assets, offline) {
+  return {
+    name: 'riverglass-walk-files',
+    configureServer(server) {
+      server.middlewares.use('/riverglass-walk', (req, res, next) => {
+        const file = assets.files.get(req.url?.slice(1))
+        if (!file) return next()
+        res.setHeader('Content-Type', 'application/octet-stream')
+        res.end(file)
+      })
+    },
+    generateBundle() {
+      if (!offline)
+        for (const [name, source] of assets.files) {
+          this.emitFile({ type: 'asset', fileName: 'riverglass-walk/' + name, source })
+        }
+    },
+  }
+}

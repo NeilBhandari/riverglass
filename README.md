@@ -101,7 +101,15 @@ With `--planner`, the router also generates a table of walking paths between 274
 
 The first two commands after installation rebuild the original district and its Valhalla table. Skip those two to keep the bundled table. The remaining commands clip the regional file with an extra routing buffer of about 300 m, rebuild the model and preserve older stops by ID. The December 12, 2026 Chicago PBF had SHA-256 `733f1509fe6346430b63dd5283db7636dbf7b9ccd046abc09b55b7fd568f50be`. Both XML hashes are recorded in the expanded district file.
 
-The model includes streets for about 120 m beyond the building district. All nodes in the walk network stay within this rendered area. The graph connects 2,764 locations through 45,791 nodes and 106,994 directed links. [The on-device router](src/streetRouting.ts) uses A* when a trip extends beyond the original table, with a cache of 128 legs. It connects map points within 65 m of a reachable node and uses only shared OSM nodes for path connections. Street points can differ from entrances. The estimated times assume 1.32 m/s on level paths, 0.8 m/s on steps and 9 seconds at signals. The estimates omit current closures and accessibility checks. The graph and overview load up front. Roof detail and trees change with the camera and route.
+The model includes streets for about 120 m beyond the building district. All nodes in the walk network stay within this rendered area. The graph connects 2,764 locations through 45,791 nodes and 106,994 directed links. [The on-device router](src/walkEngine.ts) uses A* when a trip extends beyond the original table, with a cache of 128 legs. It connects map points within 65 m of a reachable node and uses only shared OSM nodes for path connections. Street points can differ from entrances. The estimated times assume 1.32 m/s on level paths, 0.8 m/s on steps and 9 seconds at signals. The estimates omit current closures and accessibility checks. The overview loads up front. Roof detail and trees change with the camera and route.
+
+## Loading walking routes
+
+[The build](scripts/walk-assets.mjs) partitions the graph into 24 squares of 1,200 m and groups the original downtown table into 35 files of up to eight origin rows. Run the normal build after regenerating the source data. Hosted builds serve these compressed, content-addressed files under `/riverglass-walk/`. Opening the city, including with a saved trip, needs no route files. The standalone HTML carries the same compressed files inline.
+
+[The routing worker](src/walking.worker.ts) unpacks sections and runs A* away from the render thread. Links across a boundary retain their direction, IDs, costs and signal information. A running search retains the sections it visits. Between searches the worker keeps up to eight street sections, four downtown groups and twelve decoded origins. The app caches 128 recent directed walks and retains active paths separately for jumps and playback. Switching days cancels obsolete requests. Failed reads offer a retry.
+
+[The section tests](tests/walkingSections.test.mjs) compare the exported network and sampled walks with the original router. The neighborhood browser test simulates slow downloads, errors, day changes and jumps during missing visual detail at desktop and phone widths.
 
 ## Neighborhoods and direct jumps
 

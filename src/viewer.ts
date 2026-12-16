@@ -1,3 +1,4 @@
+import { walkStats } from './walkClient.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { gsap } from 'gsap'
@@ -40,7 +41,9 @@ export function view(
   )
   canvas.tabIndex = 0
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-  renderer.setPixelRatio(Math.min(1.8, Math.max(1.35, window.devicePixelRatio)))
+  const mobile = () => host.clientWidth <= 900
+  const resolution = () => Math.min(mobile() ? 1.5 : 1.8, Math.max(1.35, window.devicePixelRatio))
+  renderer.setPixelRatio(resolution())
   host.append(canvas)
   const scene = new T.Scene()
   const bg = new T.Color('#e2ecf6')
@@ -73,7 +76,8 @@ export function view(
     far: 2000,
   })
   sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.mapSize.set(2048, 2048)
+  const shadowSize = mobile() ? 1024 : 2048
+  sun.shadow.mapSize.set(shadowSize, shadowSize)
   sun.shadow.bias = -0.00017
   sun.shadow.normalBias = 0.55
   sun.castShadow = true
@@ -139,7 +143,6 @@ export function view(
     transition: gsap.core.Tween | undefined,
     tour: gsap.core.Tween | undefined
   const clock = { t: 0 }
-  const mobile = () => host.clientWidth <= 900
   const overviewHeight = (range: number) => {
     const high = mobile()
       ? T.MathUtils.lerp(70, 95, T.MathUtils.smoothstep(host.clientHeight, 650, 820))
@@ -497,12 +500,14 @@ export function view(
   }
   let prevMobile = mobile()
   const observer = new ResizeObserver(() => {
+    if (highQuality && prevMobile !== mobile()) renderer.setPixelRatio(resolution())
     frame()
     if (prevMobile !== mobile() && !active && !selected) mode(skyline ? vantage : -1, false)
     prevMobile = mobile()
   })
   observer.observe(host)
   const metrics = {
+    walking: walkStats,
     details: model.detail.stats,
     neighborhoods: model.neighborhoods.stats,
     routePoint: [] as number[],
@@ -696,7 +701,7 @@ export function view(
       if (refit && !skyline && !selected) home()
     },
     quality(high: boolean) {
-      renderer.setPixelRatio(high ? Math.max(1.35, Math.min(devicePixelRatio, 1.8)) : 0.85)
+      renderer.setPixelRatio(high ? resolution() : 0.85)
       highQuality = high
       model.reflections(skyline && high)
       sun.castShadow = high

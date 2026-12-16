@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url'
+import { walkAssets, walkPlugin } from './scripts/walk-assets.mjs'
 import { env } from 'node:process'
 import { readFileSync, readdirSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
@@ -10,6 +12,7 @@ export default defineConfig(({ mode }) => {
   if (host && !webOrigin(host))
     throw new Error('RIVERGLASS_API_ORIGIN must be a public HTTPS origin with no path or credentials.')
   const offline = mode === 'production'
+  const walks = walkAssets(offline)
   const folder = 'public/riverglass-tiles/'
   const tiles = offline
     ? Object.fromEntries(
@@ -20,13 +23,24 @@ export default defineConfig(({ mode }) => {
       )
     : null
   return {
+    // Node fixtures retain the independent, full-data reference router.
+    resolve: {
+      alias: [
+        {
+          find: /^\.\/pedestrian\.ts$/,
+          replacement: fileURLToPath(new URL('./src/walkClient.ts', import.meta.url)),
+        },
+      ],
+    },
     publicDir: offline ? false : 'public',
     define: {
+      __WALK_INDEX__: JSON.stringify(walks.index),
+      __WALK_EMBEDDED__: JSON.stringify(walks.embedded),
       __RIVERGLASS_OFFLINE__: JSON.stringify(tiles),
       'import.meta.env.RIVERGLASS_API_ORIGIN': JSON.stringify(webOrigin(host)),
     },
     base: './',
-    plugins: [viteSingleFile()],
+    plugins: [walkPlugin(walks, offline), viteSingleFile()],
     server: {
       fs: {
         deny: [

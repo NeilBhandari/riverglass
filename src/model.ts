@@ -229,17 +229,29 @@ function terrain(scene: T.Scene) {
   base.position.set((x0 + x1) / 2, -7, (z0 + z1) / 2)
   base.receiveShadow = true
   scene.add(base)
-  const land = new Map<string, T.BufferGeometry[]>()
-  function add(color: string, g: T.BufferGeometry) {
-    if (!land.has(color)) land.set(color, [])
-    land.get(color)!.push(g)
+  // One indexed surface per material. Triangulate directly in map space so
+  // thousands of park outlines don't need individual geometry objects.
+  const land = new Map<string, T.BufferGeometry>()
+  function groundMesh(coords: number[], indices: number[], up: number) {
+    const g = new T.BufferGeometry()
+    const normals = new Int8Array(coords.length)
+    for (let i = 1; i < coords.length; i += 3) normals[i] = up * 127
+    g.setAttribute('position', new T.Float32BufferAttribute(coords, 3))
+    g.setAttribute('normal', new T.BufferAttribute(normals, 3, true))
+    g.setIndex(indices)
+    return g
   }
   function layer(polys: Polygon[], tint: string, y: number) {
+    const coords: number[] = [],
+      indices: number[] = []
     for (const p of polys) {
-      const g = new T.ShapeGeometry(poly(p)).rotateX(Math.PI / 2).translate(0, y, 0)
-      add(tint, g.toNonIndexed())
-      g.dispose()
+      const rings = p.map((r) => r.map((point) => new T.Vector2(...local(point))))
+      const triangles = T.ShapeUtils.triangulateShape(rings[0], rings.slice(1))
+      const base = coords.length / 3
+      for (const ring of rings) for (const pt of ring) coords.push(pt.x, y, pt.y)
+      for (const [a, b, c] of triangles) indices.push(base + a, base + b, base + c)
     }
+    land.set(tint, groundMesh(coords, indices, -1))
   }
   layer(city.greens, '#9cbe82', 0.13)
   layer(city.water, '#249caf', 0.38)
@@ -247,23 +259,19 @@ function terrain(scene: T.Scene) {
   const surfaces = ROAD_WIDTH_BY_CLASS as Record<string, number>
   // Batch the road strips directly. Creating a Three.js geometry per strip
   // caused tens of thousands of short-lived objects at district startup.
-  const streets = new Map<string, number[]>()
-  function strip(start: Point, end: Point, width: number, y: number, color: string, offset = 0) {
+  const streets = new Map<string, { coords: number[]; indices: number[] }>()
+  function strip(start: Point, end: Point, width: number, y: number, color: string) {
     const [a, b] = start,
       [c, d] = end
     const len = Math.hypot(c - a, d - b)
     if (len < 0.02) return
-    const at = (t: number, l: number) => [
-      a + t * (c - a) + ((l + offset) * (d - b)) / len,
-      y,
-      b + t * (d - b) - ((l + offset) * (c - a)) / len,
-    ]
-    const l = at(0, -width / 2),
-      r = at(0, width / 2),
-      u = at(1, -width / 2),
-      v = at(1, width / 2)
-    if (!streets.has(color)) streets.set(color, [])
-    streets.get(color)!.push(...l, ...u, ...v, ...l, ...v, ...r)
+    const dx = ((d - b) * width) / (2 * len),
+      dz = ((a - c) * width) / (2 * len)
+    if (!streets.has(color)) streets.set(color, { coords: [], indices: [] })
+    const { coords, indices } = streets.get(color)!
+    const i = coords.length / 3
+    coords.push(a - dx, y, b - dz, c - dx, y, d - dz, c + dx, y, d + dz, a + dx, y, b + dz)
+    indices.push(i, i + 1, i + 2, i, i + 2, i + 3)
   }
   const lights: number[] = []
   const rail: T.Matrix4[] = []
@@ -313,12 +321,8 @@ function terrain(scene: T.Scene) {
   }
   const dots = new T.BufferGeometry()
   dots.setAttribute('position', new T.Float32BufferAttribute(lights, 3))
-  for (const [color, coords] of streets) {
-    const geometry = new T.BufferGeometry()
-    geometry.setAttribute('position', new T.Float32BufferAttribute(coords, 3))
-    geometry.computeVertexNormals()
-    add(color, geometry)
-  }
+  for (const [color, { coords, indices }] of streets) land.set(color, groundMesh(coords, indices, 1))
+  streets.clear()
   const streetlights = new T.Points(
     dots,
     new T.ShaderMaterial({
@@ -380,11 +384,8 @@ function terrain(scene: T.Scene) {
   let surface!: T.Mesh
   let river!: ReturnType<typeof riverReflection>
   const lanes: T.MeshStandardMaterial[] = []
-  for (const [color, list] of land) {
+  for (const [color, g] of land) {
     const isWater = color === '#249caf'
-    list.forEach((g) => g.deleteAttribute('uv'))
-    const g = mergeGeometries(list)!
-    list.forEach((geo) => geo.dispose())
     const m = isWater ? water : new T.MeshStandardMaterial({ color, side: T.DoubleSide })
     const mesh = new T.Mesh(g, m)
     if (isWater) {

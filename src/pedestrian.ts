@@ -1,3 +1,5 @@
+// The synchronous Node reference is used by fixtures and parity tests.
+// Vite resolves the browser implementation to walkClient.ts.
 import { streetIds, streetLeg } from './streetRouting.ts'
 import { gunzipSync, strFromU8 } from 'fflate'
 import data from './data/pedestrian.json' with { type: 'json' }
@@ -7,30 +9,7 @@ type Row = ([seconds: number, meters: number, shape: string] | null)[]
 const index = new Map(data.ids.map((id, i) => [id, i]))
 const cache = new Map<number, Row>()
 
-// Polyline6 encodes signed deltas, latitude first. Riverglass uses [longitude, latitude].
-function decode(shape: string) {
-  const points: Point[] = []
-  let i = 0,
-    lat = 0,
-    lon = 0
-  const delta = () => {
-    let bits = 0,
-      shift = 0,
-      byte
-    do {
-      byte = shape.charCodeAt(i++) - 63
-      bits |= (byte & 31) << shift
-      shift += 5
-    } while (byte >= 32)
-    return bits & 1 ? ~(bits >>> 1) : bits >>> 1
-  }
-  while (i < shape.length) {
-    lat += delta()
-    lon += delta()
-    points.push([lon / 1e6, lat / 1e6])
-  }
-  return points
-}
+import { decode } from './walkRow.ts'
 export function walkingLeg(from?: string, to?: string) {
   if (!from || !to) return
   if (from === to) return { minutes: 0, meters: 0, points: [] as Point[] }

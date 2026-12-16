@@ -29,6 +29,11 @@ const plan = setDay(
   1,
   ['relation/20437366', 'node/153361299', 'way/28292694'].map((id) => ({ id, duration: 40 })),
 )
+const twoDays = setDay(
+  plan,
+  2,
+  ['way/124873919', 'way/147399567'].map((id) => ({ id, duration: 40 })),
+)
 const [leg] = routeTrack(schedule(plan, 1))
 const end = along(leg, 1)
 const key = tileAt(end, neighborhoods.size)
@@ -48,6 +53,21 @@ async function check(width, height) {
   const gate = new Promise((resolve) => {
     release = resolve
   })
+  let unblockWalk
+  const walkingGate = new Promise((resolve) => {
+    unblockWalk = resolve
+  })
+  let walkCount = 0,
+    denyWalk = true,
+    sealed = false
+  let markLate
+  const stale = new Promise((resolve) => {
+    markLate = resolve
+  })
+  let releaseLate
+  const late = new Promise((resolve) => {
+    releaseLate = resolve
+  })
   let waiting = false,
     unblocked = false
   page.setDefaultTimeout(18000)
@@ -64,6 +84,20 @@ async function check(width, height) {
       await gate
       return route.fulfill({ status: 503, body: 'No detail' })
     }
+    if (url.startsWith(sandboxOrigin + '/riverglass-walk/')) {
+      walkCount++
+      assert.equal(route.request().resourceType(), 'fetch')
+      if (sealed) errors.push('Unexpected read during seek')
+      if (url.includes('/origins-') && denyWalk) {
+        markLate()
+        await late
+        return route.fulfill({ status: 503, body: 'Old day' })
+      }
+      if (denyWalk) {
+        await walkingGate
+        return route.fulfill({ status: 503, body: 'Unavailable' })
+      }
+    }
     if (await serveTile(route, sandboxOrigin)) return
     errors.push(url)
     return route.abort()
@@ -74,7 +108,7 @@ async function check(width, height) {
         'riverglass.chicago.brief.v1',
         JSON.stringify({ version: 2, day: 1, plan: p }),
       ),
-    plan,
+    twoDays,
   )
   const btn = (name) => page.getByRole('button', { name, exact: true })
   const stats = () => page.evaluate(() => window.metrics.neighborhoods)
@@ -83,7 +117,31 @@ async function check(width, height) {
     await page.goto(sandboxOrigin + '/')
     await page.waitForFunction(() => window.metrics?.frames > 4)
     assert.equal((await stats()).loaded, 0)
+    assert.equal(walkCount, 0, 'saved plan stays lazy')
     await btn('My trip').click()
+    await page.waitForFunction(() => window.metrics.walking.requests > 0)
+    const first = await page.evaluate(() => window.metrics.frames)
+    await page.waitForFunction((start) => window.metrics.frames >= start + 4, first)
+    assert.equal(await btn('Follow route').count(), 0)
+    unblockWalk()
+    await btn('Retry walks').waitFor()
+    await btn('Next day').click()
+    await Promise.race([
+      stale,
+      page.waitForTimeout(6000).then(() => {
+        throw Error('Second day did not start loading')
+      }),
+    ])
+    await btn('Previous day').click()
+    await btn('Retry walks').waitFor()
+    denyWalk = false
+    await btn('Retry walks').click()
+    await btn('Follow route').waitFor()
+    releaseLate()
+    const ready = await page.evaluate(() => ({ ...window.metrics.walking }))
+    assert.ok(ready.cells <= 8 && ready.legs >= 1)
+    assert.ok(ready.bytes < 1000000)
+    sealed = true
     await btn('Follow route').click()
     await page.waitForFunction(() => window.metrics.routePoint.length === 2)
     const seek = await btn('End').evaluate((b) => {
@@ -114,6 +172,9 @@ async function check(width, height) {
       tileAt(along(leg, 0), neighborhoods.size),
     )
     await shot('Union-Park')
+    assert.equal(await btn('Retry walks').count(), 0)
+    assert.deepEqual(await page.evaluate(() => window.metrics.walking), ready)
+    sealed = false
     await page.reload()
     await page.waitForFunction(() => window.metrics?.frames > 5)
     await btn('Explore map').click()
@@ -154,6 +215,8 @@ async function check(width, height) {
     )
   } finally {
     release()
+    unblockWalk()
+    releaseLate()
     await page.close()
   }
 }
