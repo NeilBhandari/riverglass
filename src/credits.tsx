@@ -4,10 +4,7 @@ import chronoLicense from '../node_modules/chrono-node/LICENSE.txt?raw'
 import licenses from '../licenses/NOTICE.txt?raw'
 import { X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import theatre from './data/theatre.jpg'
-import london from './data/london.jpg'
-import wrigley from './data/wrigley.jpg'
-import tribune from './data/tribune.jpg'
+declare const __LANDMARK_PHOTOS__: string[]
 import { stops, city, neighborhoods } from './district.ts'
 import { exportOverview } from './overview.ts'
 import { exportTiles } from './neighborhoods.ts'
@@ -30,7 +27,7 @@ function downloadData() {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 3000)
 }
-export const pictures = [theatre, london, wrigley, tribune]
+export const pictures = __LANDMARK_PHOTOS__
 const sources = [
   ['Chicago_Theatre_blend.jpg', 'Daniel Schwen', 'by-sa/4.0'],
   ['London_Guarantee_Building_-_Chicago_(51556707545).jpg', 'ajay_suresh', 'by/2.0'],

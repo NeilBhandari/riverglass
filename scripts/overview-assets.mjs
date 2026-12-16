@@ -109,7 +109,16 @@ export function overviewAssets(offline = false) {
       .sort((a, b) => b - a)
       .slice(0, 8)
       .reduce((a, b) => a + b, 0)
-  return { city, directory, index: { sections, size, treeCapacity }, files, embedded }
+  const photos = new Map()
+  const pictures = ['theatre', 'london', 'wrigley', 'tribune'].map((label, i) => {
+    const data = readFileSync(new URL('../src/data/' + label + '.jpg', import.meta.url))
+    if (offline) return 'data:image/jpeg;base64,' + data.toString('base64')
+    const name =
+      'photo-' + i + '-' + createHash('sha256').update(data).digest('hex').slice(0, 16) + '.jpg'
+    photos.set(name, data)
+    return '/riverglass-overview/' + name
+  })
+  return { city, directory, index: { sections, size, treeCapacity }, files, embedded, photos, pictures }
 }
 
 // IDs already run in OSM order within each cell. Store small differences
@@ -167,15 +176,17 @@ export function overviewPlugin(assets, offline) {
     },
     configureServer(server) {
       server.middlewares.use('/riverglass-overview', (req, res, next) => {
-        const bytes = assets.files.get(req.url?.slice(1))
+        const name = req.url?.slice(1)
+        const image = assets.photos.get(name)
+        const bytes = image ?? assets.files.get(name)
         if (!bytes) return next()
-        res.setHeader('Content-Type', 'application/octet-stream')
+        res.setHeader('Content-Type', image ? 'image/jpeg' : 'application/octet-stream')
         res.end(bytes)
       })
     },
     generateBundle() {
       if (!offline)
-        for (const [name, source] of assets.files)
+        for (const [name, source] of [...assets.files, ...assets.photos])
           this.emitFile({ type: 'asset', fileName: 'riverglass-overview/' + name, source })
     },
   }

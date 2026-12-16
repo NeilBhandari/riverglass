@@ -2,8 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
+import { corridors } from '../scripts/corridors.mjs'
 import { walkAssets } from '../scripts/walk-assets.mjs'
-import { walkEngine } from '../src/walkEngine.ts'
+import { walkEngine, section } from '../src/walkEngine.ts'
 import { walkingLeg } from '../src/pedestrian.ts'
 import streets from '../src/data/streets.json' with { type: 'json' }
 import table from '../src/data/pedestrian.json' with { type: 'json' }
@@ -23,7 +24,16 @@ test('offline and hosted routing assets carry every edge, light, border and down
   }
   assert.deepEqual(index.rows.flatMap(unpack), table.rows)
   assert.deepEqual(index.ids, table.ids)
-  const sections = index.cells.map(unpack)
+  const sections = index.cells.map((key, cell) => {
+    const b = section(unpack(key), cell)
+    const links = []
+    for (let i = 0; i < b.start.length - 1; i++)
+      for (let e = b.start[i]; e < b.start[i + 1]; e++) {
+        links.push(i, b.targets[e], b.penalty[e])
+        if (b.targets[e] >>> 16 !== cell) assert.ok(b.flags.has(e))
+      }
+    return { points: Array.from(b.xy), links, border: b.border, signals: unpack(key).signals }
+  })
   const next = sections.map(() => 0),
     edges = sections.map(() => 0)
   // Reconstruct node numbering in source order, including co-located nodes.
@@ -146,6 +156,48 @@ test('Wicker Park to Chinatown overlaps section reads, reuses compressed cells a
     assert.ok(engine.stats().cells <= 8)
   }
   assert.equal(peak, 3)
-  assert.ok(new Set(reads).size > 24)
-  assert.ok(bytes < 1_500_000)
+  assert.ok(new Set(reads).size <= 20)
+  assert.ok(bytes < 600_000)
+})
+
+test('directed corridors preserve both sides of a tie and paths leaving and re-entering the starting section', () => {
+  // Two equally short outbound paths to the east. The return link
+  // re-enters the original cell. The sixth vertex adds a zero-cost cycle.
+  const graph = {
+    points: [0, 0, 150000, 110000, 150000, -110000, 300000, 0, 100, 0, 150000, 110000],
+    links: [0, 1, 100, 0, 2, 100, 1, 5, 100, 2, 3, 100, 3, 4, 100, 4, 0, 100, 5, 1, 100, 5, 3, 100],
+    signals: [],
+  }
+  const { keys, allowed, flags } = corridors(graph, [0, 0])
+  const start = keys.indexOf('0_0'),
+    east = keys.indexOf('2_0')
+  assert.equal(keys.length, 4)
+  assert.deepEqual(allowed[start][east], [0, 1, 2, 3])
+  assert.deepEqual(allowed[start][start], [0, 1, 2, 3])
+  assert.ok(flags[0].includes(east) && flags[1].includes(east))
+  assert.ok(flags[0].includes(start) && flags[1].includes(start))
+  assert.deepEqual(allowed[east][start], [start, east])
+})
+test('a missing read-ahead section is harmless until the route needs it, and a failed crossing can retry', async () => {
+  const pair = ['node/353790529', 'node/153480529']
+  const expected = walkingLeg(...pair)
+  const visited = new Set()
+  let denied = 8
+  const w = walkEngine(index, async (file) => {
+    const cell = index.cells.indexOf(file)
+    visited.add(cell)
+    if (cell === denied) throw Error('Unavailable')
+    return files.get(file)
+  })
+  assert.deepEqual(await w.route(pair, signal), expected)
+  assert.ok(visited.has(denied))
+  denied = 9
+  const request = async (file) => {
+    if (file === index.cells[denied]) throw Error('Unavailable')
+    return files.get(file)
+  }
+  const retry = walkEngine(index, request)
+  await assert.rejects(retry.route(pair, signal))
+  denied = -1
+  assert.deepEqual(await retry.route(pair, signal), expected)
 })

@@ -1,3 +1,4 @@
+import { partition } from './corridors.mjs'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
@@ -55,15 +56,20 @@ export function walkAssets(offline = false, withModes = false) {
   for (let i = 0; i < table.rows.length; i += groupSize)
     rows.push(emit('origins-' + i, table.rows.slice(i, i + groupSize)))
   const { points, links } = streets
-  const size = 1200
+  const routes = data('corridors')
+  const graphHash = createHash('sha256')
+    .update(readFileSync(new URL('../src/data/streets.json', import.meta.url)))
+    .digest('hex')
+  const { keys, owner: owners } = partition(points, city.origin)
+  if (routes.hash !== graphHash || JSON.stringify(routes.keys) !== JSON.stringify(keys))
+    throw Error('Rebuild pedestrian corridors with npm run prepare:corridors')
+  let seam = 0
   const bins = new Map()
   const nodeIds = new Uint32Array(points.length / 2)
   for (let i = 0; i < nodeIds.length; i++) {
-    const x = Math.floor(((points[2 * i] / 1e7 - city.origin[0]) * 83000) / size + 0.5)
-    const z = Math.floor(((city.origin[1] - points[2 * i + 1] / 1e7) * 111100) / size + 0.5)
-    const key = x + '_' + z
+    const key = keys[owners[i]]
     if (!bins.has(key))
-      bins.set(key, { id: bins.size, points: [], links: [], signals: [], border: new Set() })
+      bins.set(key, { id: bins.size, points: [], links: [], signals: [], border: new Set(), flags: [] })
     const bin = bins.get(key),
       local = bin.points.length / 2
     if (local >= 65536 || bin.id >= 65536) throw Error('Walking section exceeds node address space')
@@ -78,7 +84,10 @@ export function walkAssets(offline = false, withModes = false) {
       j = links[k + 1],
       b = owner(i)
     b.links.push(nodeIds[i] & 65535, nodeIds[j], links[k + 2])
-    if (b !== owner(j)) b.border.add(j)
+    if (b !== owner(j)) {
+      b.border.add(j)
+      b.flags.push([b.links.length / 3 - 1, routes.flags[seam++]])
+    }
   }
   const lights = new Set(streets.signals)
   const cells = []
@@ -91,8 +100,21 @@ export function walkAssets(offline = false, withModes = false) {
       points[2 * i + 1],
       +lights.has(i),
     ])
-    cells.push(emit('streets-' + key, { points: b.points, links: b.links, signals: b.signals, border }))
+    const degree = Array(b.points.length / 2).fill(0),
+      targets = [],
+      costs = []
+    for (let i = 0; i < b.links.length; i += 3) {
+      const u = b.links[i]
+      degree[u]++
+      targets.push(b.links[i + 1] - b.id * 65536 - u)
+      costs.push(b.links[i + 2])
+    }
+    const xy = b.points.map((x, i) => x - (b.points[i - 2] ?? 0))
+    cells.push(
+      emit('streets-' + key, { xy, degree, targets, costs, signals: b.signals, border, flags: b.flags }),
+    )
   }
+  if (seam !== routes.flags.length) throw Error('Missing crossing data')
   const anchors = Object.fromEntries(Object.entries(streets.anchors).map(([id, i]) => [id, nodeIds[i]]))
   let modes
   if (withModes) {
@@ -108,6 +130,15 @@ export function walkAssets(offline = false, withModes = false) {
   }
   const index = {
     modes,
+    // Nearest cells first for bounded read-ahead, including across rivers.
+    corridors: routes.allowed.map((row, source) => {
+      const [x, y] = keys[source].split('_').map(Number)
+      const radii = keys.map((k) => {
+        const [i, j] = k.split('_').map(Number)
+        return Math.hypot(i - x, j - y)
+      })
+      return row.map((list) => list.sort((a, b) => radii[a] - radii[b]))
+    }),
     cells,
     rows,
     groupSize,

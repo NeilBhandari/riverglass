@@ -25,10 +25,16 @@ for (const { file, bytes } of expected) {
     throw Error('Invalid detail asset')
 }
 const overview = readdirSync('dist-domain/riverglass-overview')
-if (!overview.length) throw Error('No overview sections')
+if (!overview.some((f) => f.endsWith('.bin')) || overview.filter((f) => f.endsWith('.jpg')).length !== 4)
+  throw Error('Incomplete overview assets')
 for (const name of overview) {
   const data = readFileSync('dist-domain/riverglass-overview/' + name)
   const hash = createHash('sha256').update(data).digest('hex').slice(0, 16)
+  if (/^photo-[0-3]-[0-9a-f]{16}\.jpg$/.test(name)) {
+    if (!name.endsWith('-' + hash + '.jpg') || data.length > 64 * 1024)
+      throw Error('Invalid landmark image')
+    continue
+  }
   if (
     !/^-?\d+_-?\d+-[0-9a-f]{16}\.bin$/.test(name) ||
     data.length > 128 * 1024 ||

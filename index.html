@@ -2,14 +2,57 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=5,viewport-fit=cover"
+    />
     <meta name="theme-color" content="#eff4fa" />
-    <link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+PHBhdGggZmlsbD0iIzExNTZlYyIgZD0iTTIgMTAgMTIgNHYyM0wyIDMzeiIgLz4KICAgICAgPHBhdGggZmlsbD0iIzY1OWNmZiIgZD0ibTEyIDQgMTIgNnYyMmwtMTItNXoiIC8+CiAgICAgIDxwYXRoIGZpbGw9IiMxNzRmZTAiIGQ9Ik0yNCAxMCAzNCA0djIybC0xMCA2eiIgLz4KICAgICAgPHBhdGggZD0ibTIgMjMgMTAtOSAxMiA2IDEwLTEwdjVsLTEwIDktMTItNi0xMCA5eiIgZmlsbD0iI2ZmZiIgLz48L3N2Zz4=" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+PHBhdGggZmlsbD0iIzExNTZlYyIgZD0iTTIgMTAgMTIgNHYyM0wyIDMzeiIgLz4KICAgICAgPHBhdGggZmlsbD0iIzY1OWNmZiIgZD0ibTEyIDQgMTIgNnYyMmwtMTItNXoiIC8+CiAgICAgIDxwYXRoIGZpbGw9IiMxNzRmZTAiIGQ9Ik0yNCAxMCAzNCA0djIybC0xMCA2eiIgLz4KICAgICAgPHBhdGggZD0ibTIgMjMgMTAtOSAxMiA2IDEwLTEwdjVsLTEwIDktMTItNi0xMCA5eiIgZmlsbD0iI2ZmZiIgLz48L3N2Zz4="
+    />
     <title>Riverglass · Chicago in 3D</title>
   </head>
   <body style="margin: 0">
     <div id="opening" role="status">
-      <span>Loading Chicago in 3D</span>
+      <div class="arrival">
+        <div class="arrival-title">Riverglass</div>
+        <span>Loading Chicago in 3D</span>
+      </div>
+      <svg aria-hidden="true" viewBox="0 0 900 242" preserveAspectRatio="xMidYMax slice">
+        <defs>
+          <linearGradient id="lake" x2="0" y2="1">
+            <stop stop-color="#8cd1e0" />
+            <stop offset="1" stop-color="#397ba7" />
+          </linearGradient>
+          <pattern id="windows" width="6" height="7" patternUnits="userSpaceOnUse">
+            <rect width="3" height="3" fill="#e9f9ff" opacity=".21" />
+          </pattern>
+          <path
+            id="shore"
+            d="M0 182V145H52V88H79V125H112V102H145V146H194V123H205V72H231V162H248V107H267V81H287V115H302V79H327V134H353V97H368V52H380V36H411V61H421V154H440V108H457V129H472V82H479V74H495V83H501V134H516V103H535L540 49H564L571 133H588V113H617V100H643V144H671V71H694V131H728V117H756V92H783V118H815V138H841V72H872V131H900V182Z"
+          />
+        </defs>
+        <use href="#shore" fill="#91b7d6" transform="translate(82 66) scale(.84 .61)" />
+        <use href="#shore" fill="#729cc4" />
+        <use href="#shore" fill="url(#windows)" />
+        <path d="M384 38V10M405 38V10M544 51V28M560 51V28" stroke="#729cc4" stroke-width="2" />
+        <path
+          id="near"
+          fill="#4677a5"
+          d="M0 182V141H135V126H176V149H223V105H245V144H281V126H304V155H322V105H357V123H382V153H403V100H427V126H447V155H465V120H483V138H498V114H522V148H536V89H556V125H570V110H580V101H591V110H601V156H634V122H671V142H706V101H738V146H800V111H865V124H900V182Z"
+        />
+        <use href="#near" fill="url(#windows)" opacity=".68" />
+        <rect y="179" width="900" height="63" fill="url(#lake)" />
+        <use href="#shore" fill="#277aa3" opacity=".27" transform="translate(0 249) scale(1 -.38)" />
+        <path
+          d="M327 189h88m22 6h50m-28 9h82m-183 3h46m87 11h39m-135 5h71m60-34h61m-275 22h43"
+          stroke="white"
+          opacity=".46"
+          stroke-linecap="round"
+          stroke-width="1.5"
+        />
+      </svg>
       <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
     </div>
     <div id="root"></div>

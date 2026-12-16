@@ -9,6 +9,7 @@ export type WalkIndex = {
   anchors: Record<string, number>
   ids: string[]
   cells: string[]
+  corridors: number[][][]
   rows: string[]
   groupSize: number
   sha256: string
@@ -29,7 +30,15 @@ export type Walk = {
 }
 export type Pair = [string, string, Mode?, string?, number?]
 type Row = ([number, number, string] | null)[]
-type Section = { points: number[]; links: number[]; signals: number[]; border: number[] }
+type Section = {
+  xy: number[]
+  degree: number[]
+  targets: number[]
+  costs: number[]
+  signals: number[]
+  border: number[]
+  flags: [number, number[]][]
+}
 type Read = (file: string, signal: AbortSignal) => Promise<Uint8Array>
 export const zeroWalk: Walk = { minutes: 0, meters: 0, points: [] }
 const distance = (x: number, y: number) => Math.hypot(x * 0.0083, y * 0.01111)
@@ -55,26 +64,31 @@ class Lru<T> {
     return v
   }
 }
-function section(raw: Section) {
-  const { links, points, border } = raw
-  const count = points.length / 2
-  if (count > 65536 || !Number.isInteger(count) || links.length % 3 || border.length % 4)
+export function section(raw: Section, cell: number) {
+  const { degree, costs, border } = raw
+  const count = degree.length
+  if (
+    count > 65536 ||
+    raw.xy.length !== 2 * count ||
+    raw.targets.length !== costs.length ||
+    border.length % 4
+  )
     throw Error('Bad section')
-  const xy = Int32Array.from(points),
-    signals = new Uint8Array(count)
+  const signals = new Uint8Array(count),
+    xy = Int32Array.from(raw.xy)
+  for (let k = 2; k < xy.length; k++) xy[k] += xy[k - 2]
   for (const i of raw.signals) signals[i] = 1
   const outside = new Map<number, number>()
   for (let i = 0; i < border.length; i += 4) outside.set(border[i], i + 1)
-  const start = new Uint32Array(count + 1)
-  const targets = new Uint32Array(links.length / 3),
-    penalty = new Uint8Array(targets.length)
-  for (let k = 0; k < targets.length; k++) {
-    start[links[k * 3] + 1]++
-    targets[k] = links[k * 3 + 1]
-    penalty[k] = links[k * 3 + 2]
+  const start = new Uint32Array(count + 1),
+    targets = new Uint32Array(costs.length),
+    penalty = Uint8Array.from(costs)
+  for (let u = 0; u < count; u++) {
+    start[u + 1] = start[u] + degree[u]
+    for (let e = start[u]; e < start[u + 1]; e++) targets[e] = cell * 65536 + u + raw.targets[e]
   }
-  for (let i = 1; i <= count; i++) start[i] += start[i - 1]
-  return { xy, signals, outside, border, start, targets, penalty }
+  if (start[count] !== targets.length) throw Error('Incomplete street section')
+  return { xy, signals, outside, border, start, targets, penalty, flags: new Map(raw.flags) }
 }
 type Block = ReturnType<typeof section>
 
@@ -102,6 +116,10 @@ export function walkEngine(index: WalkIndex, read: Read) {
   }
   async function street(start: number, end: number, signal: AbortSignal): Promise<Walk | undefined> {
     if (start === end) return zeroWalk
+    // The offline index takes the union over every possible first exit
+    // and last entry, preserving paths that leave and return to one cell.
+    const destination = end >>> 16
+    const allowed = new Set(index.corridors[start >>> 16][destination])
     const open = new Map<number, Block>()
     const pending = new Map<number, Promise<Block | undefined>>()
     async function obtain(id: number) {
@@ -113,7 +131,7 @@ export function walkEngine(index: WalkIndex, read: Read) {
       }
       const raw = compressed.get(cell) ?? (await read(index.cells[cell], signal))
       signal.throwIfAborted()
-      const b = blocks.set(cell, section(unpack(raw)))
+      const b = blocks.set(cell, section(unpack(raw), cell))
       compressed.set(cell, raw)
       open.set(cell, b)
       return b
@@ -157,32 +175,29 @@ export function walkEngine(index: WalkIndex, read: Read) {
       return top
     }
     const span = distance(a.xy[2 * (start & 65535)] - dx, a.xy[2 * (start & 65535) + 1] - dy)
-    // Overlap network round trips on long walks. Only consider cells that
-    // have already reached the A* frontier within 200 m of the best score.
-    // A failed speculative read must not invalidate an unrelated path.
-    async function crossing(id: number, score: number) {
+    // A demand read takes priority. Two other sections on a possible
+    // shortest path can travel in parallel. Failure is relevant only when
+    // that section wins the search queue. Short walks stay demand-only.
+    async function crossing(id: number) {
       const cell = id >>> 16
       const requested = pending.get(cell)
       pending.delete(cell)
       const needed = requested ?? obtain(id)
       if (span >= 3000 && !signal.aborted) {
-        for (let j = 1; j <= size && pending.size < 2; j++) {
-          const candidate = heap[j],
-            other = candidate >>> 16
-          if (other === cell || scores[j] > score + 200 || scores[j] >= (best.get(end) ?? Infinity))
+        for (const other of allowed) {
+          if (pending.size >= 2) break
+          if (other === cell || open.has(other) || pending.has(other) || compressed.items.has(other))
             continue
-          if (!open.has(other) && !pending.has(other) && !compressed.items.has(other)) {
-            pending.set(
-              other,
-              obtain(candidate).then(
-                (block) => {
-                  pending.delete(other)
-                  return block
-                },
-                () => undefined,
-              ),
-            )
-          }
+          pending.set(
+            other,
+            obtain(other * 65536).then(
+              (block) => {
+                pending.delete(other)
+                return block
+              },
+              () => undefined,
+            ),
+          )
         }
       }
       const block = await needed
@@ -197,7 +212,7 @@ export function walkEngine(index: WalkIndex, read: Read) {
         cell = i >>> 16,
         v = i & 65535
       if (i === end) break
-      const block = open.get(cell) ?? (await crossing(i, score))
+      const block = open.get(cell) ?? (await crossing(i))
       const x = block.xy[v * 2],
         y = block.xy[v * 2 + 1],
         base = best.get(i)!
@@ -211,6 +226,7 @@ export function walkEngine(index: WalkIndex, read: Read) {
           w = block.xy[other * 2 + 1]
           signalDelay = block.signals[other]
         } else {
+          if (!allowed.has(j >>> 16) || !block.flags.get(e)?.includes(destination)) continue
           const k = block.outside.get(j)
           if (k === undefined) throw Error('Missing boundary node')
           u = block.border[k]

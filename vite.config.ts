@@ -36,6 +36,7 @@ export default defineConfig(({ mode }) => {
     },
     publicDir: offline ? false : 'public',
     define: {
+      __LANDMARK_PHOTOS__: JSON.stringify(overview.pictures),
       __OVERVIEW_INDEX__: JSON.stringify(overview.index),
       __OVERVIEW_OFFLINE__: JSON.stringify(overview.embedded),
       __WALK_INDEX__: JSON.stringify(walks.index),
@@ -44,7 +45,32 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.RIVERGLASS_API_ORIGIN': JSON.stringify(webOrigin(host)),
     },
     base: './',
-    plugins: [overviewPlugin(overview, offline), walkPlugin(walks, offline), viteSingleFile()],
+    plugins: [
+      overviewPlugin(overview, offline),
+      walkPlugin(walks, offline),
+      viteSingleFile(),
+      {
+        // The single-file plugin places the entire module before the body.
+        // Stream the opening UI first in both the hosted and offline editions.
+        name: 'riverglass-first-paint',
+        enforce: 'post',
+        generateBundle: {
+          order: 'post',
+          handler(_, bundle) {
+            const file = bundle['index.html']
+            if (!file || file.type !== 'asset') throw Error('Missing Riverglass entry page')
+            const html = String(file.source)
+            const a = html.indexOf('<script'),
+              b = html.indexOf('</script>', a),
+              end = html.lastIndexOf('</body>')
+            if (a < 0 || b < a || end < b || html.indexOf('id="opening"') < b)
+              throw Error('Unexpected script position')
+            file.source =
+              html.slice(0, a) + html.slice(b + 9, end) + html.slice(a, b + 9) + html.slice(end)
+          },
+        },
+      },
+    ],
     server: {
       fs: {
         deny: [

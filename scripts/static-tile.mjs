@@ -8,6 +8,14 @@ export async function serveTile(route, origin) {
   const url = new URL(request.url())
   if (
     url.origin === origin &&
+    /^\/riverglass-overview\/photo-[0-3]-[0-9a-f]{16}\.jpg$/.test(url.pathname)
+  ) {
+    assert.equal(request.method(), 'GET')
+    await route.fulfill({ contentType: 'image/jpeg', body: readFileSync('dist-local' + url.pathname) })
+    return true
+  }
+  if (
+    url.origin === origin &&
     /^\/riverglass-(walk\/(streets|origins|roads|rail)-[0-9_-]+|overview\/-?\d+_-?\d+)-[0-9a-f]{16}[.]bin$/.test(
       url.pathname,
     )

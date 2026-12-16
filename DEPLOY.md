@@ -4,7 +4,7 @@ Riverglass currently runs locally. The repository has no publishing job. When a 
 
 ## Before publishing
 
-Refresh the [CTA timetable](https://www.transitchicago.com/developers/gtfs/) using the [README](README.md) instructions and check the service dates. Publish the new HTML and its matching compressed files together. Transport comparisons run on the device and use only static assets.
+Refresh the [CTA timetable](https://www.transitchicago.com/developers/gtfs/) using the [README](README.md) instructions and check the service dates. Publish the new HTML with all three matching asset directories. Keep the four hashed JPEGs in `riverglass-overview/` alongside the compressed sections and serve the photos as `image/jpeg`. Transport comparisons run on the device and use only static assets.
 
 ## Planned address on Cloudflare Free
 

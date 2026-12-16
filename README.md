@@ -66,6 +66,7 @@ npm run test:transport
 npm run build:domain
 npm run test:domain
 npm run test:neighborhoods
+npm run test:performance
 ```
 
 The build includes all runtime dependencies, fonts, photos and data. Opening an external link leaves the viewer. For persistent saves, use the same local server address each time.
@@ -99,6 +100,7 @@ python scripts/clip.py path/to/Chicago.osm.pbf path/to/neighborhoods.osm --neigh
 python scripts/prepare.py path/to/neighborhoods.osm --expanded path/to/chicago.osm --neighborhoods path/to/wide.json
 python scripts/footpaths.py path/to/neighborhoods.osm path/to/wide.json
 python scripts/neighborhoods.py path/to/wide.json
+npm run prepare:corridors
 python -m pip install scipy
 python scripts/transport.py path/to/neighborhoods.osm path/to/google_transit.zip
 ```
@@ -109,11 +111,21 @@ The first two commands after installation rebuild the original district and its 
 
 The model includes streets for about 120 m beyond the building district. All nodes in the walk network stay within this rendered area. The graph connects 4,339 locations through 91,965 nodes and 220,998 directed links. [The on-device router](src/walkEngine.ts) uses A* when a trip extends beyond the original table, with a cache of 128 legs. It connects map points within 65 m of a reachable node and uses only shared OSM nodes for path connections. For a large venue whose label is too far from the graph, the generator can use a nearby point on the mapped boundary. Street points can differ from entrances. Of 1,906 places, 17 lack a connection within the allowed distance. They remain searchable. The estimated times assume 1.32 m/s on level paths, 0.8 m/s on steps and 9 seconds at signals. The estimates omit current closures and accessibility checks. The opening view carries a small base map. The rest of the overview follows the camera and route.
 
+## Startup and longer searches
+
+The opening illustration and status arrive before the large application module. The hosted edition requests the four landmark photos only when their cards appear. The offline edition keeps them in the same HTML file. No map detail or route request is needed for the opening skyline.
+
+[The performance check](scripts/performance.mjs) pauses the page after 128 KiB, verifies that the status is visible, then checks the first 3D frames and the four photos. It measures cold walking searches with 40 ms of artificial delay per file and compares every point with the full graph. It limits the compressed opening page to 1.65 MB and each of four test routes to 16 street files and 400 KB. Timing is informational because devices and connections vary.
+
+The [corridor generator](scripts/corridors.mjs) runs offline whenever the street graph changes. Run `npm run prepare:corridors` after regenerating `streets.json`. The normal build verifies the street file hash and section order using the [bundled index](src/data/corridors.json). No routing server is needed.
+
+Every trip crossing a section boundary has a last entry into its destination section. Its path to that entry must also be shortest. Reverse searches from possible entries record the directed crossings that can appear on these paths, including ties. The generator follows those paths from possible first exits to identify candidate sections for each pair of endpoints. The worker uses this list to skip unrelated sections. It still searches the original links, including paths that leave a section and re-enter it.
+
 ## Loading walking routes
 
 [The build](scripts/walk-assets.mjs) partitions the graph into 51 populated sections of 1,200 m and groups the original downtown table into 35 files of up to eight origin rows. Run the normal build after regenerating the source data. Hosted builds serve these compressed, content-addressed files under `/riverglass-walk/`. Opening the city, including with a saved trip, needs no route files. The standalone HTML carries the same compressed files inline.
 
-[The routing worker](src/walking.worker.ts) unpacks sections and runs A* away from the render thread. Links across a boundary retain their direction, IDs, costs and signal information. A running search retains the sections it visits. Between searches the worker keeps up to eight decoded street sections, 24 compressed street sections, four downtown groups and twelve decoded origins. For trips spanning at least 3 km, a search overlaps up to three reads near the front of the search queue. The app caches 128 recent directed journeys and retains active paths separately for jumps and playback. Switching days cancels obsolete requests. Failed reads offer a retry.
+[The routing worker](src/walking.worker.ts) unpacks sections and runs A* away from the render thread. Links across a boundary retain their direction, IDs, costs and signal information. A running search retains the sections it visits. Between searches the worker keeps up to eight decoded street sections, 24 compressed street sections, four downtown groups and twelve decoded origins. For trips spanning at least 3 km, the worker can request two nearby candidate sections alongside the required one. A failed read-ahead request affects the result only if the search needs that section. The compressed files store coordinate and node differences without rounding geometry. The app caches 128 recent directed journeys and retains active paths separately for jumps and playback. Switching days cancels obsolete requests. Failed reads offer a retry.
 
 [The section tests](tests/walkingSections.test.mjs) compare the exported network and sampled walks with the original router. The neighborhood browser test simulates slow downloads, errors, day changes and jumps during missing visual detail at desktop and phone widths.
 
@@ -121,7 +133,7 @@ The model includes streets for about 120 m beyond the building district. All nod
 
 The [road graph](src/data/roads.json) and [train timetable](src/data/rail.json) are included. No routing account, keys or paid requests are needed. Hosted builds fetch the two compressed files on demand when the itinerary needs them. A worker calculates paths separately from the 3D scene. Switching modes reuses loaded data. Jumps use the active route in memory.
 
-- [Driving and biking](src/roadRouting.ts) use a common OpenStreetMap graph with 43,761 nodes, 79,901 directed links and 538 turn rules. Of 4,339 walking destinations, 4,330 have nearby driving access and 4,332 have bike access. Coordinates and road links are stored as differences and verified after decoding. The estimates account for typical speeds, traffic signals, one-way streets and basic turn restrictions. Bike routing favors cycle infrastructure. Allowances add seven minutes to park and walk or two minutes to unlock and park a bike. No live traffic, bridge openings, parking or bike availability are checked.
+- [Driving and biking](src/roadRouting.ts) use a common OpenStreetMap graph with 43,761 nodes, 79,901 directed links and 538 turn rules. Of 4,339 walking destinations, 4,330 have nearby driving access and 4,332 have bike access. Coordinates and road links are stored as differences and verified after decoding. The worker reuses numeric arrays, travel costs and a single priority queue for driving and biking. The estimates account for typical speeds, traffic signals, one-way streets and basic turn restrictions. Bike routing favors cycle infrastructure. Allowances add seven minutes to park and walk or two minutes to unlock and park a bike. No live traffic, bridge openings, parking or bike availability are checked.
 - [Train + walk](src/railRouting.ts) uses scheduled CTA trips at 46 stations in the mapped area. The planner checks up to six nearby stations per end, searches direct rides and one transfer, then verifies the connecting walks on the pedestrian graph. Times include walking, boarding and waiting. A missing connection means the local search did not find a suitable trip. It does not rule out travel by other stations, bus or regional rail.
 - The snapshot covers October 29 to December 31, 2026. Flexible dates use a sample Wednesday. Other dates outside coverage use a labeled sample for the same weekday. Always check current service before leaving. These are planning estimates, including the routes drawn on the map.
 

@@ -11,7 +11,7 @@ The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversatio
 
 The initial load includes the riverfront, a sparse skyline, the place directory and a walking index. The camera and route request nearby overview sections separately from detailed building tiles. Opening a day requests the sections needed by its walks. A Web Worker searches the directed street network across section boundaries. The original Valhalla table also loads in groups. Verified paths have cumulative distances and stay independent of both render tiles and the routing cache. A first route can need a download. Seeking on it needs no further routing requests.
 
-The Wicker Park to Chinatown test covers 8.75 km on foot, checks both directions against the full graph and jumps to the endpoint with destination tiles blocked. The next expansion should measure long searches on physical phones with slow connections. Compare route geometry against the full reference, especially at bridges and multi-level crossings. Keep gaps visible where the graph has no path. Continue to test jumps while destination detail is delayed or unavailable.
+The Wicker Park to Chinatown test covers 8.75 km on foot, checks both directions against the full graph and jumps to the endpoint with destination tiles blocked. The hosted loading screen is tested during a paused download. The route worker uses precomputed section crossings and checks its results against the full graph. The next expansion should measure long searches on physical phones with slow connections. Compare route geometry against the full reference, especially at bridges and multi-level crossings. Keep gaps visible where the graph has no path. Continue to test jumps while destination detail is delayed or unavailable.
 
 ## Development checklist
 
@@ -22,7 +22,8 @@ The Wicker Park to Chinatown test covers 8.75 km on foot, checks both directions
 - [x] **2d. Neighborhoods.** Stream independent geographic tiles and verify route jumps through missing and delayed detail.
 - [x] **2e. City overview.** Stream terrain and building outlines in smaller areas. Check touch gestures in portrait and landscape.
 - [x] **2f. Broader coverage.** Expand to Western, Fullerton, the lakefront and south of Cermak. Verify four travel modes across new districts.
-- [ ] **2g. Device testing.** Profile longer searches, memory and touch panning on low-end phones before extending farther.
+- [x] **2g. Startup and routing.** Show the opening screen early, defer landmark pictures, restrict long searches to possible shortest paths and reuse road routing data.
+- [ ] **2h. Device testing.** Profile longer searches, memory and touch panning on low-end phones before extending farther.
 - [x] **3a. Discovery.** Provide map search, identity and polygon matching, hotel records, local bookmarks and missing-data handling.
 - [x] **3b. Local hotel sandbox.** Add date and guest controls, distance and test-total sorting, a sandbox-only Worker and automated tests with simulated provider responses.
 - [ ] **3c. Verify provider access.** Test a successful response with a personal sandbox key. Review hotel identity, permitted photo and amenity sources and public display rights. Add approved inventory adapters and more real experiences.

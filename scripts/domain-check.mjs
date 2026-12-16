@@ -85,7 +85,10 @@ try {
         assert.equal(response.status, 200)
         const body = Buffer.from(await response.arrayBuffer())
         assert.ok(body.length > 0 && body.length < 512 * 1024)
-        return route.fulfill({ contentType: 'application/octet-stream', body })
+        return route.fulfill({
+          contentType: r.url().endsWith('.jpg') ? 'image/jpeg' : 'application/octet-stream',
+          body,
+        })
       }
       if (r.url().startsWith(siteOrigin + '/riverglass-tiles/')) {
         assert.equal(r.method(), 'GET')
