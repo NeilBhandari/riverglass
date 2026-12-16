@@ -14,6 +14,7 @@
     "sandbox": "npm run build:sandbox && node scripts/local.mjs",
     "build:city": "vite build --mode city --outDir dist-city",
     "build:domain": "npm run typecheck && node scripts/domain.mjs",
+    "test:library": "node --experimental-strip-types scripts/library.mjs",
     "test:citywide": "node --experimental-strip-types scripts/citywide.mjs",
     "test:domain": "node --experimental-strip-types scripts/domain-check.mjs",
     "test:performance": "node --experimental-strip-types scripts/performance.mjs",

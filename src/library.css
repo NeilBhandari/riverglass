@@ -1,0 +1,415 @@
+.lib-shortcut,
+.skyline .lib-shortcut,
+.lib-trigger,
+.lib-head,
+.lib-open,
+.lib-card,
+.lib-mark,
+.lib-summary,
+.lib-tools,
+.lib-options button,
+.lib-primary,
+.lib-tools button,
+.lib-file,
+.lib-card small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lib-shortcut,
+.skyline .lib-shortcut {
+  height: 44px;
+  padding: 0 17px;
+  white-space: nowrap;
+  font-weight: 680;
+  border-radius: 24px;
+  background: var(--card);
+  color: var(--ink);
+}
+.lib-shortcut svg,
+.lib-trigger svg {
+  color: var(--blue);
+}
+.lib-trigger,
+.chat-head .lib-trigger {
+  justify-content: center;
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 680;
+  white-space: nowrap;
+  padding: 0 9px;
+  height: 36px;
+  gap: 5px;
+  border-radius: 12px;
+  background: var(--mist);
+}
+.trip-title,
+.chat-name,
+.lib-open,
+.lib-open > span:last-child {
+  min-width: 0;
+}
+.trip-title svg,
+.lib-summary svg,
+.lib-mark {
+  flex: none;
+}
+.trip-top .trip-save {
+  padding: 8px;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 36px;
+}
+.chat-head:has(.lib-trigger) .chat-name {
+  white-space: nowrap;
+}
+.chat-head:has(.lib-trigger) .guide-star {
+  flex: none;
+}
+.chat-head:has(.lib-trigger) .icon {
+  width: 32px;
+}
+.chat-head:has(.icon:nth-last-child(4)) .lib-trigger span,
+.trip-top:has([aria-label='Undo trip change']) .lib-trigger span {
+  display: none;
+}
+.library {
+  color: var(--ink);
+}
+.lib-head {
+  padding: 13px 14px;
+  gap: 9px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.lib-head > div {
+  flex: 1;
+}
+.lib-head h2,
+.library h3 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: -0.045em;
+  line-height: 1.2;
+}
+.lib-head small,
+.lib-summary small,
+.lib-card small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 3px;
+  font-weight: 500;
+}
+.lib-head .icon,
+.lib-card .icon {
+  color: var(--muted);
+  min-width: 38px;
+}
+.lib-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 17px;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.lib-scroll p,
+.library .lib-status,
+.lib-scroll li {
+  font-size: 13px;
+  line-height: 1.48;
+  margin: 10px 0;
+  color: var(--muted);
+}
+.lib-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.lib-primary,
+.lib-tools button,
+.lib-file {
+  justify-content: center;
+  height: 43px;
+  white-space: nowrap;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 680;
+  width: 100%;
+  color: var(--blue);
+  background: var(--mist);
+}
+.lib-tools .lib-primary,
+.library .lib-primary {
+  background: #1556ed;
+  color: #fff;
+}
+.lib-file {
+  margin-top: 8px;
+}
+.lib-tools button:hover,
+.library .lib-primary:hover,
+.lib-file:hover {
+  filter: brightness(0.94);
+}
+.lib-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 5px 7px 5px 11px;
+  gap: 3px;
+  margin-bottom: 9px;
+}
+.lib-card[data-current='true'] {
+  background: color-mix(in srgb, var(--blue) 5%, var(--card));
+  border-color: color-mix(in srgb, var(--blue) 29%, var(--card));
+}
+.lib-open {
+  flex: 1;
+  text-align: left;
+  gap: 12px;
+  padding: 10px 0;
+}
+.lib-card b,
+.lib-summary b {
+  display: block;
+  font-size: 15px;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+}
+.lib-card b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-card small:first-child {
+  display: flex;
+  gap: 3px;
+  color: var(--blue);
+  margin: 0 0 3px;
+  font-weight: 675;
+  font-size: 11px;
+}
+.lib-mark {
+  height: 41px;
+  width: 41px;
+  border-radius: 14px;
+  justify-content: center;
+  color: var(--blue);
+  background: color-mix(in srgb, currentColor 11%, var(--card));
+}
+.lib-mark[data-tone='1'] {
+  color: #118670;
+}
+.lib-mark[data-tone='2'] {
+  color: #9865d2;
+}
+.lib-summary {
+  align-items: flex-start;
+  padding: 2px 4px 16px;
+  gap: 9px;
+  border-bottom: 1px solid var(--line);
+}
+.lib-summary svg,
+.lib-empty svg {
+  color: var(--blue);
+}
+.lib-options {
+  margin-top: 6px;
+}
+.lib-options button {
+  padding: 0 9px;
+  gap: 12px;
+  font-weight: 580;
+  width: 100%;
+  height: 42px;
+  border-radius: 12px;
+}
+.lib-options svg {
+  width: 17px;
+  height: 17px;
+  color: var(--blue);
+}
+.lib-options svg:nth-of-type(2) {
+  margin-left: auto;
+}
+.library .lib-danger,
+.lib-danger svg,
+.lib-scroll [role='alert'] {
+  color: #c33b38;
+}
+.night .library .lib-danger,
+.night .lib-danger svg,
+.night .lib-scroll [role='alert'] {
+  color: #ff9789;
+}
+.lib-card:hover,
+.lib-options button:hover,
+.library .icon:hover {
+  background: var(--mist);
+}
+.lib-empty {
+  text-align: center;
+  padding: 24px 5px 12px;
+}
+.lib-empty h3 {
+  margin-top: 13px;
+}
+.lib-scroll .lib-fine {
+  margin: 14px 2px 1px;
+  font-size: 12px;
+}
+.lib-scroll label {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+  margin: 16px 0;
+}
+.lib-scroll input:not([type='file']) {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--mist);
+  color: var(--ink);
+  padding: 10px;
+  font-size: 16px;
+}
+.library .lib-status {
+  padding: 10px 16px;
+  margin: 0;
+  border-top: 1px solid var(--line);
+  color: var(--blue);
+}
+.lib-scroll ul {
+  padding: 0;
+  list-style: none;
+}
+.lib-scroll li b {
+  display: block;
+  color: var(--ink);
+}
+.lib-scroll li {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.rg-paper {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .lib-shortcut span {
+    display: none;
+  }
+  .lib-shortcut,
+  .skyline .lib-shortcut {
+    padding: 0;
+    justify-content: center;
+    width: 44px;
+  }
+}
+@media (max-width: 900px) {
+  .lib-shortcut,
+  .skyline .lib-shortcut {
+    width: 39px;
+    height: 39px;
+  }
+  .planning:has(.library) {
+    --sheet: min(58dvh, 520px);
+  }
+  .lib-head {
+    padding: 9px 12px;
+  }
+  .lib-scroll {
+    padding: 13px 16px;
+  }
+}
+@media (max-width: 600px) {
+  .lib-shortcut,
+  .skyline .lib-shortcut {
+    display: none;
+  }
+  .trip-top .trip-save span {
+    display: none;
+  }
+  .chat-head:has(.icon:nth-last-child(3)) .lib-trigger span {
+    display: none;
+  }
+}
+@media (max-width: 385px) {
+  .lib-trigger span {
+    display: none;
+  }
+  .chat-head:has(.lib-trigger) {
+    padding-left: 10px;
+    padding-right: 8px;
+  }
+  .chat-head:has(.lib-trigger) .icon {
+    width: 29px;
+  }
+  .chat-name span {
+    font-size: 10px;
+  }
+  .chat-name b {
+    font-size: 14px;
+  }
+}
+@media (max-width: 340px) {
+  .chat-head .guide-star {
+    display: none;
+  }
+  .trip-top {
+    gap: 0;
+    padding: 9px 5px;
+  }
+  .lib-tools button {
+    font-size: 12px;
+  }
+}
+@media print {
+  body:has(.rg-paper) {
+    overflow: visible;
+    background: white;
+  }
+  body:has(.rg-paper) > :not(.rg-paper) {
+    display: none !important;
+  }
+  .rg-paper {
+    display: block;
+    color: #142139;
+    position: static;
+    font-size: 11pt;
+    overflow-wrap: anywhere;
+  }
+  .rg-paper header,
+  .rg-paper footer {
+    display: block !important;
+    position: static !important;
+    inset: auto;
+    width: auto;
+    color: #3262bd;
+    font-size: 10pt;
+    font-weight: 650;
+  }
+  .rg-paper h1 {
+    font-size: 26pt;
+    margin: 12px 0 8px;
+  }
+  .rg-paper h2 {
+    border-top: 1pt solid #c9d6e6;
+    padding-top: 12px;
+    font-size: 15pt;
+    break-after: avoid;
+  }
+  .rg-paper p {
+    margin: 7px 0;
+    break-inside: avoid;
+  }
+  .rg-paper small {
+    color: #4c5e7d;
+  }
+  .rg-paper footer {
+    margin-top: 24px;
+  }
+}

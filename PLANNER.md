@@ -2,7 +2,25 @@
 
 Select **Plan my trip** from the skyline or the sparkle button on the map. Try “We have three days for two, $800 excluding flights, and love jazz and architecture.” Follow up in your own words or choose a suggestion. Give an arrival date or choose flexible dates. A date range includes both endpoints. The group budget defaults to USD unless you specify another supported currency.
 
-Keep exploring while you talk. Change the time, drag the city or switch views. Picking a building minimizes the chat so its details can open. **Resume trip** returns to the same answers. Use the checklist to review the trip at any time, choose a row to correct it or undo the last answer. **Save on device** writes only the current trip details, including any notes, to this browser. Choose **Update saved trip** after making changes. **Start over → Clear trip** removes the stored copy. Keep private data out of shared devices.
+Keep exploring while you talk. Change the time, drag the city or switch views. Picking a building minimizes the chat so its details can open. **Resume trip** returns to the same answers. Use the checklist to review the trip at any time, choose a row to correct it or undo the last answer. Accepted answers and confirmed edits autosave in this browser. Unsent messages, chat history and proposed edits stay out of the saved copy. **Start over → Clear trip** removes the current plan and its saved copy. Keep private data off shared devices.
+
+## My trips
+
+Open **My trips** from the planner or itinerary header. On narrow screens look for the folder. Select a trip to return to your last day or continue a draft. **New trip** starts a separate plan. Use **…** beside a name to rename, duplicate, delete, share or export it. Deletion requires confirmation. A previous single-trip save carries over automatically.
+
+Riverglass stores accepted details, including notes, in local browser storage after a short pause. It also tries to save when you leave the tab. A working brief can have unapplied revisions while the original itinerary stays intact. Opening a different browser, a different address or the offline file can give you a separate library. If saving fails, keep the tab open and export a backup. When two tabs edit a trip, duplicate the unsaved version before reopening the other copy.
+
+### Back up or move a trip
+
+**Export backup** downloads a private Riverglass JSON file. It includes the brief, optional notes, dates, custom stops, stays, selected day, costs and travel choices. Store it privately. To restore it, choose **Import trip**, review the preview, then **Save as new trip**. Imports are checked locally and capped at 5 MB. The full Chicago edition is needed for stops outside the central edition. The map calculates routes from its own data.
+
+**Print or save PDF** uses your browser’s print dialog. It includes stays, fixed times, travel modes and entered costs. Travel estimates stay in the interactive view.
+
+### Share an itinerary
+
+Choose **Share itinerary** and review the places listed. The copy includes trip length, ordered public stops, visit lengths and modes between included stops. It leaves out custom locations, hotels, names you entered, dates, exact start times, budgets, notes and the rest of the personal brief. Anyone with the link or file can see the listed places. It is a snapshot and will not update with later edits.
+
+**Copy link** puts the itinerary in the page fragment. On the local preview the link only works on a device running the same preview. Use **Download share file** for another device, offline use or a long trip. The recipient opens a link or imports the file and confirms before saving a separate copy. There is no account, cloud storage or sharing service.
 
 ## Turn your brief into a trip
 
@@ -12,7 +30,7 @@ Choose **Build my itinerary**. Try “Five days in Chicago for two with a flexib
 - **Add a stop** finds local sights, food and bookmarked places. Type your own activity for an entry without a map location. You can tap a building on the 3D map and use **Add**. Switch views, move the camera or change the light while editing.
 - **Stays** appears for overnight trips. Choose a downtown listing or type your own stay, including locations outside the map. **Split stay** assigns a new hotel for the selected nights. A stay from day 1 to day 3 covers nights 1 and 2. A new stay can begin on day 3. Assigning a new block replaces just the overlapping nights. Editing the dates of an existing block can also free up nights. The editor lists gaps. A day starts at the prior night’s stay and ends at that night’s stay when supplied.
 - **Budget** totals the costs you enter in the selected currency. Activity prices can cover the group or each person. Hotel rates cover everyone per night. The whole group flight cost is optional when included in the brief. Missing prices stay unknown. Changing currency clears prices after confirmation. The editor makes no reservations or price requests.
-- Use the title to rename your trip. **Save** writes one trip to this browser on this device. Save again after making changes. Reopen **My trip** at the same address. Use the back arrow to return to your brief, adjust preferences, or clear your saved copy. Updating a brief keeps days you edited and refreshes suggestions on other days. Manually selected stays take priority over automatic selections.
+- Use the title to rename your trip. The checkmark confirms that this trip has autosaved. **Save** also writes changes immediately. Reopen **My trip** at the same address. Use the back arrow to return to your brief, adjust preferences, or clear your saved copy. Updating a brief keeps days you edited and refreshes suggestions on other days. Manually selected stays take priority over automatic selections.
 
 ## Compare travel times
 
@@ -48,7 +66,7 @@ Use the message field at the bottom of the itinerary. The sparkle button offers 
 | Reduce walking on day 3 | Checks whether swapping a pair of flexible stops shortens a mapped walk on a day with up to 20 visits. |
 | Stay at The Langham for nights 2–3 | Changes those two nights with checkout on day 4. All activities stay in the plan. |
 
-Confirm the right place if asked. Review the proposal and any changes to flexible times, walking or costs. **Apply change** updates the working copy. **Cancel** leaves it alone. You can undo up to 20 changes while in the editor and choose **Save** when ready. The city stays interactive throughout. Hotel changes also affect the walks to and from the hotel. No bookings are made.
+Confirm the right place if asked. Review the proposal and any changes to flexible times, walking or costs. **Apply change** updates the working copy. **Cancel** leaves it alone. You can undo up to 20 changes while in the editor. Undo also updates your saved trip. The city stays interactive throughout. Hotel changes also affect the walks to and from the hotel. No bookings are made.
 
 The editor starts on device, including when you reopen a saved trip. In the Worker edition, **Use AI** in the editor enables more flexible wording. Only your current message and an edit flag go to the Worker. Names, numbers and times returned by a model must come from that message. The app matches them against the trip and mapped places locally. If the provider is unavailable or returns an invalid response, the app tries the on-device parser. Keep private information out of your messages.
 

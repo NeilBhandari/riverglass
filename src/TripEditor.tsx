@@ -18,6 +18,7 @@ import {
   ChevronRight,
   Route,
   GripVertical,
+  FolderOpen,
   MapPin,
   Minus,
   Pencil,
@@ -76,6 +77,8 @@ type Props = {
   change: (p: Plan) => void
   notice: string
   saved: boolean
+  library: () => void
+  error: string
   save: () => void
   brief: () => void
   minimize: () => void
@@ -97,6 +100,8 @@ export function TripEditor({
   open,
   save,
   saved,
+  library,
+  error,
   notice,
   brief,
   minimize,
@@ -173,7 +178,7 @@ export function TripEditor({
     setCursor(undefined)
   }, [track, canFollow])
   const color = colorFor(day)
-  const bill = costOf(plan)
+  const bill = useMemo(() => costOf(plan), [plan])
   const recordedStop = Object.values(plan.days).some((d) =>
     d.stops.some((stop) => stop.price !== undefined),
   )
@@ -246,7 +251,14 @@ export function TripEditor({
   function stayEditor(from: number, until: number, original?: StayBlock, seed?: Item, query?: string) {
     setTab('Stays')
     setMessage('')
-    setForm({ kind: 'stay', original, from, until, seed: seed ? { id: seed.id } : undefined, query })
+    setForm({
+      kind: 'stay',
+      original,
+      from,
+      until,
+      seed: seed ? { id: seed.id } : undefined,
+      query,
+    })
     const id = seed?.id ?? original?.id
     locate(id ? getItem(id) : undefined)
   }
@@ -385,17 +397,27 @@ export function TripEditor({
           </button>
         )}
         <button
+          className="lib-trigger"
+          aria-label="My trips"
+          title="My trips"
+          disabled={!!form || jump}
+          onClick={library}
+        >
+          <FolderOpen size={17} />
+          <span>My trips</span>
+        </button>
+        <button
           className="trip-save"
           disabled={!!form || jump}
           aria-label="Save trip"
-          title="Save trip on this device"
+          title={saved ? 'Autosaved on this device' : 'Save trip now'}
           onClick={() => {
             setMessage('')
             save()
           }}
         >
           {saved ? <Check size={15} /> : <Bookmark size={15} />}
-          {saved ? 'Saved' : 'Save'}
+          <span>{saved ? 'Saved' : 'Save'}</span>
         </button>
         <button
           className="icon"
@@ -800,9 +822,9 @@ export function TripEditor({
         )}
       </div>
       <div className="trip-bottom">
-        {(message || notice) && (
+        {(error || message || notice) && (
           <div role="status" className="trip-note">
-            {message || notice}
+            {error || message || notice}
           </div>
         )}
         {extra ? (

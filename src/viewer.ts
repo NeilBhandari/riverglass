@@ -41,9 +41,21 @@ export function view(
     'Interactive model of downtown Chicago. Use arrow keys to pan, Shift and arrows to orbit, plus and minus to zoom.',
   )
   canvas.tabIndex = 0
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+  })
   const mobile = () => host.clientWidth <= 900
-  const resolution = () => Math.min(mobile() ? 1.5 : 1.8, Math.max(1.35, window.devicePixelRatio))
+  // Cap only the 3D drawing buffer. Keep text, controls and input in CSS pixels.
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+  const pixelBudget = memory && memory <= 4 ? 440000 : 560000
+  function resolution() {
+    const density = window.devicePixelRatio || 1
+    if (!mobile()) return Math.min(1.8, Math.max(1.35, density))
+    const area = Math.max(1, host.clientWidth * host.clientHeight)
+    return Math.max(1, Math.min(1.5, density, Math.sqrt(pixelBudget / area)))
+  }
   renderer.setPixelRatio(resolution())
   host.append(canvas)
   const scene = new T.Scene()
@@ -526,7 +538,7 @@ export function view(
   }
   let prevMobile = mobile()
   const observer = new ResizeObserver(() => {
-    if (highQuality && prevMobile !== mobile()) renderer.setPixelRatio(resolution())
+    if (highQuality && renderer.getPixelRatio() !== resolution()) renderer.setPixelRatio(resolution())
     frame()
     if (prevMobile !== mobile() && !active && !selected) mode(skyline ? vantage : -1, false)
     prevMobile = mobile()
@@ -654,7 +666,11 @@ export function view(
     const used: number[][] = []
     const positions = pins.map(({ point, alt }) => {
       const p = vector(point, alt).project(camera)
-      return { x: ((p.x + 1) * host.clientWidth) / 2, y: ((1 - p.y) * host.clientHeight) / 2, z: p.z }
+      return {
+        x: ((p.x + 1) * host.clientWidth) / 2,
+        y: ((1 - p.y) * host.clientHeight) / 2,
+        z: p.z,
+      }
     })
     const radius = mobile() ? 15 : 17
     metrics.markers = positions.map(({ x, y, z }, index) => {

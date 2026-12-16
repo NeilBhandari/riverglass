@@ -47,14 +47,14 @@ export const rateOK = (n: unknown) =>
   n === undefined || (typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1e9)
 const dayOK = (day: number, count: number) => Number.isSafeInteger(day) && day >= 1 && day <= count
 const textOK = (x: unknown) => typeof x === 'string' && !!x.trim() && x.length <= 120 && !/[<>]/.test(x)
-function refOK(r: PlaceRef, hotel = false) {
+function refOK(r: PlaceRef, hotel = false, pins?: Map<string, string>) {
   if (typeof r?.id === 'string') {
-    const item = getItem(r.id)
-    return !!item && (!hotel || item.kind === 'hotel') && r.custom === undefined
+    const kind = getItem(r.id)?.kind ?? pins?.get(r.id)
+    return kind !== undefined && (!hotel || kind === 'hotel') && r.custom === undefined
   }
   return r?.id === undefined && textOK(r?.custom)
 }
-export function validPlan(value: unknown): value is Plan {
+export function validPlan(value: unknown, pins?: Map<string, string>): value is Plan {
   if (!value || typeof value !== 'object') return false
   const p = value as Plan
   if (
@@ -73,7 +73,7 @@ export function validPlan(value: unknown): value is Plan {
   let end = 1
   for (const s of p.stays) {
     if (
-      !refOK(s, true) ||
+      !refOK(s, true, pins) ||
       !dayOK(s.from, count) ||
       !dayOK(s.until, count) ||
       s.from < end ||
@@ -98,7 +98,7 @@ export function validPlan(value: unknown): value is Plan {
           ))) &&
       d.stops.every(
         (a) =>
-          refOK(a) &&
+          refOK(a, false, pins) &&
           dayOK(a.duration, 1440) &&
           rateOK(a.price) &&
           (a.perPerson === undefined || typeof a.perPerson === 'boolean') &&

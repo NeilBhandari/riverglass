@@ -8,7 +8,11 @@ import { makeWorker } from '../worker/index.ts'
 import { askPath } from '../shared/profile.ts'
 import { sandboxOrigin } from '../shared/stay.ts'
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-webgl'] })
+const browser = await chromium.launch({
+  channel: 'chrome',
+  headless: true,
+  args: ['--enable-webgl'],
+})
 const errors = []
 const dir = process.env.RIVERGLASS_QA || 'qa'
 mkdirSync(dir, { recursive: true })
@@ -44,7 +48,11 @@ async function check(width, height, online = false) {
   p.setDefaultTimeout(8500)
   const b = (name) => p.getByRole('button', { name, exact: true })
   const click = (name) => b(name).click()
-  const saved = () => p.evaluate((key) => JSON.parse(localStorage.getItem(key)).plan, key)
+  const saved = () =>
+    p.evaluate(() => {
+      const id = localStorage.getItem('riverglass.chicago.current.v1')
+      return JSON.parse(localStorage.getItem('riverglass.chicago.trip.v1.' + id)).plan
+    })
   const shot = (name) => p.screenshot({ path: dir + '/' + name + (mobile ? '-' + width : '') + '.png' })
   const ask = async (text) => {
     await p.getByLabel('Quick trip actions').fill(text)

@@ -14,6 +14,7 @@ import {
   Clock3,
   Compass,
   Footprints,
+  FolderOpen,
   Info,
   LocateFixed,
   MapPin,
@@ -203,6 +204,28 @@ function App() {
   const [last, setLast] = useState(0)
   const stays = useStays()
   const [planning, setPlanning] = useState(false)
+  const [library, setShelf] = useState<boolean | string>(false)
+  function setLibrary(value: boolean) {
+    if (!value && location.hash.startsWith('#trip=')) {
+      try {
+        history.replaceState(history.state, '', location.pathname + location.search)
+      } catch {
+        /* file URLs */
+      }
+    }
+    setShelf(value)
+  }
+  useEffect(() => {
+    function receive() {
+      if (location.hash.startsWith('#trip=')) {
+        setPlanning(true)
+        setShelf(location.hash)
+      }
+    }
+    receive()
+    window.addEventListener('hashchange', receive)
+    return () => window.removeEventListener('hashchange', receive)
+  }, [])
   const [tripLayer, setTripLayer] = useState<TripLayer>()
   const [target, setTarget] = useState<Item>()
   const editing = useRef(false)
@@ -240,19 +263,34 @@ function App() {
   }
   const [tripLabel, setTripLabel] = useState('Plan my trip')
   const planButton = planning ? null : (
-    <button
-      className="start-trip"
-      aria-label={tripLabel}
-      title={tripLabel}
-      onClick={() => {
-        setPlanning(true)
-        if (tripLayer) tripOverview()
-        setSettings(false)
-      }}
-    >
-      <Sparkles size={17} />
-      <span>{tripLabel}</span>
-    </button>
+    <>
+      <button
+        className="lib-shortcut panel-bg"
+        aria-label="My trips"
+        title="My trips"
+        onClick={() => {
+          setSettings(false)
+          setPlanning(true)
+          setLibrary(true)
+        }}
+      >
+        <FolderOpen size={17} />
+        <span>My trips</span>
+      </button>
+      <button
+        className="start-trip"
+        aria-label={tripLabel}
+        title={tripLabel}
+        onClick={() => {
+          setPlanning(true)
+          if (tripLayer) tripOverview()
+          setSettings(false)
+        }}
+      >
+        <Sparkles size={17} />
+        <span>{tripLabel}</span>
+      </button>
+    </>
   )
   const play = !!playback
   const search = query.trim() !== ''
@@ -355,7 +393,10 @@ function App() {
     function keys(e: KeyboardEvent) {
       if (info) return
       if (planning) {
-        if (e.key === 'Escape') setPlanning(false)
+        if (e.key === 'Escape') {
+          if (library) setLibrary(false)
+          else setPlanning(false)
+        }
         return
       }
       if (e.key === 'Escape') {
@@ -928,6 +969,8 @@ function App() {
         </>
       )}
       <Planner
+        library={!!library}
+        setLibrary={setLibrary}
         map={{ target, locate, trace, sync: setTripLayer, overview: tripOverview }}
         open={planning && !play}
         minimize={() => {

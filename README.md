@@ -23,6 +23,8 @@ For the full offline map, run `npm run build:city` and open `dist-city/index.htm
 
 **Build my itinerary.** Ask for a five-day trip with two hotels, finish the brief, then choose **Build my itinerary**. Edit stops, switch days, plan hotel changes, add your own expenses and save the trip on this device. Each day has a walking route where data is available. Keep exploring the city while you plan.
 
+**My trips.** Open the folder in the planner to switch between saved itineraries and drafts. Accepted changes autosave on this device. Use **…** to duplicate a plan, download a private backup, print a PDF or create a limited sharing link or file. Choose **Import trip** to preview a file and save it as a separate trip. See [storage and sharing](PLANNER.md).
+
 **Change one part of the trip.** In the itinerary, type “Move stop 2 to day 3 at 4 pm” or “Replace lunch on day 2 with a café”. The sparkle button shows more examples. Review the affected stops and walks, then apply or cancel. Use the undo arrow to reverse a change. The local Worker has a separate **Use AI** switch in the editor.
 
 ![Reviewing a proposed change in Chicago](qa/Trip-edit-preview.png)
@@ -68,6 +70,7 @@ npm run test:domain
 npm run test:neighborhoods
 npm run test:performance
 npm run test:citywide
+npm run test:library
 ```
 
 The build includes all runtime dependencies, fonts, photos and data. Opening an external link leaves the viewer. For persistent saves, use the same local server address each time.
@@ -120,7 +123,7 @@ The [city importer](scripts/city_extract.py) follows [Chicago’s mapped boundar
 
 Central pairs continue to use the original data. The [regional worker](src/regionalRouting.ts) uses 698,554 walking vertices and 332,819 road vertices. The 137 overlapping walking files can handle short trips and platform connections. A local result is accepted only if its cost beats a lower bound for all paths leaving its rectangle. Longer searches can load the full 6.1 MB compressed walking graph. Driving and cycling share a 3.3 MB graph. Both are kept in the worker for reuse. Unconnected paths stay unconnected. The rail search includes the 143 stations in the CTA schedule, including suburban sections between Chicago stops. Some stations or destinations lack nearby walk access. The airport shortcuts point to the CTA station. A cross-city leg uses the travel preference and defaults to train for the airport shortcuts unless driving or cycling was requested. **Compare** loads the other estimates on demand. The route line and camera can move before the destination buildings have arrived.
 
-Run `npm run build:sandbox` before `npm run test:citywide`. That browser check holds back the O’Hare section, jumps from Cloud Gate in one animation frame, checks that seeking needs no further routing files and tests five additional neighborhoods. `npm test` compares local walks with the full graph. Measured performance varies by browser, network and hardware.
+Run `npm run build:sandbox` before `npm run test:citywide` and `npm run test:library`. The library test covers autosave, backup, print, sharing, migration and route playback. The citywide test holds back the O’Hare section, jumps from Cloud Gate in one animation frame, checks that seeking needs no further routing files and tests five additional neighborhoods. `npm test` compares local walks with the full graph. Measured performance varies by browser, network and hardware.
 
 ### Refresh the city data
 

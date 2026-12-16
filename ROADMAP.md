@@ -5,9 +5,11 @@
 The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversational trip brief. It supports multiple hotels, walking, driving, train and bike estimates, price entry, on-device saving and reviewed conversational edits. It stays interactive while you explore the city.
 
 1. **Physical phone testing.** Chicago now covers all 77 community areas. Profile cross-city trips and rapid jumps on lower-memory phones with slow connections.
-2. **Trip portability.** Add a library of saved trips, validated import and export, and privacy-conscious sharing.
+2. **Neighborhood discovery.** Expand the selection of attractions and restaurants, check source permissions and verify that suggestions are reachable from saved trips.
 
 ## Keeping routes usable as the map grows
+
+Mobile views cap the drawing buffer by screen area and available device memory. The 3D scene stays at or above one rendered pixel per CSS pixel in high quality. The trip library reads only the current trip at startup. Browsing the library loads other saved plans on demand. Saving and sharing do not request route data.
 
 The initial load includes the riverfront, a sparse skyline, the place directory and a walking index. The camera and route request nearby overview sections separately from detailed building tiles. Opening a day requests the sections needed by its walks. A Web Worker searches the directed street network across section boundaries. The original Valhalla table also loads in groups. Verified paths have cumulative distances and stay independent of both render tiles and the routing cache. A first route can need a download. Seeking on it needs no further routing requests.
 
@@ -36,7 +38,7 @@ The Wicker Park to Chinatown test covers 8.75 km on foot, checks both directions
 - [ ] **4d. Accessibility.** Verify step-free routes and accessible station entrances.
 - [x] **5a. Trip brief.** Collect preferences, dates, group size, budget and constraints with editable rows and opt-in local saving.
 - [x] **5b. Trip editor.** Multi-day schedules, hotel changes, known costs, conflict checks, walking routes and local persistence.
-- [ ] **5c. Portability.** Add import, export, multiple saved plans and sharing.
+- [x] **5c. Portability.** Manage multiple trips, autosave confirmed changes, import and export private backups, print plans and share limited copies through links or files.
 - [x] **6a. Questionnaire AI.** Local Worker adapters, validation, timeouts, provider fallback and an offline option.
 - [x] **6b. Verify provider access.** Test live, validated preference extraction through each provider separately. Check provider selection in the local Worker.
 - [x] **6c. Deployment preparation.** Create a separate AI-only Worker, persistent daily cap, origin checks and a configurable static build.

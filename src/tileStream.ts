@@ -60,6 +60,7 @@ export function tileStream<T>(
   const cache = new Map<string, Asset>()
   const active = new Map<string, Flight>()
   const failures = new Map<string, number>()
+  let settled = false
   let closed = false,
     wanted: string[] = [],
     last = ''
@@ -100,7 +101,9 @@ export function tileStream<T>(
             current && strategy.at(current, size),
             ahead && strategy.at(ahead, size),
           ].join('|')
+    if (id === last && settled) return
     if (id !== last) {
+      settled = false
       last = id
       stats.center = strategy.at(center, size)
       wanted = strategy.select(sources, size, center, range, current, ahead).slice(0, limit)
@@ -149,6 +152,8 @@ export function tileStream<T>(
       }
       break
     }
+    // Failed or pending requests must still be retried on later frames.
+    settled = active.size === 0 && wanted.every((key) => cache.has(key))
   }
   function dispose() {
     closed = true

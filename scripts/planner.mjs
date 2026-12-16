@@ -23,7 +23,8 @@ const ask = async (p, text) => {
   await p.getByLabel('Message trip planner').fill(text)
   await click(p, 'Send message')
 }
-const shot = (p, n) => p.screenshot({ path: 'qa/' + n + '.png' })
+const dir = process.env.RIVERGLASS_QA || 'qa'
+const shot = (p, n) => p.screenshot({ path: dir + '/' + n + '.png' })
 const planner = (p) => p.locator('.planner')
 const example =
   "Plan a romantic three-day Chicago trip for two people with an $800 budget excluding flights. We'd like an architecture cruise, interesting restaurants, a downtown hotel and some activities that aren't overly touristy."
@@ -62,7 +63,7 @@ async function verify(p) {
   })
   assert.ok(visible)
 }
-mkdirSync('qa', { recursive: true })
+mkdirSync(dir, { recursive: true })
 try {
   const p = await prepare(1440, 900)
   await click(p, 'Plan my trip')

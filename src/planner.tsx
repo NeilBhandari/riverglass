@@ -14,6 +14,7 @@ import {
   Cloud,
   X,
   Bookmark,
+  FolderOpen,
 } from 'lucide-react'
 import { chicagoDate } from '../shared/stay.ts'
 import { interests, validTrip, wordLimit, type Trip, type Topic } from '../shared/profile.ts'
@@ -22,34 +23,33 @@ import { choices, question, recap, rows, when } from './questions.ts'
 import { configured, hasBackend, privateReply, readWithAI } from './plannerAI.ts'
 import './planner.css'
 import { TripEditor, type MapControls } from './TripEditor.tsx'
-import { createPlan, validPlan, type Plan } from './itinerary.ts'
+import { createPlan } from './itinerary.ts'
+import { blank, current, removeTrip, restorePins, type Journey } from './trips.ts'
+import { useAutosave } from './useAutosave.ts'
+import { TripLibrary } from './TripLibrary.tsx'
 
-const storageKey = 'riverglass.chicago.brief.v1'
 type Turn = { p: Trip; q: Topic; answer?: string; summary?: string; origin?: string }
-function initial(): { turns: Turn[]; plan?: Plan; day?: number } {
+function initial() {
   try {
-    const raw = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
-    if (raw?.version === 2 && validPlan(raw.plan)) {
-      const plan: Plan = raw.plan
-      const day =
-        Number.isSafeInteger(raw.day) && raw.day >= 1 && raw.day <= plan.profile.days! ? raw.day : 1
-      return {
-        plan,
-        day,
-        turns: [{ p: plan.profile, q: 'review', summary: 'I’ve opened your saved trip.' }],
-      }
-    }
-    const p: unknown = raw
-    if (validTrip(p) && Object.keys(p).length) {
-      if (p.start && p.start !== 'Flexible' && p.start < chicagoDate()) delete p.start
-      return { turns: [{ p, q: nextTopic(p), summary: 'Welcome back. I’ve opened your saved brief.' }] }
+    const trip = current(localStorage)
+    if (trip) {
+      restorePins(trip)
+      return trip
     }
   } catch {
-    /* Browser storage may be disabled. */
+    /* A damaged entry must not prevent a new session. */
   }
-  return { turns: [{ p: {}, q: 'intro' }] }
+  return blank()
+}
+function opening(loaded: Journey): Turn[] {
+  if (!Object.keys(loaded.profile).length) return [{ p: {}, q: 'intro' }]
+  const p = { ...loaded.profile }
+  if (!loaded.plan && p.start && p.start !== 'Flexible' && p.start < chicagoDate()) delete p.start
+  return [{ p, q: nextTopic(p), summary: 'Welcome back. I’ve opened your saved trip.' }]
 }
 type Props = {
+  library: boolean
+  setLibrary: (value: boolean) => void
   map: MapControls
   open: boolean
   minimize: () => void
@@ -76,15 +76,40 @@ function preparing(p: Trip, q: Topic) {
   if (q === 'hotel' && copy.hotel === 'Already arranged') delete copy.lodging
   return copy
 }
-export function Planner({ open, minimize, onProgress, browse, map }: Props) {
-  const [loaded] = useState(initial)
-  const [turns, setTurns] = useState(loaded.turns)
+export function Planner(props: Props) {
+  const [loaded, setLoaded] = useState(initial)
+  return (
+    <Workspace
+      {...props}
+      key={loaded.id + ':' + loaded.updated}
+      loaded={loaded}
+      load={(item) => {
+        props.setLibrary(false)
+        setLoaded(item)
+        props.map.locate()
+        if (item.plan) props.map.overview()
+      }}
+    />
+  )
+}
+function Workspace({
+  open,
+  minimize,
+  onProgress,
+  browse,
+  map,
+  library,
+  setLibrary,
+  loaded,
+  load,
+}: Props & { loaded: Journey; load: (item: Journey) => void }) {
+  const [turns, setTurns] = useState(() => opening(loaded))
   const [plan, setPlan] = useState(loaded.plan)
-  const [show, setShow] = useState(!!loaded.plan)
+  const [show, setShow] = useState(
+    !!loaded.plan && JSON.stringify(loaded.plan.profile) === JSON.stringify(loaded.profile),
+  )
   const [day, setDay] = useState(loaded.day ?? 1)
-  const [storedPlan, setStoredPlan] = useState(loaded.plan)
   const [shrink, setShrink] = useState(false)
-  const [saved, setSaved] = useState(!!turns[0].summary)
   const [edit, setEdit] = useState<Topic>()
   const [brief, setBrief] = useState(false)
   const [draft, setDraft] = useState('')
@@ -94,7 +119,6 @@ export function Planner({ open, minimize, onProgress, browse, map }: Props) {
   const [providers, setProviders] = useState<string[]>([])
   const [cloud, setCloud] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [stored, setStored] = useState(saved ? JSON.stringify(turns[0].p) : '')
   const last = turns[turns.length - 1],
     p = last.p
   const q = edit ?? (brief ? 'review' : last.q)
@@ -105,13 +129,18 @@ export function Planner({ open, minimize, onProgress, browse, map }: Props) {
   const field = useRef<HTMLTextAreaElement>(null)
   const pending = useRef<AbortController | null>(null)
   const resume = useRef<HTMLElement | null>(null)
-  const dirty = JSON.stringify(p) !== stored
+  const autosave = useAutosave(loaded, p, plan, day)
+  const { saved } = autosave
+  function openLibrary() {
+    autosave.flush()
+    setLibrary(true)
+  }
   const active = turns.length > 1 || !!turns[0].summary
   useEffect(() => {
     onProgress(complete ? 'My trip' : active ? 'Resume trip' : 'Plan my trip')
   }, [active, complete, onProgress])
   useEffect(() => {
-    if (!open) return
+    if (!open || library) return
     let alive = true
     if (hasBackend)
       configured().then((list) => {
@@ -122,7 +151,7 @@ export function Planner({ open, minimize, onProgress, browse, map }: Props) {
     return () => {
       alive = false
     }
-  }, [open, show])
+  }, [open, show, library])
   useEffect(() => () => pending.current?.abort(), [])
   useLayoutEffect(() => {
     const box = chat.current
@@ -239,22 +268,13 @@ export function Planner({ open, minimize, onProgress, browse, map }: Props) {
   }
   function reset() {
     try {
-      localStorage.removeItem(storageKey)
+      if (autosave.current().updated || loaded.id === 'original')
+        removeTrip(localStorage, autosave.current())
+      load(blank())
     } catch {
-      if (saved) {
-        setNotice('Your browser blocked removal of the saved brief.')
-        setConfirm(false)
-        return
-      }
+      setNotice('Could not remove the saved copy. Check storage or reopen the page.')
+      setConfirm(false)
     }
-    setPlan(undefined)
-    setStoredPlan(undefined)
-    setDay(1)
-    setSaved(false)
-    setStored('')
-    setCloud(false)
-    setTurns([{ q: 'intro', p: {} }])
-    clearUI()
   }
   function launch() {
     if (!complete || busy) return
@@ -267,60 +287,68 @@ export function Planner({ open, minimize, onProgress, browse, map }: Props) {
       return
     }
     if (!plan || JSON.stringify(plan.profile) !== JSON.stringify(p)) {
-      setPlan(createPlan(p, plan))
+      const next = createPlan(p, plan)
+      setPlan(plan ? next : { ...next, title: loaded.title })
       setDay(Math.min(day, p.days!))
     }
     clearUI()
     map.overview()
     setShow(true)
   }
-  function savePlan() {
-    try {
-      if (!plan || !validPlan(plan)) throw Error()
-      localStorage.setItem(storageKey, JSON.stringify({ version: 2, plan, day }))
-      setStoredPlan(plan)
-      setStored(JSON.stringify(plan.profile))
-      setSaved(true)
-      setNotice('Saved on this device. Save again after changes.')
-    } catch {
-      setNotice('I couldn’t save this trip. Keep this window open to keep your edits.')
-    }
-  }
   function save() {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(p))
-      setSaved(true)
-      setStored(JSON.stringify(p))
-      setNotice('Trip details saved in this browser. Your chat stays in memory.')
-    } catch {
-      setNotice('This browser blocked saving. Your answers will last until you reload.')
-    }
+    if (autosave.flush()) setNotice('Saved on this device. Changes autosave here.')
   }
+  useLayoutEffect(() => {
+    if (library) autosave.flush()
+  }, [library, autosave.flush])
+  const shelf =
+    library && open ? (
+      <TripLibrary
+        key={location.hash}
+        active={autosave.current()}
+        problem={autosave.error}
+        back={() => {
+          setLibrary(false)
+          if (show && plan) map.overview()
+        }}
+        minimize={() => {
+          setLibrary(false)
+          minimize()
+        }}
+        load={load}
+      />
+    ) : null
   if (show && plan)
     return (
-      <TripEditor
-        providers={providers}
-        open={open}
-        plan={plan}
-        day={day}
-        changeDay={setDay}
-        change={(next) => {
-          setPlan(next)
-          setNotice('')
-        }}
-        map={map}
-        saved={plan === storedPlan}
-        save={savePlan}
-        notice={notice}
-        minimize={minimize}
-        brief={() => {
-          setShow(false)
-          setBrief(true)
-          setNotice('')
-          map.locate()
-        }}
-      />
+      <>
+        {shelf}
+        <TripEditor
+          library={openLibrary}
+          error={autosave.error}
+          providers={providers}
+          open={open && !library}
+          plan={plan}
+          day={day}
+          changeDay={setDay}
+          change={(next) => {
+            setPlan(next)
+            setNotice('')
+          }}
+          map={map}
+          saved={saved}
+          save={save}
+          notice={notice}
+          minimize={minimize}
+          brief={() => {
+            setShow(false)
+            setBrief(true)
+            setNotice('')
+            map.locate()
+          }}
+        />
+      </>
     )
+  if (shelf) return shelf
   const here = question(q, base)
   const tagList = [...new Set([...interests, ...tags])]
   const mode = cloud && providers.length && q !== 'notes' ? 'Cloud AI' : 'On device'
@@ -338,9 +366,20 @@ export function Planner({ open, minimize, onProgress, browse, map }: Props) {
         <div className="chat-name">
           <b>Trip planner</b>
           <span>
-            {mode} <i /> Chicago
+            {mode} <i />{' '}
+            {autosave.error ? 'Unsaved' : saved ? 'Autosaved' : autosave.dirty ? 'Saving…' : 'Chicago'}
           </span>
         </div>
+        <button
+          className="lib-trigger"
+          aria-label="My trips"
+          title="My trips"
+          disabled={busy}
+          onClick={openLibrary}
+        >
+          <FolderOpen size={17} />
+          <span>My trips</span>
+        </button>
         {turns.length > 1 && !edit && (
           <button
             className="icon"
@@ -348,6 +387,10 @@ export function Planner({ open, minimize, onProgress, browse, map }: Props) {
             title="Undo answer"
             aria-label="Undo answer"
             onClick={() => {
+              if (!plan && !Object.keys(turns.at(-2)!.p).length) {
+                reset()
+                return
+              }
               setTurns(turns.slice(0, -1))
               clearUI()
             }}
@@ -398,7 +441,7 @@ export function Planner({ open, minimize, onProgress, browse, map }: Props) {
       </div>
       {confirm ? (
         <div className="chat-confirm">
-          <b>Clear this trip{saved ? ' and its saved copy' : ''}?</b>
+          <b>Clear this trip{saved || autosave.current().updated ? ' and its saved copy' : ''}?</b>
           <div className="options">
             <button onClick={() => setConfirm(false)}>Keep planning</button>
             <button onClick={reset}>Clear trip</button>
@@ -421,7 +464,7 @@ export function Planner({ open, minimize, onProgress, browse, map }: Props) {
                     {shrink && (
                       <p role="alert">
                         A shorter trip drops stops and nights beyond checkout. Changing currency clears
-                        entered prices. Your saved copy stays as it is until you save again.
+                        entered prices. These changes will autosave.
                       </p>
                     )}
                     <button className="primary" disabled={busy} onClick={launch}>
@@ -468,10 +511,11 @@ export function Planner({ open, minimize, onProgress, browse, map }: Props) {
                     <button
                       className={complete ? '' : 'solid'}
                       onClick={save}
-                      disabled={busy || (saved && !dirty)}
+                      disabled={busy}
+                      aria-label="Save on device"
                     >
-                      {saved && !dirty ? <Check size={15} /> : <Bookmark size={15} />}
-                      {saved ? (dirty ? 'Update saved trip' : 'Saved on device') : 'Save on device'}
+                      {saved ? <Check size={15} /> : <Bookmark size={15} />}
+                      {saved ? 'Saved on device' : 'Save on device'}
                     </button>
                   )}
                   {complete && (
@@ -489,7 +533,7 @@ export function Planner({ open, minimize, onProgress, browse, map }: Props) {
                     </>
                   )}
                 </div>
-                {saved && <p>Start over to remove the saved copy.</p>}
+                {saved && <p>Open My trips to manage your saved plans.</p>}
               </div>
             ) : (
               <>
@@ -607,9 +651,9 @@ export function Planner({ open, minimize, onProgress, browse, map }: Props) {
             {q === 'intro' && hasBackend && !providers.length && (
               <div className="chat-status">Cloud AI is unavailable. You can plan locally.</div>
             )}
-            {notice && (
+            {(notice || autosave.error) && (
               <div className="chat-status" role="status">
-                {notice}
+                {autosave.error || notice}
               </div>
             )}
             {busy ? (
