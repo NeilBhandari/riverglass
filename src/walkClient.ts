@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer } from 'react'
 import WalkingWorker from './walking.worker.ts?worker&inline'
-import type { Pair, Walk, WalkIndex } from './walkEngine.ts'
+import type { Mode, Pair, Walk, WalkIndex } from './walkEngine.ts'
 
 declare const __WALK_INDEX__: WalkIndex
 declare const __WALK_EMBEDDED__: Record<string, string> | null
@@ -8,7 +8,7 @@ const index = __WALK_INDEX__
 const embedded = __WALK_EMBEDDED__
 export const coreIds = new Set(index.ids)
 export const routedIds = [...new Set([...index.ids, ...Object.keys(index.anchors)])]
-const allowed = new Set([...index.cells, ...index.rows])
+const allowed = new Set([...index.cells, ...index.rows, ...Object.values(index.modes ?? {})])
 const ready = new Map<string, Walk | undefined>()
 type Result = { walk?: Walk; failed?: boolean }
 type Task = {
@@ -26,9 +26,11 @@ const urlFor = (file: string) => new URL('/riverglass-walk/' + file, location.or
 
 export function exportNetwork() {
   return {
-    index,
+    index: { ...index, modes: { roads: index.modes?.roads } },
     sections: Object.fromEntries(
-      [...allowed].map((file) => [file, embedded ? embedded[file] : urlFor(file)]),
+      [...allowed]
+        .filter((file) => file !== index.modes?.rail)
+        .map((file) => [file, embedded ? embedded[file] : urlFor(file)]),
     ),
     format: 'gzip JSON, base64 in the offline edition',
   }
@@ -130,18 +132,25 @@ function subscribe(key: string, pair: Pair, listen: (r: Result) => void) {
 // for this calculation pinned even if another day's cache entry is evicted.
 type Scope = { missing: Map<string, Pair>; results: Map<string, Result> }
 let scope: Scope | undefined
-export function walkingLeg(from?: string, to?: string): Walk | undefined {
+export function walkingLeg(
+  from?: string,
+  to?: string,
+  mode: Mode = 'walk',
+  date = '',
+  departure = 540,
+): Walk | undefined {
   if (!from || !to) return
   if (from === to) return { minutes: 0, meters: 0, points: [] }
   if (!Object.hasOwn(index.anchors, from) || !Object.hasOwn(index.anchors, to)) return
-  const key = from + '|' + to
+  const pair: Pair = mode === 'train' ? [from, to, mode, date, departure] : [from, to, mode]
+  const key = pair.join('|')
   if (scope?.results.has(key)) return scope.results.get(key)?.walk
   if (ready.has(key)) {
     const walk = ready.get(key)
     scope?.results.set(key, { walk })
     return walk
   }
-  scope?.missing.set(key, [from, to])
+  scope?.missing.set(key, pair)
 }
 export function useWalking<T>(calculate: () => T, enabled = true) {
   const [attempt, retry] = useReducer((n) => n + 1, 0)

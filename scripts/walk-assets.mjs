@@ -4,7 +4,7 @@ import { gzipSync } from 'node:zlib'
 
 // Keep downtown table rows together in small origin groups. For the wider
 // graph, a node has exactly one owner, even on the seam between cells.
-export function walkAssets(offline = false) {
+export function walkAssets(offline = false, withModes = false) {
   const data = (name) =>
     JSON.parse(readFileSync(new URL('../src/data/' + name + '.json', import.meta.url), 'utf8'))
   const streets = data('streets'),
@@ -64,7 +64,20 @@ export function walkAssets(offline = false) {
     cells.push(emit('streets-' + key, { points: b.points, links: b.links, signals: b.signals, border }))
   }
   const anchors = Object.fromEntries(Object.entries(streets.anchors).map(([id, i]) => [id, nodeIds[i]]))
+  let modes
+  if (withModes) {
+    const roads = data('roads'),
+      rail = data('rail')
+    if (roads.sha256 !== city.sha256 || rail.sha256 !== city.sha256)
+      throw Error('Mismatched transport data')
+    const anchorHash = createHash('sha256').update(Object.keys(anchors).join('\n')).digest('hex')
+    if (roads.anchorHash !== anchorHash || rail.anchorHash !== anchorHash)
+      throw Error('Rebuild transport data for these walking anchors')
+    rail.nodes = rail.nodes.map((i) => nodeIds[i])
+    modes = { roads: emit('roads-0', roads), rail: emit('rail-0', rail) }
+  }
   const index = {
+    modes,
     cells,
     rows,
     groupSize,

@@ -1,3 +1,5 @@
+import type { Mode, Walk } from './walkEngine.ts'
+import { after } from '../shared/stay.ts'
 import { validTrip, type Trip } from '../shared/profile.ts'
 import { getItem, distance, hotels, landmarkNames, type Item } from './discovery.ts'
 import { nextTopic } from './preferences.ts'
@@ -11,7 +13,22 @@ export type Activity = PlaceRef & {
   perPerson?: boolean
 }
 export type StayBlock = PlaceRef & { from: number; until: number; rate?: number }
-export type Day = { stops: Activity[]; edited?: boolean }
+export type Day = { stops: Activity[]; edited?: boolean; modes?: Record<string, Mode> }
+export type Connection = {
+  from: string
+  to: string
+  key: string
+  mode: Mode
+  date: string
+  departure: number
+  leg?: Walk
+}
+export const labels: Record<Mode, string> = {
+  walk: 'Walk',
+  drive: 'Drive',
+  train: 'Train + walk',
+  bike: 'Bike',
+}
 export type Plan = {
   profile: Trip
   staysEdited?: boolean
@@ -71,6 +88,13 @@ export function validPlan(value: unknown): value is Plan {
       dayOK(+key, count) &&
       Array.isArray(d?.stops) &&
       (d.edited === undefined || typeof d.edited === 'boolean') &&
+      (d.modes === undefined ||
+        (!!d.modes &&
+          typeof d.modes === 'object' &&
+          !Array.isArray(d.modes) &&
+          Object.entries(d.modes).every(
+            ([key, m]) => key.length <= 160 && typeof m === 'string' && Object.hasOwn(labels, m),
+          ))) &&
       d.stops.every(
         (a) =>
           refOK(a) &&
@@ -129,7 +153,7 @@ export function gaps(stays: StayBlock[], count: number) {
   return open
 }
 export function setDay(plan: Plan, n: number, stops: Activity[]): Plan {
-  return { ...plan, days: { ...plan.days, [n]: { stops, edited: true } } }
+  return { ...plan, days: { ...plan.days, [n]: { ...plan.days[n], stops, edited: true } } }
 }
 export function moveStop(p: Plan, from: number, i: number, to: number, index: number) {
   if (!dayOK(to, p.profile.days!)) return p
@@ -338,7 +362,18 @@ export function createPlan(profile: Trip, previous?: Plan, stayChange?: StayBloc
   }
 }
 
-export function schedule(p: Plan, day: number) {
+export function chooseMode(plan: Plan, day: number, key: string, mode: Mode): Plan {
+  const current = plan.days[day] ?? { stops: [] }
+  const modes = { ...current.modes }
+  if (mode === 'walk') delete modes[key]
+  else modes[key] = mode
+  return { ...plan, days: { ...plan.days, [day]: { ...current, modes, edited: true } } }
+}
+export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walkingLeg) {
+  const date = p.profile.start && p.profile.start !== 'Flexible' ? after(p.profile.start, day - 1) : ''
+  const connections: (Connection | undefined)[] = []
+  const occurrences = new Map<string, number>()
+
   const start = stayOn(p, day - 1),
     end = stayOn(p, day)
   let prev: PlaceRef | undefined = start
@@ -350,7 +385,18 @@ export function schedule(p: Plan, day: number) {
     missing = 0
   const seen = new Set<string>()
   function travel(to: PlaceRef) {
-    const leg = prev && walkingLeg(prev.id, to.id)
+    const from = prev?.id
+    const pair = from + '|' + to.id
+    const n = occurrences.get(pair) ?? 0
+    occurrences.set(pair, n + 1)
+    const key = pair + '|' + n
+    const mode = p.days[day]?.modes?.[key] ?? 'walk'
+    const leg = prev && lookup(from, to.id, mode, date, next)
+    connections.push(
+      from && to.id && from !== to.id
+        ? { key, from, to: to.id, mode, date, departure: next, leg }
+        : undefined,
+    )
     if (prev && !leg) missing++
     if (leg) {
       minutes += leg.minutes
@@ -370,7 +416,7 @@ export function schedule(p: Plan, day: number) {
     const slot = meal && i >= 1 && anchor < 720 ? 720 : anchor
     const time = stop.time ?? Math.max(slot, Math.ceil((earliest + (i ? buffer : 0)) / 5) * 5)
     const warnings: string[] = []
-    if (i && time < earliest) warnings.push('Too close to the previous stop')
+    if ((i || start) && time < earliest) warnings.push('Too close to the previous stop')
     if (time + stop.duration > 1440) warnings.push('Runs past midnight')
     if (stop.id && seen.has(stop.id)) warnings.push('Repeated stop')
     if (stop.id) seen.add(stop.id)
@@ -389,7 +435,15 @@ export function schedule(p: Plan, day: number) {
     meters,
     missing,
     conflict,
-    longWalk: p.profile.walking === 'Short walks' && legs.some((l) => l && l.minutes > 10),
+    connections,
+    mixed: connections.some((c) => c && c.mode !== 'walk'),
+    walkingMinutes: legs.reduce(
+      (sum, l) => sum + (l?.mode ? (l.walkMinutes ?? 0) : (l?.minutes ?? 0)),
+      0,
+    ),
+    longWalk:
+      p.profile.walking === 'Short walks' &&
+      legs.some((l) => l && (l.mode ? (l.walkMinutes ?? 0) : l.minutes) > 10),
     paths: legs.flatMap((leg) => (leg?.points.length ? [leg.points] : [])),
   }
 }

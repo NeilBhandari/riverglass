@@ -167,9 +167,16 @@ function review(
           warnings.push(label(n) + ' · ' + nameOf(a.stop) + ' · ' + a.warnings.join(', ') + '.')
       if (next.conflict) warnings.push(label(n) + ' · Return after midnight.')
     }
-    if (next.missing) notes.push(label(n) + ' has a walk I can’t estimate.')
+    if (next.missing) notes.push(label(n) + ' has a connection I can’t estimate.')
     else if (!base.missing && base.minutes !== next.minutes)
-      notes.push(label(n) + ' walking · ' + base.minutes + ' → ' + next.minutes + ' min')
+      notes.push(
+        label(n) +
+          (next.mixed || base.mixed ? ' travel · ' : ' walking · ') +
+          base.minutes +
+          ' → ' +
+          next.minutes +
+          ' min',
+      )
     if (next.longWalk && !base.longWalk) notes.push('One walk now takes more than 10 minutes.')
     const shifted = next.stops.filter((a) =>
       base.stops.some((b) => a.stop === b.stop && a.time !== b.time),
@@ -263,7 +270,7 @@ function reorder(p: Plan, n: number, route: Route): Decision {
       if (
         !trial.missing &&
         !hasIssue(trial) &&
-        trial.meters < best.meters &&
+        (route.mixed ? trial.walkingMinutes < best.walkingMinutes : trial.meters < best.meters) &&
         trial.minutes <= best.minutes
       ) {
         best = trial

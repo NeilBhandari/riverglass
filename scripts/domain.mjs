@@ -41,8 +41,9 @@ if (
   !walkFiles.length ||
   walkFiles.some(
     (name) =>
-      !/^(streets|origins)-[0-9_-]+-[0-9a-f]{16}[.]bin$/.test(name) ||
-      readFileSync('dist-domain/riverglass-walk/' + name).length > 128 * 1024,
+      !/^(streets|origins|roads|rail)-[0-9_-]+-[0-9a-f]{16}[.]bin$/.test(name) ||
+      readFileSync('dist-domain/riverglass-walk/' + name).length >
+        (/^(roads|rail)-/.test(name) ? 512 : 128) * 1024,
   )
 )
   throw Error('Unexpected walking section')

@@ -14,13 +14,21 @@ Choose **Build my itinerary**. Try “Five days in Chicago for two with a flexib
 - **Budget** totals the costs you enter in the selected currency. Activity prices can cover the group or each person. Hotel rates cover everyone per night. The whole group flight cost is optional when included in the brief. Missing prices stay unknown. Changing currency clears prices after confirmation. The editor makes no reservations or price requests.
 - Use the title to rename your trip. **Save** writes one trip to this browser on this device. Save again after making changes. Reopen **My trip** at the same address. Use the back arrow to return to your brief, adjust preferences, or clear your saved copy. Updating a brief keeps days you edited and refreshes suggestions on other days. Manually selected stays take priority over automatic selections.
 
-## Follow a walk or jump straight to a spot
+## Compare travel times
 
-When you open an itinerary, the city stays interactive while Riverglass checks that day’s walks. A new walk can take a moment on a slow connection. Choose **Retry walks** if a section fails to load. Completed paths remain available during a jump even if the surrounding buildings are still loading.
+Choose **Compare** between two stops, including your hotel. Walks of 25 minutes or longer expand automatically. That threshold drops to 10 minutes if you chose short walks or prefer driving, transit or biking. You can also compare shorter legs.
 
-Choose **Follow route** on a planned day, tap a walking time between stops or select a point on the route line in the city. A tap on the map or distance bar moves the camera immediately. Use the walk menu to skip between legs, including hotel walks. **Start**, **End** and the arrow keys on the distance bar provide precise control. Play follows the walk at preview speed. Pan to look around and use the crosshair to recenter. Close the preview for an overview.
+Tap **Drive**, **Train + walk**, **Bike** or **Walk**. Riverglass changes only that connection and recalculates the remaining flexible times for the day. Fixed times stay in place and conflicts are flagged. **Undo** restores your previous choice. **Save trip** keeps it on this device.
 
-The dot shows a preview along the saved walking path. It does not use GPS. Playback stops at a missing connection. The next verified walk remains available in the menu. A custom stop without a location has no estimated route. At a crossing, use the menu and distance bar to choose the intended leg.
+Driving includes seven minutes to park and walk. Biking includes two minutes to unlock and park. Train times include walking to the station, waiting, up to one transfer and the walk to your stop. Check the line, stations and boarding times in Chicago time. A sample schedule is labeled when the trip date is flexible or outside the saved timetable. A dash means an estimate is unavailable. These estimates exclude live traffic, delays, closures and vehicle availability.
+
+## Follow a route or jump straight to a spot
+
+When you open an itinerary, the city stays interactive while Riverglass checks that day’s routes. A new route can take a moment on a slow connection. Choose **Retry walks** or **Retry routes** if a section fails to load. Completed paths remain available during a jump even if the surrounding buildings are still loading.
+
+Choose **Follow route** on a planned day, tap a travel time between stops or select a point on the route line in the city. A tap on the map or distance bar moves the camera immediately. Use the route menu to skip between legs, including hotel connections. **Start**, **End** and the arrow keys on the distance bar provide precise control. Play follows the route at preview speed. Pan to look around and use the crosshair to recenter. Close the preview for an overview.
+
+The dot shows a preview along the selected path. It does not use GPS. Playback stops at a missing connection. The next available leg remains available in the menu. A custom stop without a location has no estimated route. At a crossing, use the menu and distance bar to choose the intended leg.
 
 [Desktop route preview](qa/Route-jump.png) · [Mobile route preview](qa/Route-jump-390.png)
 
@@ -50,7 +58,7 @@ The editor starts on device, including when you reopen a saved trip. In the Work
 
 The quick action field supports day navigation, “budget”, “stays” and searches like “find a café”. The scheduler runs locally. It uses mapped places, interests, pace, proximity, hotel locations, walking comfort and recognizable place names. It leaves time open once it runs out of distinct suggestions. Free-text requests, restrictions and match quality need your review. Opening hours, availability, accessibility and dietary suitability are unverified.
 
-Walks between original downtown destinations use precomputed Valhalla geometry. Routes to the additional downtown locations use an on-device search over mapped streets and footpaths. Times are estimates rounded up to the next minute per leg. On the map, a dashed section indicates an obstruction between the camera and the route. Routes may include stairs and the closest routable street can differ from an entrance. Other transport modes and stops without a known path have no verified timing. Overlapping stops, late finishes, repeated stops and known costs over budget are flagged. Personal stops, travel outside the model and missing legs have no invented paths.
+Walks between original downtown destinations use precomputed Valhalla geometry. Routes to the additional downtown locations use an on-device search over mapped streets and footpaths. Times are estimates rounded up to the next minute per leg. On the map, a dashed section indicates an obstruction between the camera and the route. Routes may include stairs and the closest routable street can differ from an entrance. Overlapping stops, late finishes, repeated stops and known costs over budget are flagged. Personal stops, travel outside the model and missing legs have no invented paths.
 
 ## Connect the two AI providers
 

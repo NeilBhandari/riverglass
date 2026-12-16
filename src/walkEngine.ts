@@ -1,8 +1,11 @@
 import { gunzipSync, strFromU8 } from 'fflate'
 import type { Point } from './geo.ts'
+import { roadRouter } from './roadRouting.ts'
+import { railRouter } from './railRouting.ts'
 import { decode } from './walkRow.ts'
 
 export type WalkIndex = {
+  modes?: { roads: string; rail: string }
   anchors: Record<string, number>
   ids: string[]
   cells: string[]
@@ -11,8 +14,20 @@ export type WalkIndex = {
   sha256: string
   coreSha256: string
 }
-export type Walk = { minutes: number; meters: number; points: Point[] }
-export type Pair = [string, string]
+export type Mode = 'walk' | 'drive' | 'bike' | 'train'
+export type RideStep = { board: string; line: string; from: string; to: string; approach: string }
+export type Walk = {
+  minutes: number
+  meters: number
+  points: Point[]
+  mode?: Mode
+  detail?: string
+  walkMinutes?: number
+  service?: string
+  rides?: RideStep[]
+  exitMinutes?: number
+}
+export type Pair = [string, string, Mode?, string?, number?]
 type Row = ([number, number, string] | null)[]
 type Section = { points: number[]; links: number[]; signals: number[]; border: number[] }
 type Read = (file: string, signal: AbortSignal) => Promise<Uint8Array>
@@ -194,9 +209,25 @@ export function walkEngine(index: WalkIndex, read: Read) {
     }
     return { meters: Math.round(meters), minutes: Math.ceil(seconds / 60), points: points.reverse() }
   }
-  async function route([from, to]: Pair, signal: AbortSignal) {
+  const positions = new Map(Object.keys(index.anchors).map((key, i) => [key, i]))
+  let road: ReturnType<typeof roadRouter> | undefined, rail: ReturnType<typeof railRouter> | undefined
+  async function route(
+    [from, to, mode = 'walk', date = '', departure = 540]: Pair,
+    signal: AbortSignal,
+  ) {
     signal.throwIfAborted()
     if (from === to) return zeroWalk
+    if (mode !== 'walk') {
+      const a = positions.get(from),
+        b = positions.get(to)
+      if (a === undefined || b === undefined || !index.modes) return
+      if (mode === 'train') {
+        if (!rail) rail = railRouter(unpack(await read(index.modes.rail, signal)), street)
+        return rail(a, b, index.anchors[from], index.anchors[to], date, departure, signal)
+      }
+      if (!road) road = roadRouter(unpack(await read(index.modes.roads, signal)))
+      return road(a, b, mode)
+    }
     const i = core.get(from),
       j = core.get(to)
     if (i !== undefined && j !== undefined) return downtown(i, j, signal)

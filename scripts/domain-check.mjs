@@ -84,7 +84,7 @@ try {
         const response = await local.fetch(r.url())
         assert.equal(response.status, 200)
         const body = Buffer.from(await response.arrayBuffer())
-        assert.ok(body.length > 0 && body.length < 128 * 1024)
+        assert.ok(body.length > 0 && body.length < 512 * 1024)
         return route.fulfill({ contentType: 'application/octet-stream', body })
       }
       if (r.url().startsWith(siteOrigin + '/riverglass-tiles/')) {

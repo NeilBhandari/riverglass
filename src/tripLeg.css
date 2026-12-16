@@ -1,0 +1,126 @@
+.travel-leg {
+  margin: 1px 0 4px 31px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.travel-head,
+.travel-toggle {
+  display: flex;
+  align-items: center;
+}
+.travel-head {
+  justify-content: space-between;
+}
+.travel-head .walk-leg {
+  min-width: 0;
+  text-align: left;
+  margin: 0;
+  min-height: 34px;
+  gap: 4px;
+}
+.travel-toggle {
+  padding: 5px 2px 5px 6px;
+  gap: 2px;
+  color: var(--blue);
+  min-height: 34px;
+  font-weight: 600;
+}
+.travel-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.travel-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.42fr 1fr;
+  gap: 3px;
+  background: var(--wash);
+  padding: 3px;
+  border-radius: 13px;
+}
+.travel-choices button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  border-radius: 10px;
+  padding: 7px 0;
+}
+.travel-choices b {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.travel-choices button[aria-pressed='true'] {
+  background: var(--card);
+  box-shadow: 0 1px 4px #20385d15;
+  color: var(--blue);
+}
+.travel-choices button[aria-pressed='true'] b,
+.travel-choices button:enabled:hover {
+  color: var(--blue);
+}
+.travel-choices button:disabled {
+  opacity: 0.62;
+}
+.travel-note {
+  margin: 6px 4px 8px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.travel-note small {
+  font-size: 11px;
+  display: block;
+  margin-top: 4px;
+}
+.travel-note button {
+  color: var(--blue);
+  font-weight: 650;
+}
+@media (pointer: coarse) {
+  .travel-toggle,
+  .travel-head .walk-leg {
+    min-height: 40px;
+  }
+}
+@media (max-width: 365px) {
+  .travel-leg {
+    margin-left: 26px;
+  }
+  .travel-choices button {
+    font-size: 10.5px;
+  }
+}
+
+.train-plan {
+  margin: 8px 4px 4px;
+  line-height: 1.42;
+  font-size: 12px;
+}
+.train-plan span,
+.train-plan .ride {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.train-plan span svg {
+  margin-inline: 1px;
+}
+.train-plan .ride {
+  position: relative;
+  align-items: flex-start;
+  margin: 6px 0;
+  color: var(--ink);
+}
+.train-plan .ride svg {
+  color: var(--blue);
+  margin-top: 2px;
+}
+.train-plan .ride strong {
+  color: var(--blue);
+}
+.train-plan .travel-note {
+  margin: 5px 0;
+  font-size: 11px;
+}

@@ -2,7 +2,7 @@
 
 ## Recommended next steps
 
-The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversational trip brief. It supports multiple hotels, mapped walking routes, price entry, on-device saving and reviewed conversational edits. It stays interactive while you explore the city.
+The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversational trip brief. It supports multiple hotels, walking, driving, train and bike estimates, price entry, on-device saving and reviewed conversational edits. It stays interactive while you explore the city.
 
 1. **Wider Chicago coverage.** The first 76 tiles cover about 22 km² in central Chicago. Measure startup and longer searches on physical phones before adding further districts.
 2. **Trip portability.** Add a library of saved trips, validated import and export, and privacy-conscious sharing.
@@ -21,7 +21,7 @@ The next expansion should measure how many sections a long search visits on slow
 - [x] **2c. Downtown expansion.** Cover 4.38 km², reduce detail at distance and check direct jumps between districts on desktop and mobile layouts.
 - [x] **2d. Neighborhoods.** Stream independent geographic tiles and verify route jumps through missing and delayed detail.
 - [x] **2e. City overview.** Stream terrain and building outlines in smaller areas. Check touch gestures in portrait and landscape.
-- [ ] **2e. Broader coverage.** Test on low-end phones and split the overview and pedestrian data.
+- [ ] **2f. Broader coverage.** Test on low-end phones and extend the mapped area.
 - [x] **3a. Discovery.** Provide map search, identity and polygon matching, hotel records, local bookmarks and missing-data handling.
 - [x] **3b. Local hotel sandbox.** Add date and guest controls, distance and test-total sorting, a sandbox-only Worker and automated tests with simulated provider responses.
 - [ ] **3c. Verify provider access.** Test a successful response with a personal sandbox key. Review hotel identity, permitted photo and amenity sources and public display rights. Add approved inventory adapters and more real experiences.
@@ -29,7 +29,8 @@ The next expansion should measure how many sections a long search visits on slow
 - [x] **4b. Walking routes.** Precompute walking times, distances and paths between planner destinations.
 - [x] **4b.1. Route preview.** Tap-to-jump, continuous playback, gap handling and independent detail eviction in the current district.
 - [x] **4b.2. Sectioned routing.** Load street data on demand and search in a background worker.
-- [ ] **4c. Transport.** Add other routing modes and accessible route options.
+- [x] **4c. Transport.** Compare walk, drive, train + walk and bike times and save the mode for each leg.
+- [ ] **4d. Accessibility.** Verify step-free routes and accessible station entrances.
 - [x] **5a. Trip brief.** Collect preferences, dates, group size, budget and constraints with editable rows and opt-in local saving.
 - [x] **5b. Trip editor.** Multi-day schedules, hotel changes, known costs, conflict checks, walking routes and local persistence.
 - [ ] **5c. Portability.** Add import, export, multiple saved plans and sharing.

@@ -33,7 +33,9 @@ Run `npm run build` to generate a self-contained `dist/index.html` for offline u
 
 Hosting is separate from this repository. The [deployment guide](DEPLOY.md) covers connecting a custom domain to the optional AI Worker on Cloudflare. Keep `worker/.env` private.
 
-**Follow a route.** Choose a walk in the itinerary, then tap any point on the line or distance bar to jump there. Play previews the path and stops at unmapped gaps. [See the mobile route from Willis Tower to Tribune Tower](qa/Across-downtown-390.png).
+**Compare travel times.** Tap **Compare** between stops to choose walking, driving, train + walk or biking. The selected leg changes the map and the times that follow. Longer walks show the options automatically.
+
+**Follow a route.** Choose a travel time in the itinerary, then tap any point on the line or distance bar to jump there. Play previews the path and stops at unmapped gaps. [See the mobile route from Willis Tower to Tribune Tower](qa/Across-downtown-390.png).
 
 **Cloudflare site build.** The planned home is `neilbhandari.net/riverglass`. See the [domain build and verification steps](DEPLOY.md). This repository does not publish the portfolio.
 
@@ -60,6 +62,7 @@ npm run test:itinerary
 npm run test:edits
 npm run test:routes
 npm run test:touch
+npm run test:transport
 npm run build:domain
 npm run test:domain
 npm run test:neighborhoods
@@ -96,6 +99,8 @@ python scripts/clip.py path/to/Chicago.osm.pbf path/to/neighborhoods.osm --neigh
 python scripts/prepare.py path/to/neighborhoods.osm --expanded path/to/chicago.osm --neighborhoods path/to/wide.json
 python scripts/footpaths.py path/to/neighborhoods.osm path/to/wide.json
 python scripts/neighborhoods.py path/to/wide.json
+python -m pip install scipy
+python scripts/transport.py path/to/neighborhoods.osm path/to/google_transit.zip
 ```
 
 With `--planner`, the router also generates a table of walking paths between 274 mapped destinations. This snapshot has 74,800 directed routes. Row and column order follow `ids`. Each base64-encoded, gzip-compressed JSON row stores a list of [seconds, metres, polyline6] values with null for missing routes. The offline app decompresses only the origins it needs.
@@ -111,6 +116,23 @@ The model includes streets for about 120 m beyond the building district. All nod
 [The routing worker](src/walking.worker.ts) unpacks sections and runs A* away from the render thread. Links across a boundary retain their direction, IDs, costs and signal information. A running search retains the sections it visits. Between searches the worker keeps up to eight street sections, four downtown groups and twelve decoded origins. The app caches 128 recent directed walks and retains active paths separately for jumps and playback. Switching days cancels obsolete requests. Failed reads offer a retry.
 
 [The section tests](tests/walkingSections.test.mjs) compare the exported network and sampled walks with the original router. The neighborhood browser test simulates slow downloads, errors, day changes and jumps during missing visual detail at desktop and phone widths.
+
+## Driving, train + walk and biking
+
+The [road graph](src/data/roads.json) and [train timetable](src/data/rail.json) are included. No routing account, keys or paid requests are needed. Hosted builds fetch the two compressed files on demand when the itinerary needs them. A worker calculates paths separately from the 3D scene. Switching modes reuses loaded data. Jumps use the active route in memory.
+
+- [Driving and biking](src/roadRouting.ts) use a common OpenStreetMap graph with 21,544 nodes, 36,810 directed links and 366 turn rules. Each of the 2,764 places maps to nearby street access for each mode. The estimates account for typical speeds, traffic signals, one-way streets and basic turn restrictions. Bike routing favors cycle infrastructure. Allowances add seven minutes to park and walk or two minutes to unlock and park a bike. No live traffic, bridge openings, parking or bike availability are checked.
+- [Train + walk](src/railRouting.ts) uses scheduled CTA trips at 32 stations in the mapped area. The planner checks up to six nearby stations per end, searches direct rides and one transfer, then verifies the connecting walks on the pedestrian graph. Times include walking, boarding and waiting. A missing connection means the local search did not find a suitable trip. It does not rule out travel by other stations, bus or regional rail.
+- The snapshot covers October 29 to December 31, 2026. Flexible dates use a sample Wednesday. Other dates outside coverage use a labeled sample for the same weekday. Always check current service before leaving. These are planning estimates, including the routes drawn on the map.
+
+Data provided by Chicago Transit Authority. The [CTA schedule](https://www.transitchicago.com/developers/gtfs/) is subject to [CTA terms](https://www.transitchicago.com/developers/terms/). Riverglass is independent of CTA. The timetable is kept separate from the OpenStreetMap road data and excluded from the ODbL network export.
+
+To refresh the train schedule before publishing and as new feeds become available, download the [GTFS ZIP](https://www.transitchicago.com/downloads/sch_data/google_transit.zip) outside the repository. Use Python 3.12 and SciPy. Use the full command above if the neighborhood XML or anchor order changes. The [generator](scripts/transport.py) records the feed checksum. Review the new coverage dates and rerun the tests and all builds.
+
+```sh
+python -m pip install scipy
+python scripts/transport.py --rail-only path/to/google_transit.zip
+```
 
 ## Neighborhoods and direct jumps
 

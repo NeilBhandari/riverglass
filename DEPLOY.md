@@ -2,6 +2,10 @@
 
 Riverglass currently runs locally. The repository has no publishing job. When a host is chosen, the static frontend can run on a custom domain and connect to a separate Cloudflare Worker. Only the public Worker origin is embedded in the browser. The private provider credentials go directly from your computer to Cloudflare when you deploy the Worker.
 
+## Before publishing
+
+Refresh the [CTA timetable](https://www.transitchicago.com/developers/gtfs/) using the [README](README.md) instructions and check the service dates. Publish the new HTML and its matching compressed files together. Transport comparisons run on the device and use only static assets.
+
 ## Planned address on Cloudflare Free
 
 The target is `https://neilbhandari.net/riverglass`. Keep the portfolio and Riverglass on the same hostname. The following is a deployment plan. No command in the domain build changes DNS or uploads anything.

@@ -8,7 +8,7 @@ export async function serveTile(route, origin) {
   const url = new URL(request.url())
   if (
     url.origin === origin &&
-    /^\/riverglass-(walk\/(streets|origins)-[0-9_-]+|overview\/-?\d+_-?\d+)-[0-9a-f]{16}[.]bin$/.test(
+    /^\/riverglass-(walk\/(streets|origins|roads|rail)-[0-9_-]+|overview\/-?\d+_-?\d+)-[0-9a-f]{16}[.]bin$/.test(
       url.pathname,
     )
   ) {

@@ -151,9 +151,10 @@ async function check(width, height) {
     await btn('Retry walks').click()
     await btn('Follow route').waitFor()
     releaseLate()
+    await page.waitForFunction(() => !document.querySelector('.travel-choices[aria-busy="true"]'))
     const ready = await page.evaluate(() => ({ ...window.metrics.walking }))
     assert.ok(ready.cells <= 8 && ready.legs >= 1)
-    assert.ok(ready.bytes < 1000000)
+    assert.ok(ready.bytes < 1800000)
     sealed = true
     await btn('Follow route').click()
     await page.waitForFunction(() => window.metrics.routePoint.length === 2)

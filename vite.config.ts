@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
   if (host && !webOrigin(host))
     throw new Error('RIVERGLASS_API_ORIGIN must be a public HTTPS origin with no path or credentials.')
   const offline = mode === 'production'
-  const walks = walkAssets(offline)
+  const walks = walkAssets(offline, true)
   const overview = overviewAssets(offline)
   const folder = 'public/riverglass-tiles/'
   const tiles = offline

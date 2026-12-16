@@ -102,6 +102,18 @@ export function Credits({ close }: { close: () => void }) {
           outdated. Rates and availability are unknown.
         </p>
         <p>
+          Driving and cycling estimates use mapped streets and assumed speeds. They exclude live traffic,
+          bridge openings and bike availability. Train estimates use a saved schedule and mapped walks.
+          Data provided by Chicago Transit Authority. Riverglass is independent of CTA.{' '}
+          <a {...external} href="https://www.transitchicago.com/developers/gtfs/">
+            Schedule data
+          </a>
+          {' · '}
+          <a {...external} href="https://www.transitchicago.com/developers/terms/">
+            CTA terms
+          </a>
+        </p>
+        <p>
           Riverglass uses the procedural geometry and window shaders from{' '}
           <a
             {...external}

@@ -14,6 +14,7 @@
     "build:domain": "npm run typecheck && node scripts/domain.mjs",
     "test:domain": "node --experimental-strip-types scripts/domain-check.mjs",
     "test:neighborhoods": "node --experimental-strip-types scripts/neighborhoods.mjs",
+    "test:transport": "node --experimental-strip-types scripts/transport.mjs",
     "test:touch": "node --experimental-strip-types scripts/touch.mjs",
     "test:routes": "node --experimental-strip-types scripts/routes.mjs",
     "test:edits": "node --experimental-strip-types scripts/edits.mjs",

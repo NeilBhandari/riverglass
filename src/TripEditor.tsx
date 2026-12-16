@@ -16,7 +16,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Footprints,
   Route,
   GripVertical,
   MapPin,
@@ -31,6 +30,8 @@ import {
 import { type Item, getItem } from './discovery.ts'
 import {
   colorFor,
+  chooseMode,
+  labels,
   costOf,
   gaps,
   labelOf,
@@ -50,6 +51,7 @@ import {
   PriceInput,
   amount,
 } from './tripForms.tsx'
+import { TripLeg } from './TripLeg.tsx'
 import { useWalking } from './walkClient.ts'
 import { RoutePlayer } from './RoutePlayer.tsx'
 import { routeTrack, type Jump, type Trace } from './routeTrack.ts'
@@ -81,36 +83,6 @@ type Props = {
 }
 const tabs = ['Itinerary', 'Stays', 'Budget'] as const
 type Tab = (typeof tabs)[number]
-function Leg({
-  walk,
-  start,
-  pending,
-}: {
-  pending: boolean
-  walk: ReturnType<typeof schedule>['back']
-  start: () => void
-}) {
-  const detail = (
-    <>
-      <Footprints size={13} />
-      {walk
-        ? walk.minutes +
-          ' min walk · ' +
-          (walk.meters < 1000 ? walk.meters + ' m' : (walk.meters / 1000).toFixed(1) + ' km')
-        : pending
-          ? 'Checking walk…'
-          : 'Travel time unknown'}
-    </>
-  )
-  return walk?.points.length ? (
-    <button className="walk-leg" title="Jump to this walk" onClick={start}>
-      {detail}
-      <ChevronRight size={12} />
-    </button>
-  ) : (
-    <div className="walk-leg">{detail}</div>
-  )
-}
 function spanText(from: number, until: number) {
   return (
     'Day ' + from + ' → ' + until + ' · ' + (until - from) + (until - from === 1 ? ' night' : ' nights')
@@ -169,6 +141,30 @@ export function TripEditor({
     },
     [track],
   )
+  function legOptions(slot: number) {
+    const connection = today.connections[slot]
+    const leg = slot === today.stops.length ? today.back : today.stops[slot]?.leg
+    return (
+      <TripLeg
+        key={connection?.key ?? slot}
+        connection={connection}
+        profile={p}
+        start={() => startLeg(slot)}
+        pending={walks.loading}
+        walk={leg}
+        enabled={
+          open &&
+          tab === 'Itinerary' &&
+          !walks.loading &&
+          (!walks.failed || (!!connection && connection.mode !== 'walk'))
+        }
+        select={(mode) => {
+          if (connection)
+            commit(chooseMode(plan, day, connection.key, mode), labels[mode] + ' selected for this leg.')
+        }}
+      />
+    )
+  }
   function startLeg(slot: number) {
     const index = track.findIndex((leg) => leg.slot === slot)
     if (index >= 0) seek({ index, fraction: 0 })
@@ -512,7 +508,7 @@ export function TripEditor({
                   <Sparkles size={15} />
                   <span>
                     {walks.loading
-                      ? 'Finding walks for this day…'
+                      ? 'Finding routes for this day…'
                       : today.stops.length
                         ? plan.days[day].edited
                           ? 'Your edits are in. '
@@ -524,16 +520,17 @@ export function TripEditor({
                         : 'I’ve left this day open. Pick a place on the map or add your own.'}
                     {!walks.loading && today.minutes > 0 && (
                       <b>
-                        ~{today.minutes} min walking{today.missing ? ' on known legs' : ''}.
+                        ~{today.minutes} min {today.mixed ? 'travel' : 'walking'}
+                        {today.missing ? ' on known legs' : ''}.
                       </b>
                     )}
                   </span>
                 </div>
                 {!walks.loading && walks.failed && (
                   <div role="status" className="trip-warn">
-                    Some walking routes didn’t load.{' '}
+                    Some routes didn’t load.{' '}
                     <button className="route-open" onClick={walks.retry}>
-                      Retry walks
+                      {today.mixed ? 'Retry routes' : 'Retry walks'}
                     </button>
                   </div>
                 )}
@@ -548,7 +545,7 @@ export function TripEditor({
             )}
             {today.longWalk && (
               <p className="trip-warn">
-                One walk takes over 10 minutes. You can swap a stop or arrange a ride.
+                One leg includes over 10 minutes of walking. Compare the options below.
               </p>
             )}
             {(today.conflict || today.stops.some((s) => s.warnings.length > 0)) && (
@@ -560,7 +557,7 @@ export function TripEditor({
             )}
             {today.start && stayButton(today.start, 'Start at')}
             <div className="timeline">
-              {today.stops.map(({ stop, leg, time, warnings }, i) => {
+              {today.stops.map(({ stop, time, warnings }, i) => {
                 const name = nameOf(stop)
                 return (
                   <div
@@ -578,9 +575,7 @@ export function TripEditor({
                       dragging.current = null
                     }}
                   >
-                    {(i > 0 || today.start) && (
-                      <Leg pending={walks.loading} walk={leg} start={() => startLeg(i)} />
-                    )}
+                    {(i > 0 || today.start) && legOptions(i)}
                     <div className="visit-body">
                       <span className="num">{i + 1}</span>
                       <button
@@ -633,13 +628,8 @@ export function TripEditor({
             </div>
             {today.end && (
               <>
-                {(today.stops.length > 0 || (today.start && today.start !== today.end)) && (
-                  <Leg
-                    pending={walks.loading}
-                    walk={today.back}
-                    start={() => startLeg(today.stops.length)}
-                  />
-                )}
+                {(today.stops.length > 0 || (today.start && today.start !== today.end)) &&
+                  legOptions(today.stops.length)}
                 {stayButton(today.end, today.end === today.start ? 'Return to' : 'Stay tonight')}
               </>
             )}
@@ -663,10 +653,8 @@ export function TripEditor({
             </button>
             <p className="trip-small">
               Suggested times only. Check hours, access and any dietary needs. Walks are approximate and
-              may include stairs.
-              {p.transport !== 'Flexible' && p.transport !== 'Walk'
-                ? ' Other travel modes aren’t timed.'
-                : ''}
+              may include stairs. Drive and bike times use typical speeds. Train times use a saved
+              schedule. Check live conditions before leaving.
             </p>
             {unsupported.length > 0 && (
               <p>

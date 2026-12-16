@@ -1,0 +1,278 @@
+import type { Point } from './geo.ts'
+import type { Walk } from './walkEngine.ts'
+type Access = [station: number, seconds: number]
+type Segment = [shape: number, depart: number, arrive: number]
+type Service = [service: string, segments: Segment[], departures: number[]]
+type Shape = [from: number, to: number, line: string, coords: number[]]
+export type Rail = {
+  transfers: Access[][]
+  stations: [string, number, number][]
+  nodes: number[]
+  access: Access[][][]
+  shapes: Shape[]
+  departures: Service[]
+  dates: Record<string, string[]>
+}
+type Ride = { start: number; end: number; depart: number; arrive: number; line: string; parts: number[] }
+const weekday = (date: string) => new Date(date + 'T12:00Z').getUTCDay()
+const distance = (a: Point, b: Point) => Math.hypot((a[0] - b[0]) * 83000, (a[1] - b[1]) * 111100)
+const clock = (seconds: number) => {
+  const t = Math.floor(seconds / 60),
+    h = Math.floor(t / 60) % 24
+  return (h % 12 || 12) + ':' + String(t % 60).padStart(2, '0') + (h < 12 ? ' AM' : ' PM')
+}
+const mins = (seconds: number) => Math.ceil(seconds / 60)
+
+export function railRouter(
+  data: Rail,
+  street: (u: number, v: number, signal: AbortSignal) => Promise<Walk | undefined>,
+) {
+  const dates = Object.keys(data.dates).sort()
+  const at = data.stations.map(() => [] as { run: Service; offset: number }[])
+  for (const run of data.departures)
+    run[1].forEach(([id], offset) => at[data.shapes[id][0]].push({ run, offset }))
+  const station = (n: number): Point => [data.stations[n][1], data.stations[n][2]]
+  const name = (n: number) => data.stations[n][0].split(' (')[0]
+  return async function route(
+    a: number,
+    b: number,
+    from: number,
+    to: number,
+    date: string,
+    departure: number,
+    signal: AbortSignal,
+  ): Promise<Walk | undefined> {
+    if (!data.access[0][a]?.length || !data.access[1][b]?.length || departure < 0 || departure >= 1440)
+      return
+    // Undated plans use an ordinary midweek schedule. Outside the feed,
+    // use a matching sample weekday and explicitly label it in the result.
+    const sample = !Object.hasOwn(data.dates, date)
+    const dow = date ? weekday(date) : 3
+    const day = sample
+      ? (dates.filter((d) => weekday(d) === dow).at(-3) ?? dates.find((d) => weekday(d) === dow))
+      : date
+    if (!day) return
+    const previous = new Date(Date.parse(day) - 86400000).toISOString().slice(0, 10)
+    const calendar = [new Set(data.dates[day]), new Set(data.dates[previous] ?? [])]
+    const origin = departure * 60
+    const access = new Map(data.access[0][a]),
+      exit = new Map(data.access[1][b])
+    const connectors = new Map<number, Walk>()
+    function rides(start: number, ready: number) {
+      const found: Ride[] = []
+      for (const {
+        run: [service, path, times],
+        offset,
+      } of at[start]) {
+        for (const shift of [0, 1]) {
+          if (!calendar[shift].has(service)) continue
+          const delta = path[offset][1] - shift * 86400
+          let low = 0,
+            high = times.length
+          while (low < high) {
+            const m = (low + high) >> 1
+            if (times[m] + delta < ready) low = m + 1
+            else high = m
+          }
+          const depart = times[low] + delta
+          if (low === times.length || depart > ready + 40 * 60) continue
+          const parts: number[] = []
+          for (let i = offset; i < path.length; i++) {
+            const [id, , arrival] = path[i],
+              [, end, line] = data.shapes[id]
+            parts.push(id)
+            found.push({
+              start,
+              end,
+              line,
+              depart,
+              arrive: times[low] + arrival - shift * 86400,
+              parts: parts.slice(),
+            })
+          }
+        }
+      }
+      return found
+    }
+    const transfers = data.transfers.map((row) => new Map(row))
+    const cross = new Map<string, Walk>()
+    function choose() {
+      let best: Ride[] | undefined,
+        score = Infinity
+      const changes = new Map<number, Ride>()
+      function consider(ride: Ride, first?: Ride) {
+        const tail = exit.get(ride.end)
+        if (tail === undefined || ride.end === (first ?? ride).start) return
+        const value = ride.arrive + tail + (first ? 120 : 0)
+        if (value < score) {
+          score = value
+          best = first ? [first, ride] : [ride]
+        }
+      }
+      for (const [start, walk] of access) {
+        for (const ride of rides(start, origin + walk + 120)) {
+          consider(ride)
+          if (ride.arrive < (changes.get(ride.end)?.arrive ?? Infinity)) changes.set(ride.end, ride)
+        }
+      }
+      for (const [hub, first] of changes) {
+        if (first.arrive + 240 >= score) continue
+        for (const next of rides(hub, first.arrive + 240))
+          if (first.line !== next.line) consider(next, first)
+        for (const [near, seconds] of transfers[hub]) {
+          if (first.arrive + seconds + 180 >= score) continue
+          for (const next of rides(near, first.arrive + seconds + 180))
+            if (first.line !== next.line) consider(next, first)
+        }
+      }
+      return best
+    }
+    // The station index gives lower bounds. Check the actual walk and
+    // re-run the timetable if a longer approach would miss the departure.
+    let chosen: Ride[] | undefined
+    for (let i = 0; i < 30; i++) {
+      signal.throwIfAborted()
+      chosen = choose()
+      if (!chosen) return
+      const start = chosen[0].start,
+        end = chosen.at(-1)!.end
+      let changed = false
+      for (const [id, inward] of [
+        [start, true],
+        [end, false],
+      ] as const) {
+        const key = inward ? id : ~id
+        if (connectors.has(key)) continue
+        const node = data.nodes[id]
+        const walk = await (inward ? street(from, node, signal) : street(node, to, signal))
+        const table = inward ? access : exit
+        if (!walk) {
+          table.delete(id)
+          changed = true
+          continue
+        }
+        const p = inward ? walk.points.at(-1) : walk.points[0]
+        const gap = p ? distance(p, station(id)) : 0
+        const seconds = walk.minutes * 60 + Math.ceil(gap / 1.32)
+        if (seconds > 1140) {
+          table.delete(id)
+          changed = true
+          continue
+        }
+        connectors.set(key, walk)
+        if (seconds !== table.get(id)) {
+          table.set(id, seconds)
+          changed = true
+        }
+      }
+      if (chosen.length === 2 && chosen[0].end !== chosen[1].start) {
+        const u = chosen[0].end,
+          v = chosen[1].start,
+          k = u + '_' + v
+        if (!cross.has(k)) {
+          const leg = await street(data.nodes[u], data.nodes[v], signal)
+          if (!leg || leg.points.length < 2) {
+            transfers[u].delete(v)
+            changed = true
+          } else {
+            const seconds =
+              leg.minutes * 60 +
+              Math.ceil(
+                (distance(leg.points[0], station(u)) + distance(leg.points.at(-1)!, station(v))) / 1.32,
+              )
+            if (seconds > 510) {
+              transfers[u].delete(v)
+              changed = true
+            } else {
+              cross.set(k, leg)
+              changed ||= seconds !== transfers[u].get(v)
+              transfers[u].set(v, seconds)
+            }
+          }
+        }
+      }
+      if (!changed) break
+      chosen = undefined
+    }
+    if (!chosen) return
+    const first = chosen[0],
+      last = chosen.at(-1)!
+    const approach = access.get(first.start)!,
+      egress = exit.get(last.end)!
+    const points = connectors.get(first.start)!.points.slice()
+    const transfer =
+      first !== last && first.end !== last.start ? cross.get(first.end + '_' + last.start) : undefined
+    const transferMins = transfer ? mins(transfers[first.end].get(last.start)!) : 0
+    for (const ride of chosen) {
+      if (ride === last && transfer) points.push(...transfer.points)
+      for (const id of ride.parts) {
+        const coords = data.shapes[id][3]
+        for (let j = 0; j < coords.length; j += 2) {
+          const point: Point = [coords[j] / 1e7, coords[j + 1] / 1e7]
+          if (!points.length || distance(points.at(-1)!, point) > 0.05) points.push(point)
+        }
+      }
+    }
+    points.push(...connectors.get(~last.end)!.points)
+    let meters = 0
+    for (let i = 1; i < points.length; i++) meters += distance(points[i - 1], points[i])
+    const itinerary = chosen
+      .map(
+        (r, i) =>
+          (i
+            ? transfer
+              ? transferMins + ' min walk to ' + name(r.start) + ' · '
+              : 'Change at ' + name(r.start) + ' · '
+            : '') +
+          r.line +
+          ' Line at ' +
+          clock(r.depart) +
+          ' from ' +
+          name(r.start) +
+          ' to ' +
+          name(r.end),
+      )
+      .join(' · ')
+    const wait = first.depart - origin - approach
+    const steps = chosen.map((r, i) => ({
+      board: clock(r.depart),
+      line: r.line,
+      from: name(r.start),
+      to: name(r.end),
+      approach: i
+        ? transfer
+          ? transferMins + ' min walk to ' + name(r.start)
+          : 'Change at ' + name(r.start)
+        : mins(approach) + ' min walk · about ' + Math.max(1, Math.round(wait / 60)) + ' min to board',
+    }))
+    const detail =
+      mins(approach) +
+      ' min walk · ' +
+      mins(wait) +
+      ' min to board · ' +
+      itinerary +
+      ' · ' +
+      mins(egress) +
+      ' min walk'
+    return {
+      mode: 'train',
+      rides: steps,
+      exitMinutes: mins(egress),
+      minutes: mins(last.arrive + egress - origin),
+      meters: Math.round(meters),
+      points,
+      walkMinutes: mins(approach) + mins(egress) + transferMins,
+      detail,
+      service: sample
+        ? 'Sample ' +
+          ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dow] +
+          ' schedule'
+        : 'Scheduled · ' +
+          new Date(day + 'T12:00Z').toLocaleDateString('en-US', {
+            timeZone: 'UTC',
+            month: 'short',
+            day: 'numeric',
+          }),
+    }
+  }
+}

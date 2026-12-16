@@ -71,7 +71,7 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
         </span>
         <ChevronDown size={15} />
         <select
-          aria-label="Jump to a walking leg"
+          aria-label={track.some((t) => t.mode) ? 'Jump to a travel leg' : 'Jump to a walking leg'}
           value={index}
           onChange={(e) => seek({ index: Number(e.target.value), fraction: 0 })}
         >
@@ -109,13 +109,14 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
       <div className="route-footer">
         <button onClick={() => seek({ index, fraction: 0 })}>Start</button>
         <span>
-          {distance(leg.meters)} · ~{leg.minutes} min walk
+          {distance(leg.meters)} · ~{leg.minutes} min{' '}
+          {leg.mode === 'train' ? 'train + walk' : (leg.mode ?? 'walk')}
         </span>
         <button onClick={() => seek({ index, fraction: 1 })}>End</button>
       </div>
       <p>
         {gap
-          ? 'The next connection is unmapped. Select another walk to continue.'
+          ? 'The next connection is unmapped. Select another leg to continue.'
           : 'Tap the line on the map or the bar to jump.'}
       </p>
     </section>

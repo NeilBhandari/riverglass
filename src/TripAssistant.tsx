@@ -178,12 +178,12 @@ export function TripAssistant({ session, onClose, onDraft, onApply, onMinimize }
               <Sparkles size={15} />
               {result?.origin ?? 'Checking your request…'}
             </div>
-            {review.loading && <p role="status">Checking the walks around this change…</p>}
+            {review.loading && <p role="status">Checking travel times for this change…</p>}
             {!review.loading && review.failed && (
               <p role="status">
-                I couldn’t load the walking map.{' '}
+                I couldn’t load the route data.{' '}
                 <button className="route-open" onClick={review.retry}>
-                  Retry walks
+                  Retry routes
                 </button>
               </p>
             )}

@@ -9,8 +9,16 @@ type Row = ([seconds: number, meters: number, shape: string] | null)[]
 const index = new Map(data.ids.map((id, i) => [id, i]))
 const cache = new Map<number, Row>()
 
+import type { Mode, Walk } from './walkEngine.ts'
 import { decode } from './walkRow.ts'
-export function walkingLeg(from?: string, to?: string) {
+export function walkingLeg(
+  from?: string,
+  to?: string,
+  mode: Mode = 'walk',
+  _date = '',
+  _departure = 540,
+): Walk | undefined {
+  if (mode !== 'walk') return
   if (!from || !to) return
   if (from === to) return { minutes: 0, meters: 0, points: [] as Point[] }
   const i = index.get(from),

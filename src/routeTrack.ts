@@ -1,3 +1,4 @@
+import type { Mode } from './walkEngine.ts'
 import { local } from './district.ts'
 import type { Point } from './geo.ts'
 import { nameOf, type schedule } from './itinerary.ts'
@@ -13,6 +14,7 @@ export type RouteLeg = {
   offsets: number[]
   length: number
   connected: boolean
+  mode?: Mode
 }
 export type Jump = { index: number; fraction: number }
 export type Trace = (point?: Point, ahead?: Point, snap?: boolean) => void
@@ -55,6 +57,7 @@ export function routeTrack(day: DayWalk) {
       connected,
       meters: walk.meters,
       minutes: walk.minutes,
+      mode: walk.mode,
     })
     connected = true
   }
