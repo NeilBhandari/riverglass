@@ -1,0 +1,44 @@
+{
+  "name": "riverglass-chicago",
+  "type": "module",
+  "private": true,
+  "version": "0.3.0",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "build:sandbox": "npm run typecheck && vite build --mode sandbox --outDir dist-local",
+    "sandbox": "npm run build:sandbox && node scripts/local.mjs",
+    "test:planner": "node --experimental-strip-types scripts/planner.mjs",
+    "check:worker": "node scripts/deploy-ai.mjs --dry-run",
+    "deploy:ai": "node scripts/deploy-ai.mjs",
+    "setup:ai": "node scripts/setup-ai.mjs",
+    "test:stays": "node --experimental-strip-types scripts/stays.mjs",
+    "test:browser": "node scripts/browser.mjs",
+    "lint": "oxlint src tests scripts worker shared --ignore-pattern \"src/upstream/*\""
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "chrono-node": "^2.10.3",
+    "gsap": "^3.15.1",
+    "lucide-react": "^1.93.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "oxlint": "^1.98.0",
+    "playwright-core": "^1.66.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vite-plugin-singlefile": "^2.3.4",
+    "wrangler": "^4.173.1"
+  }
+}

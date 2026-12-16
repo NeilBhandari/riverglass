@@ -1,0 +1,520 @@
+import * as T from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { gsap } from 'gsap'
+import { createAtmosphere } from './atmosphere.ts'
+import { buildModel } from './model.ts'
+import { atTime, pathModel, duration, times } from './walk.ts'
+import { local, stops } from './district.ts'
+import { crown, type Building, type Point } from './geo.ts'
+
+export type Marker = { key: string; point: Point; alt: number }
+export type Playback = { playing: boolean; seconds: number; stop: number }
+export const pin = (b: Building): Marker => {
+  const top = crown(b)
+  return { key: b.id, point: top.volume.anchor, alt: top.value }
+}
+const vector = (p: Point, y = 0) => {
+  const [x, z] = local(p)
+  return new T.Vector3(x, y, z)
+}
+const clamp = T.MathUtils.clamp
+// Local camera positions in metres, looking into the measured district.
+export const viewpoints = [
+  { name: 'West along the river', from: [537, 149, 69], to: [0, 134, 44], fov: 67 },
+  { name: 'Across downtown', from: [451, 206, -495], to: [-45, 161, 0], fov: 57 },
+  { name: 'East along the river', from: [-540, 184, 170], to: [0, 158, 70], fov: 69 },
+]
+export function view(host: HTMLDivElement, onPick: (b?: Building) => void, onTime: (p?: Playback) => void) {
+  const canvas = document.createElement('canvas')
+  canvas.setAttribute(
+    'aria-label',
+    'Interactive model of downtown Chicago. Use arrow keys to pan, Shift and arrows to orbit, plus and minus to zoom.',
+  )
+  canvas.tabIndex = 0
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+  renderer.setPixelRatio(Math.min(1.8, Math.max(1.35, window.devicePixelRatio)))
+  host.append(canvas)
+  const scene = new T.Scene()
+  const bg = new T.Color('#e2ecf6')
+  const fog = new T.Fog(bg, 900, 1630)
+  scene.background = bg
+  scene.fog = fog
+  const camera = new T.PerspectiveCamera(37, 1, 2, 5000)
+  const controls = new OrbitControls(camera, canvas)
+  controls.enableDamping = true
+  controls.dampingFactor = 0.16
+  controls.minDistance = 145
+  controls.maxDistance = 2150
+  controls.minPolarAngle = 0.025
+  controls.maxPolarAngle = 1.32
+  controls.screenSpacePanning = false
+  controls.mouseButtons = { LEFT: T.MOUSE.PAN, MIDDLE: T.MOUSE.DOLLY, RIGHT: T.MOUSE.ROTATE }
+  controls.touches = { ONE: T.TOUCH.PAN, TWO: T.TOUCH.DOLLY_ROTATE }
+  const sky = new T.HemisphereLight(0xf6faff, 0xa1c8f4, 1.83)
+  const sun = new T.DirectionalLight(0xfff2de, 2.27)
+  sun.position.set(570, 810, 310)
+  Object.assign(sun.shadow.camera, { left: -690, right: 690, bottom: -690, top: 690, near: 1, far: 2000 })
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.bias = -0.00017
+  sun.shadow.normalBias = 0.55
+  sun.castShadow = true
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
+  renderer.shadowMap.needsUpdate = true
+  scene.add(sky, sun)
+  const model = buildModel(scene),
+    route = pathModel(scene)
+  const atmosphere = createAtmosphere(scene, fog, sky, sun)
+  function timeOfDay(hour: number) {
+    const { night, gold, reflection } = atmosphere.light(hour)
+    model.lighting(night, gold, reflection)
+    renderer.shadowMap.needsUpdate = true
+  }
+  let skyline = true,
+    vantage = 0,
+    highQuality = true
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  let planning = false,
+    folded = false,
+    active = false,
+    overview = false,
+    selected = '',
+    pins: Marker[] = stops.map(pin)
+  let frameId = 0,
+    frames = 0,
+    first = 0,
+    transition: gsap.core.Tween | undefined,
+    tour: gsap.core.Tween | undefined
+  const clock = { t: 0 }
+  const mobile = () => host.clientWidth <= 900
+  const overviewHeight = (range: number) => {
+    const high = mobile()
+      ? T.MathUtils.lerp(70, 95, T.MathUtils.smoothstep(host.clientHeight, 650, 820))
+      : 180
+    return T.MathUtils.lerp(38, high, T.MathUtils.smoothstep(range, 430, 1220))
+  }
+  const center = () => new T.Vector3(32, overviewHeight(dist()), 80)
+  const mapTilt = 0.95
+  const dist = () => {
+    const h = host.clientHeight,
+      w = host.clientWidth
+    return mobile() ? clamp((1790 * 844) / h, 1490, 2110) : clamp((h / (w - 350)) * 1440, 1260, 2020)
+  }
+  const azimuth = () => (mobile() ? -0.012 : 0.4)
+  const setCamera = (target: T.Vector3, r: number, phi: number, theta: number) => {
+    controls.target.copy(target)
+    camera.position.setFromSphericalCoords(r, phi, theta).add(target)
+    controls.update()
+  }
+  function move(target: T.Vector3, r: number, phi: number, theta: number, animate = true, fov = 37) {
+    transition?.kill()
+    const startFov = camera.fov
+    const start = controls.target.clone(),
+      s = new T.Spherical().setFromVector3(camera.position.clone().sub(start))
+    const endTheta = s.theta + Math.atan2(Math.sin(theta - s.theta), Math.cos(theta - s.theta))
+    const orbiting = skyline && Math.abs(endTheta - s.theta) > 0.43
+    function limit() {
+      controls.enabled = true
+      controls.maxPolarAngle = skyline ? 1.595 : 1.32
+      if (skyline) {
+        controls.minPolarAngle = 1.09
+        controls.minDistance = r * 0.945
+        controls.maxDistance = r * 1.17
+        controls.minAzimuthAngle = theta - 0.235
+        controls.maxAzimuthAngle = theta + 0.235
+      }
+    }
+    if (!animate || reduced.matches) {
+      camera.fov = fov
+      camera.updateProjectionMatrix()
+      limit()
+      setCamera(target, r, phi, endTheta)
+      return
+    }
+    controls.enabled = false
+    const value = { p: 0 }
+    transition = gsap.to(value, {
+      p: 1,
+      duration: orbiting ? 1.6 : 1.02,
+      onComplete: limit,
+      ease: 'power2.inOut',
+      onUpdate: () => {
+        const p = value.p
+        camera.fov = T.MathUtils.lerp(startFov, fov, p)
+        camera.updateProjectionMatrix()
+        setCamera(
+          new T.Vector3().lerpVectors(start, target, p),
+          T.MathUtils.lerp(s.radius, r, p),
+          T.MathUtils.lerp(s.phi, phi, p) - (orbiting ? Math.sin(p * Math.PI) * 0.43 : 0),
+          T.MathUtils.lerp(s.theta, endTheta, p),
+        )
+      },
+    })
+  }
+  function frame() {
+    const width = host.clientWidth,
+      h = host.clientHeight
+    renderer.setSize(width, h)
+    camera.setViewOffset(
+      width,
+      h,
+      !skyline && !mobile() && !folded && !active ? -166 : 0,
+      !skyline && mobile() && !planning && !folded && !active ? 104 : 0,
+      width,
+      h,
+    )
+    camera.updateProjectionMatrix()
+  }
+  function mode(index: number, animate = true, directPick = false) {
+    if (active) return
+    skyline = index >= 0
+    controls.minPolarAngle = 0.025
+    controls.maxPolarAngle = 1.66
+    controls.minDistance = 145
+    controls.maxDistance = 2150
+    controls.minAzimuthAngle = -Infinity
+    controls.maxAzimuthAngle = Infinity
+    controls.enablePan = !skyline
+    controls.rotateSpeed = skyline ? 0.23 : 1
+    controls.mouseButtons.LEFT = skyline ? T.MOUSE.ROTATE : T.MOUSE.PAN
+    controls.touches.ONE = skyline ? T.TOUCH.ROTATE : T.TOUCH.PAN
+    controls.zoomSpeed = skyline ? 0.35 : 1
+    canvas.setAttribute(
+      'aria-label',
+      skyline
+        ? 'Chicago skyline. Drag or use arrows to orbit. Select a building to inspect it on the map.'
+        : 'Chicago map. Drag to pan, Shift and arrows to orbit, plus and minus to zoom.',
+    )
+    model.reflections(skyline && highQuality)
+    model.highlight(undefined, false)
+    route.group.visible = !skyline
+    frame()
+    if (!skyline) {
+      if (!directPick) home(animate)
+      return
+    }
+    vantage = index
+    selected = ''
+    model.highlight(undefined, true)
+    const v = viewpoints[vantage]
+    const target = new T.Vector3(...v.to)
+    const s = new T.Spherical().setFromVector3(new T.Vector3(...v.from).sub(target))
+    move(target, s.radius, s.phi, s.theta, animate, v.fov + (mobile() ? 4 : 0))
+  }
+  function home(animate = true) {
+    if (active) return
+    overview = true
+    move(center(), dist(), mapTilt, azimuth(), animate)
+  }
+  function focus(b?: Building, position?: Point) {
+    if (active) return
+    selected = b?.id ?? ''
+    model.highlight(selected, true)
+    if (b || position) {
+      overview = false
+      const c = b ? crown(b) : undefined,
+        h = c?.value ?? 0
+      const place = position ?? c!.volume.anchor
+      const target = vector(place, h * 0.43)
+      const r = Math.max(415, Math.min(960, 320 + h * 1.7))
+      move(target, r, 0.68, clamp(controls.getAzimuthalAngle(), -Math.PI, Math.PI))
+    }
+  }
+  function zoom(mult: number) {
+    if (active || !controls.enabled) return
+    transition?.kill()
+    const to = clamp(controls.getDistance() * mult, controls.minDistance, controls.maxDistance)
+    const v = { r: controls.getDistance() },
+      p = controls.getPolarAngle(),
+      a = controls.getAzimuthalAngle()
+    transition = gsap.to(v, {
+      r: to,
+      duration: reduced.matches ? 0 : 0.32,
+      ease: 'power2.out',
+      onUpdate: () => setCamera(controls.target, v.r, p, a),
+    })
+  }
+  timeOfDay(12)
+  mode(0, false)
+  const ray = new T.Raycaster()
+  function pick(x: number, y: number) {
+    ray.setFromCamera(
+      new T.Vector2((x / canvas.clientWidth) * 2 - 1, 1 - (2 * y) / canvas.clientHeight),
+      camera,
+    )
+    return model.pick(ray)
+  }
+  let start: Point | undefined,
+    hover = ''
+  const unhover = () => {
+    hover = ''
+    model.highlight(undefined, false)
+  }
+  canvas.onpointerdown = (e) => {
+    if (active || !controls.enabled) return
+    transition?.kill()
+    if (e.isPrimary && e.button === 0) start = [e.clientX, e.clientY]
+    else start = undefined
+    unhover()
+  }
+  canvas.onpointerup = (e) => {
+    if (!active && start && Math.hypot(start[0] - e.clientX, start[1] - e.clientY) < 5) {
+      const b = pick(e.clientX, e.clientY)
+      if (b && skyline) mode(-1, true, true)
+      if (b || !skyline) onPick(b)
+    }
+    start = undefined
+  }
+  canvas.onpointermove = (e) => {
+    if (active || !controls.enabled || e.buttons || e.pointerType !== 'mouse') return
+    const b = pick(e.clientX, e.clientY)
+    canvas.style.cursor = b ? 'pointer' : 'grab'
+    if (hover !== (b?.id ?? '')) {
+      hover = b?.id || ''
+      model.highlight(hover, false)
+    }
+  }
+  canvas.onpointerleave = unhover
+  controls.addEventListener('start', () => transition?.kill())
+  canvas.onkeydown = (e) => {
+    if (active || !controls.enabled) return
+    if (e.key === '+' || e.key === '=') zoom(0.8)
+    if (e.key === '-') zoom(1.25)
+    if (!e.key.startsWith('Arrow')) return
+    e.preventDefault()
+    transition?.kill()
+    const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft')
+    const dz = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp')
+    const theta = controls.getAzimuthalAngle()
+    const target = controls.target.clone()
+    if (!e.shiftKey && !skyline)
+      target.add(
+        new T.Vector3(dx, 0, dz)
+          .applyAxisAngle(new T.Vector3(0, 1, 0), theta)
+          .multiplyScalar(controls.getDistance() * 0.05),
+      )
+    setCamera(
+      target,
+      controls.getDistance(),
+      controls.getPolarAngle() + 0.1 * dz * Number(e.shiftKey || skyline),
+      theta + dx * 0.13 * Number(e.shiftKey || skyline),
+    )
+  }
+  let tourStop = -1
+  function syncTour() {
+    const t = clock.t,
+      { loc, i, p } = atTime(t)
+    route.tracker.position.copy(loc)
+    const idx = p > 0.76 && i < 3 ? i + 1 : i
+    if (idx !== tourStop) {
+      model.highlight(stops[idx].id, true)
+      tourStop = idx
+    }
+    const smooth = Math.min(1, t / 1.6)
+    const anchor = (n: number) => {
+      const top = crown(stops[n])
+      return vector(top.volume.anchor, top.value * 0.45)
+    }
+    const mid = anchor(i).lerp(anchor(Math.min(i + 1, 3)), T.MathUtils.smoothstep(p, 0.25, 0.91))
+    const fixed = reduced.matches
+    const eye = fixed ? 0 : smooth * smooth * (3 - 2 * smooth)
+    const follow = new T.Vector3()
+    // Filter the camera path over a short distance so direction changes at street corners stay gentle.
+    follow
+      .copy(loc)
+      .add(atTime(Math.max(0, t - 0.45)).loc)
+      .add(atTime(Math.min(duration, t + 0.45)).loc)
+      .multiplyScalar(1 / 3)
+    const near = 1 - T.MathUtils.smoothstep(loc.distanceTo(new T.Vector3(mid.x, 3, mid.z)), 40, 110)
+    follow.y = 26
+    follow.lerp(mid, 0.6 * near)
+    const aim = center().lerp(follow, eye)
+    const r = T.MathUtils.lerp(dist(), mobile() ? 650 : 588, eye)
+    setCamera(
+      aim,
+      r,
+      T.MathUtils.lerp(mapTilt, 0.695 + 0.13 * Math.cos(t * 0.36), eye),
+      azimuth() + eye * (0.4 * Math.sin(t * 0.25) - 0.17),
+    )
+    route.tracker.scale.setScalar(r / 110)
+    onTime({ playing: !!tour && !tour.paused() && t < duration, seconds: t, stop: idx })
+  }
+  function preview() {
+    active = true
+    camera.fov = 37
+    controls.maxPolarAngle = 1.32
+    transition?.kill()
+    tour?.kill()
+    unhover()
+    controls.enabled = false
+    route.group.visible = true
+    route.tracker.visible = true
+    clock.t = 0
+    tourStop = -1
+    frame()
+    tour = gsap.to(clock, { t: duration, ease: 'none', duration, onUpdate: syncTour, onComplete: syncTour })
+    syncTour()
+  }
+  function exit() {
+    tour?.kill()
+    active = false
+    controls.enabled = true
+    route.tracker.visible = false
+    model.highlight(selected, true)
+    frame()
+    home()
+    onTime()
+  }
+  function seek(stop: number) {
+    tour?.time(times[clamp(stop, 0, times.length - 1)])
+    syncTour()
+  }
+  function pause() {
+    if (!tour) return
+    if (clock.t >= duration) tour.restart()
+    else tour.paused(!tour.paused())
+    syncTour()
+  }
+  let prevMobile = mobile()
+  const observer = new ResizeObserver(() => {
+    frame()
+    if (prevMobile !== mobile() && !active && !selected) mode(skyline ? vantage : -1, false)
+    prevMobile = mobile()
+  })
+  observer.observe(host)
+  const metrics = { fps: 0, init: 0, triangles: 0, calls: 0, markers: [] as number[][], frames: 0 }
+  let startMs = 0
+  function draw(time: number) {
+    const d = controls.target.clone()
+    controls.target.clamp(new T.Vector3(-508, 0, -510), new T.Vector3(508, 270, 510))
+    camera.position.sub(d.sub(controls.target))
+    controls.update()
+    const range = controls.getDistance()
+    // Ease the orbit pivot back to the streets on zoom-in. A selected building
+    // always keeps its own focus point, including after wheel or pinch input.
+    if (!skyline && !active && overview && controls.enabled) {
+      const lift = overviewHeight(range) - controls.target.y
+      controls.target.y += lift
+      camera.position.y += lift
+    }
+    const wide = skyline ? 0 : T.MathUtils.smoothstep(range, 700, 1380)
+    const horizon = mobile() && !planning && !folded && !active ? 0.27 : 0.395
+    atmosphere.frame(camera, controls.getAzimuthalAngle() - azimuth() + Math.PI / 2, horizon)
+    fog.near = skyline ? range * 0.64 : Math.max(range * 0.82, range - 188)
+    fog.far = fog.near + (skyline ? 890 : 705 + wide * 460)
+    if (!reduced.matches) model.clock.value = time * 0.0005
+    renderer.render(scene, camera)
+    if (!first) {
+      const opening = document.getElementById('opening')
+      if (opening) {
+        opening.classList.add('loaded')
+        window.setTimeout(() => opening.remove(), 360)
+      }
+      first = time
+      startMs = time
+      metrics.init = performance.now()
+      metrics.calls = renderer.info.render.calls
+      metrics.triangles = renderer.info.render.triangles
+    }
+    metrics.frames++
+    if (++frames >= 60) {
+      metrics.fps = (frames * 1000) / (time - startMs)
+      frames = 0
+      startMs = time
+    }
+    const compass = document.getElementById('north')
+    if (compass) compass.style.transform = 'rotate(' + controls.getAzimuthalAngle() + 'rad)'
+    const used: number[][] = []
+    const positions = pins.map(({ point, alt }) => {
+      const p = vector(point, alt).project(camera)
+      return { x: ((p.x + 1) * host.clientWidth) / 2, y: ((1 - p.y) * host.clientHeight) / 2, z: p.z }
+    })
+    const radius = mobile() ? 15 : 17
+    metrics.markers = positions.map(({ x, y, z }, index) => {
+      const el = document.getElementById('marker-' + pins[index].key)
+      if (el) {
+        const collides = (half: number) =>
+          used.some(([a, b, r]) => Math.abs(x - a) < r + half + 5 && Math.abs(y - b) < (mobile() ? 34 : 41))
+        const half = el.classList.contains('other')
+          ? 127
+          : Math.min(122, 40 + (el.textContent?.length || 12) * 3.45)
+        const edge = !mobile() && !folded && !active ? 383 : 0
+        // Reserve a spot for a nearby stop before fitting its neighbour's full name.
+        const closePair =
+          !el.classList.contains('other') &&
+          positions.some(
+            (p, i) => i > index && Math.abs(x - p.x) < half + radius + 5 && Math.abs(y - p.y) < 41,
+          )
+        const compact = mobile() || closePair || collides(half) || x < edge + half || x > innerWidth - half
+        const visible =
+          z < 1 &&
+          z > -1 &&
+          x > 15 &&
+          x < innerWidth - 15 &&
+          y > 48 &&
+          y < innerHeight + 25 &&
+          !collides(radius)
+        el.hidden = !visible
+        if (visible) {
+          el.classList.toggle('mini', compact)
+          el.style.transform =
+            'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px) translate(-50%,-100%)'
+          used.push([x, y, compact ? radius : half])
+        }
+      }
+      return [x, y]
+    })
+    frameId = requestAnimationFrame(draw)
+  }
+  frameId = requestAnimationFrame(draw)
+  Object.assign(window, { metrics })
+  return {
+    home,
+    focus,
+    timeOfDay,
+    mode,
+    preview,
+    exit,
+    pause,
+    seek,
+    zoom,
+    orient() {
+      move(controls.target.clone(), controls.getDistance(), controls.getPolarAngle(), 0)
+    },
+    layout(closed: boolean, markers: Marker[], walk: boolean, planner = false) {
+      planning = planner
+      pins = markers
+      folded = closed
+      route.group.visible = !skyline && (walk || active)
+      frame()
+    },
+    quality(high: boolean) {
+      renderer.setPixelRatio(high ? Math.max(1.35, Math.min(devicePixelRatio, 1.8)) : 0.85)
+      highQuality = high
+      model.reflections(skyline && high)
+      sun.castShadow = high
+      renderer.shadowMap.needsUpdate = true
+      frame()
+    },
+    dispose() {
+      cancelAnimationFrame(frameId)
+      tour?.kill()
+      transition?.kill()
+      observer.disconnect()
+      controls.dispose()
+      model.dispose()
+      scene.traverse((o) => {
+        if (o instanceof T.Mesh || o instanceof T.LineSegments || o instanceof T.Points) {
+          o.geometry.dispose()
+          for (const m of [o.material].flat()) m.dispose()
+          if (o instanceof T.InstancedMesh) o.dispose()
+        }
+      })
+      sun.shadow.dispose()
+      renderer.dispose()
+      canvas.remove()
+    },
+  }
+}

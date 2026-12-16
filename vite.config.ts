@@ -1,0 +1,31 @@
+import { env } from 'node:process'
+import { webOrigin } from './shared/origin.ts'
+import { defineConfig } from 'vite'
+import { viteSingleFile } from 'vite-plugin-singlefile'
+export default defineConfig(({ mode }) => {
+  const host = mode === 'production' ? (env.RIVERGLASS_API_ORIGIN?.trim() ?? '') : ''
+  if (host && !webOrigin(host))
+    throw new Error('RIVERGLASS_API_ORIGIN must be a public HTTPS origin with no path or credentials.')
+  return {
+    define: { 'import.meta.env.RIVERGLASS_API_ORIGIN': JSON.stringify(webOrigin(host)) },
+    base: './',
+    plugins: [viteSingleFile()],
+    server: {
+      fs: {
+        deny: [
+          '.env',
+          '.env.*',
+          '**/.env*',
+          '*.{crt,pem,key,p12,pfx,cer,der}',
+          '.npmrc',
+          '.yarnrc.yml',
+          '**/.git/**',
+          '**/.dev.vars*',
+          '**/.wrangler/**',
+          '**/worker/**',
+        ],
+      },
+    },
+    build: { target: 'es2022', reportCompressedSize: true },
+  }
+})

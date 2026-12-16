@@ -1,0 +1,142 @@
+.stays {
+  margin: 13px 0 0;
+}
+.stays select,
+.dates input {
+  border: 1px solid var(--line);
+  font: inherit;
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 9px;
+  padding: 7px;
+  min-width: 0;
+  height: 36px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.night .stays {
+  color-scheme: dark;
+}
+.stays :is(select, input):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.near,
+.stay-actions,
+.sandbox-title,
+.stay-actions button,
+.sort-stays {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.near {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 670;
+}
+.near svg {
+  color: var(--blue);
+}
+.near select {
+  flex: 1;
+  margin-left: 3px;
+}
+.stay-form,
+.quote {
+  background: var(--mist);
+  border-radius: 14px;
+  padding: 14px;
+  margin-top: 12px;
+}
+.sandbox-title {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 780;
+}
+.stay-form p,
+.quote p {
+  font-size: 12px;
+  margin: 4px 0;
+}
+.dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 11px 0 9px;
+}
+.dates label {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 690;
+}
+.dates input {
+  display: block;
+  margin-top: 4px;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.stay-actions button {
+  flex: 1;
+  justify-content: center;
+  background: #1658ed;
+  color: white;
+  font-size: 13px;
+  font-weight: 680;
+  min-height: 37px;
+  border-radius: 10px;
+}
+.stay-actions button:hover:not(:disabled) {
+  background: #1141b2;
+}
+.stay-actions select {
+  width: 34%;
+}
+.stay-note:not(:empty) {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink);
+  line-height: 1.45;
+}
+.sort-stays {
+  margin-top: 9px;
+  gap: 4px;
+}
+.sort-stays button {
+  flex: 1;
+  padding: 7px 2px;
+  font-size: 12px;
+  font-weight: 650;
+  min-height: 34px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.sort-stays button[aria-pressed='true'] {
+  background: var(--card);
+  color: var(--blue);
+}
+.price {
+  color: var(--blue);
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.quote b {
+  display: block;
+  font-size: 18px;
+  letter-spacing: -0.03em;
+  margin: 8px 0 4px;
+}
+@media (max-width: 370px) {
+  .dates input {
+    font-size: 11px;
+    padding: 3px;
+  }
+  .stay-form {
+    padding: 10px;
+  }
+  .stay-actions button {
+    font-size: 12px;
+  }
+}

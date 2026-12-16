@@ -1,0 +1,733 @@
+import { createRoot } from 'react-dom/client'
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  BedDouble,
+  Bookmark,
+  Building2,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clock3,
+  Compass,
+  Footprints,
+  Info,
+  LocateFixed,
+  MapPin,
+  Minus,
+  Landmark,
+  Mouse,
+  MousePointer2,
+  PanelLeftClose,
+  Pause,
+  Play,
+  Plus,
+  Rotate3d,
+  RotateCcw,
+  Search,
+  Sparkles,
+  SkipBack,
+  SkipForward,
+  SlidersHorizontal,
+  Utensils,
+  X,
+} from 'lucide-react'
+import { gsap } from 'gsap'
+import { Skyline, Presets } from './skyline.tsx'
+import { view, pin, type Marker, type Playback } from './viewer.ts'
+import { type Building, crown } from './geo.ts'
+import { stops, placesByBuilding } from './district.ts'
+import { type Item, getItem, readSaved, results, storeSaved, walkItems } from './discovery.ts'
+import { walk, duration } from './walk.ts'
+import { attribution, external, Credits, pictures } from './credits.tsx'
+import './style.css'
+import { Planner } from './planner.tsx'
+import { useStays } from './stays.tsx'
+
+const tabs = ['Explore', 'Hotels', 'Saved'] as const
+type Tab = (typeof tabs)[number]
+const stopIndex = (item: Item) => stops.findIndex((b) => b.id === item.id)
+function Icon({ kind }: { kind: string }) {
+  const Type = kind === 'hotel' ? BedDouble : ['restaurant', 'cafe'].includes(kind) ? Utensils : Building2
+  return <Type size={20} />
+}
+function logo() {
+  return (
+    <svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36" fill="none">
+      <path fill="#1156ec" d="M2 10 12 4v23L2 33z" />
+      <path fill="#659cff" d="m12 4 12 6v22l-12-5z" />
+      <path fill="#174fe0" d="M24 10 34 4v22l-10 6z" />
+      <path d="m2 23 10-9 12 6 10-10v5l-10 9-12-6-10 9z" fill="#fff" />
+    </svg>
+  )
+}
+const describe = (i: Item) => i.building?.address || i.kind[0].toUpperCase() + i.kind.slice(1)
+function App() {
+  const root = useRef<HTMLDivElement>(null),
+    engine = useRef<ReturnType<typeof view> | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const [tab, setTab] = useState<Tab>('Explore'),
+    [query, setQuery] = useState('')
+  const [detail, setDetail] = useState<Item>()
+  const [closed, setClosed] = useState(false),
+    [wide, setWide] = useState(false)
+  const [skyIndex, setSkyIndex] = useState(0)
+  const [hour, setHour] = useState(12)
+  const daylight = useRef({ hour: 12 })
+  const inSky = skyIndex >= 0
+  const dark = hour >= 18.85,
+    [info, setInfo] = useState(false)
+  const [noGL, setNoGL] = useState(false)
+  const [settings, setSettings] = useState(false),
+    [labels, setLabels] = useState(true),
+    [high, setHigh] = useState(true)
+  const [saved, setSaved] = useState(readSaved),
+    [persist, setPersist] = useState(true)
+  const [playback, setPlayback] = useState<Playback>()
+  const [last, setLast] = useState(0)
+  const stays = useStays()
+  const [planning, setPlanning] = useState(false)
+  const [tripLabel, setTripLabel] = useState('Plan my trip')
+  const planButton = planning ? null : (
+    <button
+      className="start-trip"
+      aria-label={tripLabel}
+      title={tripLabel}
+      onClick={() => {
+        setPlanning(true)
+        setSettings(false)
+      }}
+    >
+      <Sparkles size={17} />
+      <span>{tripLabel}</span>
+    </button>
+  )
+  const play = !!playback
+  const search = query.trim() !== ''
+  const featured = tab === 'Explore' && !search
+  const list = search
+    ? results(query)
+    : tab === 'Hotels'
+      ? stays.listings
+      : tab === 'Saved'
+        ? saved.map(getItem)
+        : walkItems
+  function adjust(next: number, animate = false) {
+    const clock = daylight.current
+    gsap.killTweensOf(clock)
+    function update() {
+      engine.current?.timeOfDay(clock.hour)
+      setHour(clock.hour)
+    }
+    if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      clock.hour = next
+      update()
+    } else gsap.to(clock, { hour: next, duration: 1.12, ease: 'power2.inOut', onUpdate: update })
+  }
+  function go(index: number) {
+    setSkyIndex(index)
+    setSettings(false)
+    setClosed(false)
+    if (index >= 0) {
+      setDetail(undefined)
+      setQuery('')
+      setWide(false)
+      setTab('Explore')
+    }
+    engine.current?.mode(index)
+  }
+  function select(item?: Item) {
+    if (item) {
+      setDetail(item)
+      setClosed(false)
+      setWide(false)
+      engine.current?.focus(item.building, item.building ? undefined : item.point)
+    } else {
+      setDetail(undefined)
+      engine.current?.focus()
+    }
+  }
+  function reset() {
+    select()
+    setTab('Explore')
+    setQuery('')
+    setWide(false)
+    setSettings(false)
+    engine.current?.home()
+  }
+  function changeTab(t: Tab) {
+    setQuery('')
+    setTab(t)
+    setWide(t !== 'Explore')
+    select()
+    engine.current?.home()
+  }
+  useEffect(() => {
+    function picked(b?: Building) {
+      if (b) {
+        setPlanning(false)
+        setSkyIndex(-1)
+      }
+      select(b ? getItem(b.id) : undefined)
+    }
+    try {
+      engine.current = view(root.current!, picked, setPlayback)
+    } catch (e) {
+      console.error(e)
+      setSkyIndex(-1)
+      document.getElementById('opening')?.remove()
+      setNoGL(true)
+    }
+    return () => {
+      gsap.killTweensOf(daylight.current)
+      engine.current?.dispose()
+    }
+  }, [])
+  useEffect(() => {
+    function keys(e: KeyboardEvent) {
+      if (info) return
+      if (planning) {
+        if (e.key === 'Escape') setPlanning(false)
+        return
+      }
+      if (e.key === 'Escape') {
+        if (inSky) {
+          go(-1)
+          return
+        }
+        if (play) engine.current?.exit()
+        else if (settings) setSettings(false)
+        else if (detail) {
+          select()
+          engine.current?.home()
+        } else if (search) {
+          setQuery('')
+          input.current?.blur()
+        } else setClosed((c) => !c)
+      }
+      if (e.key === '/' && !play && document.activeElement !== input.current) {
+        e.preventDefault()
+        if (inSky) go(-1)
+        select()
+        setClosed(false)
+        setWide(true)
+        requestAnimationFrame(() => input.current?.focus())
+      }
+    }
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  })
+  const pins = play
+    ? [walkItems[playback.stop]]
+    : detail
+      ? [detail]
+      : featured
+        ? walkItems
+        : list.slice(0, 6)
+  const markers: Marker[] = pins.map((item) =>
+    item.building ? { ...pin(item.building), key: item.id } : { key: item.id, point: item.point, alt: 3 },
+  )
+  useEffect(() => {
+    engine.current?.layout(
+      closed,
+      !inSky && (labels || play || detail) ? markers : [],
+      featured && !inSky,
+      planning,
+    )
+  }, [
+    inSky,
+    planning,
+    closed,
+    labels,
+    detail,
+    query,
+    tab,
+    saved,
+    play,
+    playback?.stop,
+    stays.anchor,
+    stays.quotes,
+    stays.priceFirst,
+  ])
+  function save(item: Item) {
+    const next = saved.includes(item.id) ? saved.filter((id) => id !== item.id) : [...saved, item.id]
+    setPersist(storeSaved(next))
+    setSaved(next)
+  }
+  function bookmark(item: Item) {
+    const on = saved.includes(item.id)
+    return (
+      <button
+        className={'icon save ' + (on ? 'on' : '')}
+        aria-label={(on ? 'Unsave ' : 'Save ') + item.name}
+        aria-pressed={on}
+        onClick={() => save(item)}
+      >
+        <Bookmark size={18} fill={on ? 'currentColor' : 'none'} />
+      </button>
+    )
+  }
+  function row(item: Item, index: number) {
+    const order = stopIndex(item)
+    return (
+      <div key={item.id} className={'row ' + (featured ? 'stop' : '')}>
+        <button
+          className="item"
+          onClick={() => {
+            setLast(index)
+            select(item)
+          }}
+        >
+          {featured && <span className="num">{index + 1}</span>}
+          {order >= 0 ? (
+            <img src={pictures[order]} alt="" />
+          ) : (
+            <span className="thumb">
+              <Icon kind={item.kind} />
+            </span>
+          )}
+          <span className="text">
+            <b>{item.name}</b>
+            <span>{tab === 'Hotels' && !search ? stays.subtitle(item) : describe(item)}</span>
+          </span>
+        </button>
+        {bookmark(item)}
+      </div>
+    )
+  }
+  function details(item: Item) {
+    const b = item.building,
+      peak = b && crown(b),
+      index = stopIndex(item)
+    const related = ((b && placesByBuilding.get(b.id)) || []).filter((p) => p.id !== item.id)
+    return (
+      <div className="detail">
+        <div className="back">
+          <button
+            onClick={() => {
+              select()
+              setWide(true)
+              engine.current?.home()
+              requestAnimationFrame(() =>
+                document.querySelectorAll('.row')[last]?.scrollIntoView({ block: 'nearest' }),
+              )
+            }}
+          >
+            <ArrowLeft size={16} />
+            Back to {search ? 'results' : tab.toLowerCase()}
+          </button>
+          {bookmark(item)}
+        </div>
+        {index >= 0 && <img alt={item.name} className={'hero img' + index} src={pictures[index]} />}
+        <small>{index >= 0 ? 'Walk stop ' + (index + 1) + ' of 4' : item.kind}</small>
+        <h2>{item.name}</h2>
+        {b?.address && (
+          <p className="address">
+            <MapPin size={15} />
+            {b.address}
+          </p>
+        )}
+        {!b && <p>Map point only. No unique building match.</p>}
+        {item.kind === 'hotel' && stays.details(item)}
+        {item.place?.site && (
+          <a className="link" href={item.place.site} {...external}>
+            Visit website <ArrowUpRight size={15} />
+          </a>
+        )}
+        <dl>
+          {peak && (
+            <div>
+              <dt>{peak.source}</dt>
+              <dd>{peak.value} m</dd>
+            </div>
+          )}
+          {b && item.id !== b.id && (
+            <div>
+              <dt>Building</dt>
+              <dd>{b.name || b.address || b.id}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Latitude</dt>
+            <dd>{item.point[1].toFixed(6)}°</dd>
+          </div>
+          <div>
+            <dt>Longitude</dt>
+            <dd>{item.point[0].toFixed(6)}°</dd>
+          </div>
+          <div>
+            <dt>OpenStreetMap</dt>
+            <dd>
+              <a href={'https://www.openstreetmap.org/' + item.id} {...external}>
+                {item.id} ↗
+              </a>
+            </dd>
+          </div>
+          {peak && peak.volume !== b && (
+            <div>
+              <dt>Tallest part</dt>
+              <dd>
+                <a {...external} href={'https://www.openstreetmap.org/' + peak.volume.id}>
+                  {peak.volume.id} ↗
+                </a>
+              </dd>
+            </div>
+          )}
+        </dl>
+        {related.length > 0 && (
+          <>
+            <h3>In this building</h3>
+            {related.map((p) => (
+              <button className="related" key={p.id} onClick={() => select(getItem(p.id))}>
+                <Icon kind={p.type} />
+                {p.name}
+              </button>
+            ))}
+          </>
+        )}
+        {index >= 0 && (
+          <button className="next" onClick={() => select(walkItems[(index + 1) % 4])}>
+            Next stop · {walkItems[(index + 1) % 4].name}
+          </button>
+        )}
+      </div>
+    )
+  }
+  return (
+    <main className={(dark ? 'night ' : '') + (planning ? 'planning ' : '') + (inSky ? 'with-sky' : '')}>
+      <div className="scene" ref={root} />
+      {noGL && (
+        <div className="unavailable">
+          3D requires WebGL 2. Enable hardware acceleration or open in a recent browser. Search and saved
+          places still work.
+        </div>
+      )}
+      {inSky && (
+        <Skyline
+          plan={planButton}
+          logo={logo()}
+          index={skyIndex}
+          hour={hour}
+          adjust={adjust}
+          about={() => setInfo(true)}
+          go={go}
+        />
+      )}
+      {!noGL &&
+        !inSky &&
+        (labels || detail || play) &&
+        pins.map((item) => {
+          const idx = stopIndex(item)
+          return (
+            <button
+              key={item.id}
+              id={'marker-' + item.id}
+              className={'marker ' + (idx < 0 ? 'other ' : '') + (detail || play ? 'chosen' : '')}
+              aria-label={'Locate ' + item.name}
+              onClick={() => {
+                if (!play) {
+                  setPlanning(false)
+                  select(item)
+                }
+              }}
+              tabIndex={play ? -1 : 0}
+              title={item.name}
+            >
+              <span className="num">{idx >= 0 ? idx + 1 : <Icon kind={item.kind} />}</span>
+              <b>{item.name}</b>
+            </button>
+          )
+        })}
+      {!play && !inSky && (
+        <>
+          {!planning &&
+            (!closed ? (
+              <section
+                className={'panel panel-bg ' + (wide ? 'open ' : '') + (detail ? 'viewing' : '')}
+                aria-label="Travel guide"
+              >
+                <header>
+                  <button className="brand" onClick={reset}>
+                    {logo()}Riverglass
+                  </button>
+                  <button
+                    className="icon expand"
+                    aria-label={wide ? 'Minimize guide' : 'Expand guide'}
+                    onClick={() => setWide(!wide)}
+                  >
+                    {wide ? <ChevronDown /> : <ChevronUp />}
+                  </button>
+                  <button
+                    className="icon"
+                    aria-label="Collapse guide"
+                    title="Collapse guide"
+                    onClick={() => setClosed(true)}
+                  >
+                    <PanelLeftClose size={20} />
+                  </button>
+                </header>
+                {detail ? (
+                  <div className="scroll">{details(detail)}</div>
+                ) : (
+                  <>
+                    <div className="search">
+                      <Search size={18} />
+                      <input
+                        aria-label="Search places"
+                        ref={input}
+                        value={query}
+                        placeholder="Search this area"
+                        onFocus={() => setWide(true)}
+                        onChange={(e) => setQuery(e.target.value)}
+                      />
+                      {query ? (
+                        <button aria-label="Clear search" className="icon" onClick={() => setQuery('')}>
+                          <X size={17} />
+                        </button>
+                      ) : (
+                        <kbd>/</kbd>
+                      )}
+                    </div>
+                    {!search && (
+                      <nav>
+                        {tabs.map((t, i) => {
+                          const Symbol = [Compass, BedDouble, Bookmark][i]
+                          return (
+                            <button key={t} aria-pressed={t === tab} onClick={() => changeTab(t)}>
+                              <Symbol size={17} />
+                              {t}
+                            </button>
+                          )
+                        })}
+                      </nav>
+                    )}
+                    <div className={'scroll ' + (featured ? 'featured' : '')} key={tab + query}>
+                      {featured ? (
+                        <div className="intro">
+                          <small>Self-guided walk</small>
+                          <h1>Riverfront icons</h1>
+                          <div className="facts">
+                            <span>
+                              <Footprints />
+                              {(walk.meters / 1609.344).toFixed(2)} mi
+                            </span>
+                            <i />
+                            <span>
+                              <Clock3 />~{Math.round(walk.seconds / 60)} min
+                            </span>
+                            <i />
+                            <span>
+                              <MapPin />4 stops
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="intro">
+                          <h2>
+                            {search
+                              ? 'Search results'
+                              : tab === 'Hotels'
+                                ? 'Downtown hotels'
+                                : 'Saved places'}
+                          </h2>
+                          <p>
+                            {search
+                              ? list.length + ' matches'
+                              : tab === 'Hotels'
+                                ? list.length + ' map listings · Straight-line distances'
+                                : saved.length
+                                  ? 'Stored in this browser.'
+                                  : 'Use the bookmark on a place to save it here.'}
+                          </p>
+                          {!search && tab === 'Hotels' && stays.controls}
+                        </div>
+                      )}
+                      <div className="rows">{list.map(row)}</div>
+                      {!list.length && (
+                        <button className="next" onClick={reset}>
+                          Return to walk
+                        </button>
+                      )}
+                    </div>
+                    {featured && !noGL && (
+                      <footer>
+                        <button
+                          className="primary"
+                          onClick={() => {
+                            setSettings(false)
+                            engine.current?.preview()
+                          }}
+                        >
+                          <Play size={17} fill="currentColor" />
+                          Preview walk
+                        </button>
+                      </footer>
+                    )}
+                  </>
+                )}
+                {!persist && <p className="warning">Browser storage unavailable. Saves are temporary.</p>}
+              </section>
+            ) : (
+              <button className="reopen panel-bg" onClick={() => setClosed(false)} aria-label="Open guide">
+                {logo()}
+                <span>Riverglass</span>
+              </button>
+            ))}
+          <div className="top-right">
+            {planButton}
+            {!noGL && (
+              <button className="location panel-bg" onClick={() => go(0)}>
+                <Landmark size={17} />
+                Skyline
+              </button>
+            )}
+            <Presets hour={hour} adjust={adjust} />
+            <button
+              className="icon panel-bg about"
+              aria-label="About and controls"
+              title="About and controls"
+              onClick={() => setInfo(true)}
+            >
+              <Info size={19} />
+            </button>
+          </div>
+          <aside>
+            {settings && (
+              <div className="settings panel-bg">
+                <h3>Map settings</h3>
+                <button aria-pressed={labels} onClick={() => setLabels(!labels)}>
+                  Place labels {labels && <Check size={17} />}
+                </button>
+                <button
+                  aria-pressed={high}
+                  onClick={() => {
+                    engine.current?.quality(!high)
+                    setHigh(!high)
+                  }}
+                >
+                  High quality {high && <Check size={17} />}
+                </button>
+              </div>
+            )}
+            <button
+              className="icon panel-bg"
+              title="Map settings"
+              aria-label="Map settings"
+              aria-expanded={settings}
+              onClick={() => setSettings(!settings)}
+            >
+              <SlidersHorizontal size={19} />
+            </button>
+            <button
+              className="icon panel-bg compass"
+              title="Face north"
+              aria-label="Face north"
+              onClick={() => engine.current?.orient()}
+            >
+              <span id="north">
+                <b>N</b>
+                <svg width="17" height="23" viewBox="0 0 18 24">
+                  <path fill="#ff554b" d="M9 0 17 19 9 15 1 19z" />
+                  <path fill="#182943" d="M1 19 9 15 17 19 9 24z" />
+                </svg>
+              </span>
+            </button>
+            <div className="zoom panel-bg">
+              <button
+                className="icon"
+                aria-label="Zoom in"
+                title="Zoom in"
+                onClick={() => engine.current?.zoom(0.78)}
+              >
+                <Plus size={21} />
+              </button>
+              <button
+                className="icon"
+                aria-label="Zoom out"
+                title="Zoom out"
+                onClick={() => engine.current?.zoom(1.28)}
+              >
+                <Minus size={21} />
+              </button>
+            </div>
+            <button className="icon panel-bg" aria-label="Reset view" title="Reset view" onClick={reset}>
+              <LocateFixed size={21} />
+            </button>
+          </aside>
+          <div className="hints panel-bg">
+            <span>
+              <MousePointer2 />
+              Drag to pan
+            </span>
+            <span>
+              <Rotate3d />
+              Right-drag to orbit
+            </span>
+            <span>
+              <Mouse />
+              Scroll to zoom
+            </span>
+          </div>
+        </>
+      )}
+      <Planner
+        open={planning && !play}
+        minimize={() => setPlanning(false)}
+        onProgress={setTripLabel}
+        browse={(t) => {
+          setPlanning(false)
+          go(-1)
+          changeTab(t)
+        }}
+      />
+      {playback && (
+        <section className="player panel-bg" aria-label="Walk preview">
+          <div className="playerinfo">
+            <img src={pictures[playback.stop]} alt="" />
+            <div>
+              <small>Stop {playback.stop + 1} of 4</small>
+              <h3>{stops[playback.stop].name}</h3>
+            </div>
+            <button className="icon right" aria-label="Exit preview" onClick={() => engine.current?.exit()}>
+              <X />
+            </button>
+          </div>
+          <progress value={playback.seconds} max={duration} />
+          <div className="playbuttons">
+            <button
+              className="icon"
+              aria-label="Previous stop"
+              onClick={() => engine.current?.seek(playback.stop - 1)}
+            >
+              <SkipBack />
+            </button>
+            <button
+              className="icon mainplay"
+              aria-label={playback.playing ? 'Pause' : playback.seconds >= duration ? 'Replay' : 'Resume'}
+              onClick={() => engine.current?.pause()}
+            >
+              {playback.playing ? <Pause /> : playback.seconds >= duration ? <RotateCcw /> : <Play />}
+            </button>
+            <button
+              className="icon"
+              aria-label="Next stop"
+              disabled={playback.stop === 3}
+              onClick={() => engine.current?.seek(playback.stop + 1)}
+            >
+              <SkipForward />
+            </button>
+          </div>
+        </section>
+      )}
+      <div className="credit">
+        <a {...external} href={attribution}>
+          © OpenStreetMap contributors
+        </a>{' '}
+        · <button onClick={() => setInfo(true)}>Credits</button>
+      </div>
+      {info && <Credits close={() => setInfo(false)} />}
+    </main>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)

@@ -1,2 +1,89 @@
-# riverglass
-Interactive 3D Chicago travel planner with a conversational trip builder, day and night views, and a walk along the river.
+# Riverglass · Chicago
+
+Explore downtown Chicago in 3D, change the light from noon to night, and plan a trip while you move through the city. This prototype covers about 1.095 km² along the Chicago River. It uses local map data and works without API keys.
+
+![Riverglass skyline at sunset](qa/Sunset.png)
+
+## Run locally
+
+Use Node.js 24 and npm. From the repository root, run the following commands and open the local address printed by Vite in a WebGL 2 browser.
+
+```sh
+npm ci
+npm run dev
+```
+
+Run `npm run build` to generate a self-contained `dist/index.html` for offline use. The local AI and hotel options have separate setup steps below.
+
+## Explore Chicago
+
+**Start with the skyline.** Drag to orbit or use the arrow keys. Choose the left and right buttons to switch among three viewpoints. Scrub the bottom slider from noon to 10 PM, or select **Day**, **Sunset** or **Night**. When reduced motion is enabled, lighting and viewpoint changes are immediate. The light and clock are illustrative. The model covers one downtown district.
+
+**Plan my trip.** Open the conversational [trip planner](PLANNER.md), describe your Chicago visit and edit the details it picks up. Drag or zoom the city, change the lighting and switch views as you chat. The standalone file works on device. The local Worker includes Groq and Cloudflare Workers AI adapters. For Windows setup, open **Set up AI.cmd** and then **Start Chicago.cmd**. Keep your credentials private.
+
+**Explore the map.** Select **Explore map** to open the travel guide. The sky stays visible above the district when you zoom out. Switch between **Day**, **Sunset** and **Night** using the same lighting presets. Zoom in again to bring the streets into view. Click a building in either view or use **/** to search for Wrigley Building. Choose **Preview walk** to follow an approximate, stair-inclusive route between four mapped entrances. The player supports pause, skip, previous, replay and exit. Drag to pan, right-drag to orbit and use the wheel to zoom. Use the settings button to reduce rendering quality. The **Skyline** button returns to the low-angle views. Mobile devices can expand the bottom sheet. The information button includes attribution and an ODbL data download.
+
+## Website setup
+
+Hosting is separate from this repository. The [deployment guide](DEPLOY.md) covers connecting a custom domain to the optional AI Worker when a host is selected. Keep `worker/.env` private.
+
+## Hotel sandbox
+
+Choose **Explore map** and then **Hotels** to rank 54 map listings by straight-line distance from any of the four stops. The standalone file stays offline. For the local Worker, follow the [sandbox setup and test results](SANDBOX.md). After `npm ci`, use `npm run sandbox` to start the local edition at [127.0.0.1 on port 8787](http://127.0.0.1:8787/). Sandbox rates require your own sandbox key in the private Worker file. The production credential format is blocked.
+
+## Build and test
+
+Use Node 24, npm and a local installation of Chrome for browser tests.
+
+```sh
+npm ci
+npm run lint
+npm test
+npm run check:worker
+npm run build
+npm run test:browser
+node scripts/subpath.mjs
+npm run build:sandbox
+npm run test:stays
+npm run test:planner
+```
+
+The build includes all runtime dependencies, fonts, photos and data. Opening an external link leaves the viewer. For persistent saves, use the same local server address each time.
+
+The [checks workflow](.github/workflows/checks.yml) runs lint, tests, a local Worker dry run and a type-checked build. It has read-only repository permissions and no deployment steps.
+
+## What is implemented
+
+- [src/skyline.tsx](src/skyline.tsx) provides the time slider, lighting presets and camera controls. [src/atmosphere.ts](src/atmosphere.ts) renders the sky, sun, moon and stars. [src/river.ts](src/river.ts) projects the local 3D model onto the river in high quality. The embedded loading image is a render of this same scene.
+- [src/model.ts](src/model.ts) combines shared materials, facade batches, typed picking indices, instance buffers, shadows and animated water. Hover or click any visible building surface to inspect its parent ID.
+- [src/geo.ts](src/geo.ts) converts WGS84 longitude and latitude to local east and south in meters. It handles courtyards, ambiguous points and explicit association overrides. The scene uses a flat reference plane.
+- [src/district.ts](src/district.ts) binds the local extract to the four stops and retains multiple places per building. [src/discovery.ts](src/discovery.ts) provides local search, hotel ordering and bookmarks. Listings reflect map tags and have no live pricing.
+- [src/walk.ts](src/walk.ts) and [src/viewer.ts](src/viewer.ts) follow the precomputed pedestrian line. Blue dashes indicate occlusion. The walk takes roughly 12 minutes excluding stops. Its 22-second preview uses GSAP, with a fixed-camera alternative when the system requests reduced motion.
+- [src/planner.tsx](src/planner.tsx) manages the dialogue and editable trip brief. [src/preferences.ts](src/preferences.ts) handles local input and corrections. [worker/ai.ts](worker/ai.ts) connects the two optional language models with shared validation and local request limits.
+- [worker/index.ts](worker/index.ts) handles sandbox rates on loopback. [src/match.ts](src/match.ts) matches by name and distance. [src/stays.tsx](src/stays.tsx) displays clearly labeled, temporary test totals and optional ratings.
+- [ROADMAP.md](ROADMAP.md) covers remaining milestones. [MILESTONE.md](MILESTONE.md) records the upstream investigation, limits and QA evidence. [COSTS.md](COSTS.md) describes the free-tier decisions.
+
+## Regenerating the data
+
+The included [district](src/data/chicago.json) and [walk](src/data/walk.json) are sufficient to rebuild the website offline after installing packages. For a new data snapshot use Python 3.12 in a virtual environment, install [scripts/requirements.txt](scripts/requirements.txt), and provide a local OSM XML file covering the specified area. No automatic public map download runs during build or CI.
+
+```sh
+python -m pip install -r scripts/requirements.txt
+python scripts/prepare.py path/to/chicago.osm
+python scripts/route.py path/to/chicago.osm
+```
+
+The first script produces WGS84 polygon rings with holes, point records and centerlines in compact JSON. The second converts the same XML to an OSM PBF in a temporary directory, builds local tiles and invokes the Valhalla pedestrian router. The checked-in snapshot is pinned by the source SHA-256 in the district JSON. Upstream map edits may change entrance IDs or geometry. Review changes, rerun tests and update snapshot assertions where warranted.
+
+## Credits
+
+Map and route database © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), shared under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The viewer's information panel provides the derived data. The UI includes [3D OSM Model](https://github.com/YusufEminoglu/osm_3d_model) by Yusuf Eminoglu. [Software notices](licenses/NOTICE.txt) cover MIT, ISC, OFL and GSAP terms. GSAP uses its own [Standard License](https://gsap.com/standard-license/).
+
+The following Wikimedia Commons thumbnails are cropped for display. Each retains its original license.
+
+| Photograph | Creator | License |
+| --- | --- | --- |
+| [Chicago Theatre blend](https://commons.wikimedia.org/wiki/File:Chicago_Theatre_blend.jpg) | Daniel Schwen | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| [London Guarantee Building](https://commons.wikimedia.org/wiki/File:London_Guarantee_Building_-_Chicago_(51556707545).jpg) | ajay_suresh | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
+| [Wrigley Building clock tower at blue hour](https://commons.wikimedia.org/wiki/File:Wrigley_Building_clock_tower_at_blue_hour,_Chicago.jpg) | Norbert Nagel | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| [Tribune Tower, Chicago](https://commons.wikimedia.org/wiki/File:Tribune_Tower,_Chicago.jpg) | Julian Lupyan | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |

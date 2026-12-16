@@ -1,0 +1,56 @@
+import { askPath, sensitive, validTrip, type Trip, type Topic } from '../shared/profile.ts'
+import { sandboxOrigin } from '../shared/stay.ts'
+
+const hosted = import.meta.env.RIVERGLASS_API_ORIGIN as string | undefined
+const endpoint =
+  import.meta.env.MODE === 'sandbox' && location.origin === sandboxOrigin
+    ? askPath
+    : hosted && location.protocol === 'https:'
+      ? hosted + askPath
+      : ''
+export const hasBackend = !!endpoint
+const provider = (s: unknown) => s === 'Groq' || s === 'Cloudflare'
+async function request(body: object, signal: AbortSignal) {
+  if (!hasBackend) throw Error('Offline')
+  const res = await fetch(endpoint, {
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    method: 'POST',
+    redirect: 'error',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  })
+  if (!res.ok) throw Error('Unavailable')
+  return res.json()
+}
+export async function configured() {
+  if (!hasBackend) return []
+  try {
+    const data = await request({ status: true }, AbortSignal.timeout(3000))
+    if (Array.isArray(data?.providers)) return data.providers.filter(provider) as string[]
+  } catch {
+    /* Stay on device if the local Worker is down. */
+  }
+  return []
+}
+export function privateReply(text: string, q: Topic) {
+  return q === 'notes' || sensitive(text)
+}
+export async function readWithAI(
+  text: string,
+  topic: Topic,
+  today: string,
+  signal: AbortSignal,
+): Promise<{ provider: string; change: Trip }> {
+  const res = await request({ text, topic, today }, AbortSignal.any([signal, AbortSignal.timeout(14500)]))
+  if (
+    !provider(res?.provider) ||
+    !validTrip(res.change) ||
+    !Object.keys(res.change).length ||
+    (res.change.start && res.change.start !== 'Flexible' && res.change.start < today)
+  )
+    throw Error('Invalid result')
+  return res
+}

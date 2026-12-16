@@ -1,0 +1,13 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "riverglass-local-hotels",
+  "main": "index.ts",
+  "compatibility_date": "2026-01-15",
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  "assets": {
+    "directory": "../dist-local",
+    "run_worker_first": ["/api/*"]
+  }
+}

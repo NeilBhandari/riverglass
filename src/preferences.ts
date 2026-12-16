@@ -1,0 +1,274 @@
+import { parse } from 'chrono-node/en'
+import { chicagoDate, after } from '../shared/stay.ts'
+import { validTrip, type Trip, type Topic } from '../shared/profile.ts'
+import { classify } from './interests.ts'
+
+const numbers = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+]
+const numWords = new RegExp('\\b(' + numbers.join('|') + ')\\b', 'gi')
+const flex =
+  /^(?:skip|flexible|not sure|unsure|open|whatever|any|no preference|no limit|i don.t know|no idea|surprise me)\b/i
+const separated = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1
+const clean = (s: string) => s.trim().replace(/[.!?]+$/, '')
+export function nextTopic(p: Trip): Topic {
+  if (!p.days) return 'days'
+  if (!p.start) return 'start'
+  if (!p.travelers) return 'travelers'
+  if (!p.budget) return 'budget'
+  if (p.budget !== 'Flexible' && (p.flights === undefined || (p.lodging === undefined && p.days > 1)))
+    return 'scope'
+  if (!p.interests?.length) return 'interests'
+  if (!p.pace) return 'pace'
+  if (!p.transport || !p.walking) return 'travel'
+  if (p.days > 1 && !p.hotel) return 'hotel'
+  if (!p.notes) return 'notes'
+  return 'review'
+}
+export function mergeTrip(p: Trip, change: Trip, replaceInterests = false): Trip {
+  const out = { ...p, ...change }
+  if (change.interests && !replaceInterests)
+    out.interests = [
+      ...new Set([...(p.interests ?? []).filter((x) => x !== 'Open to ideas'), ...change.interests]),
+    ].slice(0, 16)
+  if (out.budget === 'Flexible') {
+    delete out.flights
+    delete out.lodging
+    delete out.currency
+  }
+  if (out.days === 1) {
+    delete out.lodging
+    delete out.hotel
+  }
+  if (out.hotel === 'Already arranged' && out.budget !== 'Flexible') out.lodging = false
+  if (out.budget && out.budget !== 'Flexible') out.currency ??= 'USD'
+  return out
+}
+export type Reading = { change: Trip; warning?: string }
+export function interpret(input: string, q: Topic, prior: Trip = {}, today = chicagoDate()): Reading {
+  const text = clean(input).replace(/\s+/g, ' ')
+  const s = text
+    .toLowerCase()
+    .replace(numWords, (w) => String(numbers.indexOf(w)))
+    .replace(/(\d)[–-](day|night|person)/g, '$1 $2')
+  const p: Trip = {}
+  const unsure = flex.test(text)
+  const plain = /^\d+$/.test(s) ? Number(s) : undefined
+  const warn = (warning: string) => ({ change: {}, warning })
+  if (/(?:gsk_|[a-z0-9_-]{36,}|\bapi[ _-]?key\b)/i.test(text))
+    return warn('Please leave keys and private account information out of your trip details.')
+  if (!text || text.length > 600) return warn('Could you keep that to 600 characters or less?')
+  if (q === 'notes')
+    return {
+      change: {
+        notes: /^(?:no|none|nothing|nope|skip|no thanks|nothing else)$/i.test(text) ? 'None' : text,
+      },
+    }
+  if (
+    /\b(?:plan|trip|travel|visit) (?:to |for |in )?(?:paris|london|new york|boston|miami|tokyo|las vegas)\b/.test(
+      s,
+    )
+  )
+    return warn('I can plan for downtown Chicago right now. Would a Chicago trip work?')
+  const duration = s.match(/\b(\d+)\s*(days?|nights?)\b/)
+  if (duration && !s.slice(0, duration.index).endsWith('in '))
+    p.days = Number(duration[1]) + Number(duration[2].startsWith('night'))
+  else if (/\b(day trip|just today|a day|one day|day only)\b/.test(s)) p.days = 1
+  else if (/\blong weekend\b/.test(s)) p.days = 3
+  else if (/\bweekend\b/.test(s)) p.days = 2
+  else if (/\b(a|1) week\b/.test(s)) p.days = 7
+  else if (q === 'days' && plain !== undefined) p.days = plain
+  const travelers = s.match(
+    /\b(?:party of|group of|there are|we(?:'re| are)|for|us)\s+(\d+)\b(?![/-]\d|\s*(?:days?|nights?|weeks?|dollars?|usd|hours?|am|pm)\b)/,
+  )
+  const count = s.match(/\b(\d+)\s*(?:people|travelers?|travellers?|persons?|of us|guests?|adults?)\b/)
+  const kids = s.match(/\b(\d+)\s*(?:kids?|children|child)\b/)
+  if (count) p.travelers = Number(count[1]) + (count[0].includes('adult') ? Number(kids?.[1] ?? 0) : 0)
+  else if (travelers) p.travelers = Number(travelers[1])
+  else if (/\b(solo|alone|just me|myself|on my own)\b/.test(s)) p.travelers = 1
+  else if (
+    /\b(couple|both of us|my (?:wife|partner|husband|girlfriend|boyfriend) and (?:i|me)|me and my (?:wife|partner|husband|girlfriend|boyfriend))\b/.test(
+      s,
+    )
+  )
+    p.travelers = 2
+  else if (q === 'travelers' && plain !== undefined) p.travelers = plain
+  if (
+    (p.days !== undefined && (p.days > 30 || p.days < 1)) ||
+    (p.travelers !== undefined && (p.travelers > 30 || p.travelers < 1))
+  )
+    return warn('I can handle 1–30 travelers and trips of 1–30 days. Could you check those numbers?')
+
+  if (
+    (q === 'start' && unsure) ||
+    /flexible dates|dates (?:are )?flexible|no set dates|dates? (?:are )?open/.test(s)
+  )
+    p.start = 'Flexible'
+  else if (
+    !plain &&
+    /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\d[-/]\d|\b(?:today|tomorrow|(?:this|next) weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.test(
+      text,
+    )
+  ) {
+    const date = parse(text.replace(/\bthrough\b/gi, 'to'), new Date(today + 'T12:00:00'), {
+      forwardDate: true,
+    }).find(
+      (t) =>
+        (t.start.isCertain('day') || t.start.isCertain('weekday')) &&
+        !/^\d+ (days?|nights?)$/i.test(t.text),
+    )
+    if (date) {
+      const iso = (v: typeof date.start) =>
+        [v.get('year'), v.get('month'), v.get('day')].map((x) => String(x).padStart(2, '0')).join('-')
+      p.start = iso(date.start)
+      if (p.start < today) return warn('That date is in the past. When would you like to arrive?')
+      if (date.end) {
+        const days = separated(p.start, iso(date.end))
+        if (days < 1 || days > 30) return warn('Pick an end date within 30 days of arrival.')
+        if (p.days && p.days !== days && duration)
+          return warn('The dates and trip length don’t match. Which dates should I use?')
+        p.days = days
+      }
+    }
+  }
+  const money = s.replace(/(\d),(?=\d{3}\b)/g, '$1')
+  const price =
+    money.match(
+      /(?:[$€£₹¥]|\b(?:usd|eur|gbp|cad|aud|inr|jpy|mxn)\s*|\bbudget(?: of| is| around)?\s+)(\d+(?:\.\d+)?)(k\b)?/,
+    ) ??
+    money.match(/\b(\d+(?:\.\d+)?)(k\b)?\s*(?:dollars?|usd|eur|gbp|cad|aud|inr|jpy|mxn|bucks|budget)\b/) ??
+    (q === 'budget'
+      ? money.match(/^(?:about |under |around )?(\d+(?:\.\d+)?)(k\b)?(?: total| for .*| per .*| each)?$/)
+      : null)
+  if (price) {
+    let total = Number(price[1]) * (price[2] ? 1000 : 1)
+    if (/per (person|traveler)|\beach\b/.test(s)) {
+      const people = p.travelers ?? prior.travelers
+      if (!people) return warn('What’s the total budget for your whole group?')
+      total *= people
+    }
+    if (/per (day|night)|a night|daily budget/.test(s))
+      return warn('Could you give me one total for the whole trip instead of a daily rate?')
+    if (total <= 0 || total > 1000000)
+      return warn('Give me a positive trip total up to 1,000,000, or choose a flexible budget.')
+    p.budget = Math.round(total * 100) / 100
+    p.currency = (
+      /€/.test(text)
+        ? 'EUR'
+        : /£/.test(text)
+          ? 'GBP'
+          : /₹/.test(text)
+            ? 'INR'
+            : /¥/.test(text)
+              ? 'JPY'
+              : (s.match(/\b(usd|eur|gbp|cad|aud|inr|jpy|mxn)\b/)?.[1].toUpperCase() ??
+                prior.currency ??
+                'USD')
+    ) as Trip['currency']
+  } else if ((q === 'budget' && unsure) || /flexible budget|no (?:set )?budget/.test(s))
+    p.budget = 'Flexible'
+  const scope = s
+    .replace(/\b(?:but|however|and (?=(?:exclud|includ|without|no\b)))\b/g, ',')
+    .replace(/\s+(?=(?:excluding|including|without|not including)\b)/g, ',')
+    .split(/[,.;]/)
+  for (const part of scope) {
+    if (q !== 'scope' && !/includ|exclud|without|plus|no flights|covered|separat|not counting/.test(part))
+      continue
+    const exclude = /exclud|without|not includ|not counting|separat|covered|\bno\b/.test(part)
+    if (/flights?|airfare/.test(part)) p.flights = !exclude
+    if (/hotel|stay|lodging|accommodation/.test(part)) p.lodging = !exclude
+  }
+  if (q === 'scope') {
+    if (/^(both|everything|all in)/.test(s)) {
+      p.lodging = true
+      p.flights = true
+    }
+    if (/^(neither|activities only)/.test(s)) {
+      p.lodging = false
+      p.flights = false
+    }
+    if (/only/.test(s)) {
+      if (p.lodging) p.flights = false
+      else if (p.flights) p.lodging = false
+    }
+    if (/^(yes|no)$/.test(s)) {
+      if (prior.flights !== undefined) p.lodging = s === 'yes'
+      else if (prior.lodging !== undefined || prior.days === 1) p.flights = s === 'yes'
+    }
+  }
+  if (/\b(relax\w*|laid.back|slow|easy|leisurely|chill|unhurried|gentle)\b/.test(s)) p.pace = 'Relaxed'
+  else if (/\b(pack\w*|busy|fast|intense|full days?|action.packed)\b/.test(s)) p.pace = 'Packed'
+  else if (/\b(balance\w*|steady|moderate pace|in between)\b/.test(s)) p.pace = 'Balanced'
+  if (q === 'pace' && unsure) p.pace = 'Balanced'
+  if (
+    /short walks?|little walking|limited walking|avoid walking|minimal walking|not much walking|can.t walk far/.test(
+      s,
+    )
+  )
+    p.walking = 'Short walks'
+  else if (/long walks?|lots of walking|walk a lot|love walking/.test(s)) p.walking = 'Long walks'
+  else if (/moderate walk|some walking/.test(s)) p.walking = 'Moderate walks'
+  if (/\b(transit|bus|train|subway|cta|metro|public transport)\b/.test(s)) p.transport = 'Public transit'
+  else if (/\b(taxi|uber|lyft|rideshare)\b/.test(s)) p.transport = 'Taxi or rideshare'
+  else if (/\b(car|drive|driving)\b/.test(s)) p.transport = 'Drive'
+  else if (/\b(bike|bike share|biking|cycle)\b/.test(s)) p.transport = 'Bike'
+  else if (
+    /\b(on foot|walk everywhere|walking only|mostly walk|walk)\b/.test(s) &&
+    p.walking !== 'Short walks'
+  )
+    p.transport = 'Walk'
+  if (q === 'travel' && unsure) {
+    if (!prior.transport) p.transport = 'Flexible'
+    if (!prior.walking) p.walking = 'Flexible'
+  }
+  if (/already (?:booked|have a hotel|arranged)|no hotel|staying with/.test(s)) p.hotel = 'Already arranged'
+  else if (
+    /\b(?:downtown|luxury|boutique|budget|quiet|affordable|central|riverfront|cheap|upscale)(?: [a-z]+)? (?:hotel|accommodation|room)\b/i.test(
+      text,
+    )
+  )
+    p.hotel = text.match(
+      /\b(?:downtown|luxury|boutique|budget|quiet|affordable|central|riverfront|cheap|upscale)(?: [a-z]+)? (?:hotel|accommodation|room)\b/i,
+    )![0]
+  const avoiding = text.match(/\b(?:avoid|skip|stay away from|no|don't want|not into)\s+([^,.;!?]+)/i)
+  if (avoiding && !/flight|hotel|budget|preference|dates/.test(avoiding[1].toLowerCase()))
+    p.avoid = avoiding[1]
+  if (/touristy|tourist traps/.test(s) && /avoid|not|aren.t|less|skip/.test(s)) p.avoid = 'Tourist traps'
+  const must = text.match(/\b(?:must(?: see| do| include)?|definitely want|can.t miss)\s+([^,.;!?]+)/i)
+  if (must) p.must = must[1]
+  const diet = text.match(/\b(?:vegan|vegetarian|halal|kosher|gluten.free|allergic to [^,.;!?]+)\b/i)
+  if (diet) p.diet = diet[0]
+  const access = text.match(
+    /\b(?:wheelchair(?: access(?:ible)?)?|step.free|accessible routes?|no stairs|limited mobility)\b/i,
+  )
+  if (access) p.access = access[0]
+  const tags = classify(avoiding ? text.replace(avoiding[0], '') : text)
+  if (p.avoid === 'Tourist traps' && !tags.includes('Local spots')) tags.push('Local spots')
+  if (tags.length) p.interests = tags
+  if (q === 'hotel' && !p.hotel) {
+    p.hotel = unsure ? 'Flexible' : text
+    if (!prior.interests?.length) delete p.interests
+  }
+  if (!Object.keys(p).length) {
+    if (q === 'interests' && text.length <= 65 && !text.includes('?'))
+      p.interests = [unsure ? 'Open to ideas' : text]
+  }
+  if (!validTrip(p)) return warn('I didn’t quite catch that. Could you try a shorter answer?')
+  return { change: p }
+}
+export const endDate = (p: Trip) =>
+  p.start && p.start !== 'Flexible' && p.days ? after(p.start, p.days - 1) : undefined

@@ -1,0 +1,3 @@
+shapely==2.2.0
+osmium==4.4.0
+pyvalhalla==3.9.3

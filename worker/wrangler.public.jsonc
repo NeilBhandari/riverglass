@@ -1,0 +1,17 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "riverglass-trip-planner",
+  "main": "hosted.ts",
+  "compatibility_date": "2026-01-15",
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_metrics": false,
+  "observability": { "enabled": false },
+  "ratelimits": [
+    { "name": "PLANNER_RATE", "namespace_id": "71524681", "simple": { "limit": 10, "period": 60 } },
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "TRIP_BUDGET", "class_name": "TripBudget" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TripBudget"] }],
+}

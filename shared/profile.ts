@@ -1,0 +1,137 @@
+import { after } from './stay.ts'
+export const askPath = '/api/preferences'
+export const interests = [
+  'Architecture',
+  'Food',
+  'Art & museums',
+  'Outdoors',
+  'Live music',
+  'Sports',
+  'Shopping',
+  'History',
+  'River cruises',
+  'Romance',
+  'Local spots',
+  'Family fun',
+] as const
+export const paces = ['Relaxed', 'Balanced', 'Packed'] as const
+export const transport = [
+  'Walk',
+  'Public transit',
+  'Taxi or rideshare',
+  'Drive',
+  'Bike',
+  'Flexible',
+] as const
+export const walks = ['Short walks', 'Moderate walks', 'Long walks', 'Flexible'] as const
+export const currencies = ['USD', 'CAD', 'GBP', 'EUR', 'AUD', 'INR', 'JPY', 'MXN'] as const
+export const topics = [
+  'intro',
+  'days',
+  'start',
+  'travelers',
+  'budget',
+  'scope',
+  'interests',
+  'pace',
+  'travel',
+  'hotel',
+  'notes',
+  'review',
+] as const
+export type Topic = (typeof topics)[number]
+export type Trip = {
+  days?: number
+  start?: string
+  travelers?: number
+  budget?: number | 'Flexible'
+  currency?: (typeof currencies)[number]
+  flights?: boolean
+  lodging?: boolean
+  interests?: string[]
+  pace?: (typeof paces)[number]
+  transport?: (typeof transport)[number]
+  walking?: (typeof walks)[number]
+  hotel?: string
+  must?: string
+  avoid?: string
+  diet?: string
+  access?: string
+  notes?: string
+}
+export const wordLimit = 600
+export function calendarDate(s: string) {
+  return /^\d{4}-\d\d-\d\d$/.test(s) && after(s, 0) === s
+}
+export function validTrip(value: unknown): value is Trip {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  for (const [key, v] of Object.entries(value)) {
+    switch (key) {
+      case 'days':
+      case 'travelers':
+        if (!Number.isInteger(v) || v < 1 || v > 30) return false
+        break
+      case 'budget':
+        if (v !== 'Flexible' && !(typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 1000000))
+          return false
+        break
+      case 'currency':
+        if (!currencies.includes(v)) return false
+        break
+      case 'flights':
+      case 'lodging':
+        if (typeof v !== 'boolean') return false
+        break
+      case 'start':
+        if (typeof v !== 'string' || (v !== 'Flexible' && !calendarDate(v))) return false
+        break
+      case 'interests':
+        if (!Array.isArray(v) || !v.length || v.length > 16 || !v.every((x) => plain(x, 65))) return false
+        break
+      case 'pace':
+        if (!paces.includes(v)) return false
+        break
+      case 'transport':
+        if (!transport.includes(v)) return false
+        break
+      case 'walking':
+        if (!walks.includes(v)) return false
+        break
+      case 'notes':
+      case 'must':
+      case 'avoid':
+      case 'access':
+      case 'diet':
+      case 'hotel':
+        if (!plain(v, wordLimit)) return false
+        break
+      default:
+        return false
+    }
+  }
+  return true
+}
+function plain(v: unknown, max: number) {
+  return (
+    typeof v === 'string' &&
+    v.trim().length > 0 &&
+    v.length <= max &&
+    !/[<>]/.test(v) &&
+    !Array.from(v).some((c) => c.charCodeAt(0) < 9)
+  )
+}
+export function validRequest(v: unknown): v is { text: string; topic: Topic; today: string } {
+  if (!v || typeof v !== 'object' || Object.keys(v).length !== 3) return false
+  const { text, topic, today } = v as { text: string; topic: Topic; today: string }
+  return (
+    plain(text, wordLimit) &&
+    topics.includes(topic) &&
+    topic !== 'notes' &&
+    typeof today === 'string' &&
+    calendarDate(today)
+  )
+}
+export const sensitive = (text: string) =>
+  /gsk_|\bapi[ _-]?key\b|[a-z0-9_-]{36,}|@|https?:|\d[\s().-]*\d[\s().-]*\d(?:[\s().-]*\d){7}|\b(?:passport|phone|address|allerg\w*|wheelchair|disability|medical|diagnos\w*|medication|password|email|gluten|dietary|vegan|vegetarian|halal|kosher|step.free|accessible|mobility)\b/i.test(
+    text,
+  )
