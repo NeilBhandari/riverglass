@@ -1042,3 +1042,9 @@ pre {
 @media (max-width:900px) {
   .landmark-jump { margin: 0 0 9px; padding: 8px 11px; }
 }
+
+.panel .area-expand { display: none; }
+@media (max-width:900px) {
+  .panel:not(.open) .area-expand { display: flex; }
+  .panel:not(.open) .area-return { display: none; }
+}

@@ -1,11 +1,23 @@
 import { build } from 'vite'
 import { readdirSync, readFileSync, renameSync } from 'node:fs'
 
-// Generate one static asset for merging with the portfolio's build output.
+// Package the HTML and content-addressed tiles together.
 // This command never deploys or writes to the portfolio itself.
 await build({ mode: 'domain', build: { outDir: 'dist-domain' } })
 const files = readdirSync('dist-domain')
-if (files.length !== 1 || files[0] !== 'index.html') throw Error('Unexpected extra domain assets.')
+if (files.length !== 2 || !files.includes('index.html') || !files.includes('riverglass-tiles'))
+  throw Error('Unexpected domain assets.')
+const manifest = JSON.parse(readFileSync('src/data/neighborhoods.json', 'utf8'))
+const expected = Object.values(manifest.tiles)
+if (readdirSync('dist-domain/riverglass-tiles').length !== expected.length) throw Error('Stale tiles')
+for (const { file, bytes } of expected) {
+  if (
+    !/^-?\d+_-?\d+-[0-9a-f]{16}\.json$/.test(file) ||
+    bytes > 25 * 1024 * 1024 ||
+    readFileSync('dist-domain/riverglass-tiles/' + file).length !== bytes
+  )
+    throw Error('Invalid detail asset')
+}
 const html = readFileSync('dist-domain/index.html')
 if (html.length > 25 * 1024 * 1024)
   throw Error('Split the map data before publishing. Static assets must fit in 25 MiB.')

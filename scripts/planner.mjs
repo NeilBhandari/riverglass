@@ -1,3 +1,4 @@
+import { serveTile } from './static-tile.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import { readFileSync, mkdirSync } from 'node:fs'
@@ -96,7 +97,7 @@ try {
   await click(p, 'Save on device')
   assert.ok(!(await p.evaluate(() => JSON.stringify(localStorage))).includes('Plan a romantic'))
   await click(p, 'Hotels')
-  await p.getByRole('heading', { name: 'Downtown hotels' }).waitFor()
+  await p.getByRole('heading', { name: 'Chicago hotels' }).waitFor()
   await p.reload()
   await wait(p)
   await click(p, 'My trip')
@@ -152,6 +153,7 @@ try {
   )
   await app.route('**/*', async (route) => {
     const r = route.request()
+    if (await serveTile(route, sandboxOrigin)) return
     if (r.url() === sandboxOrigin + '/') return route.fulfill({ contentType: 'text/html', body: local })
     if (r.url() !== sandboxOrigin + askPath) {
       errors.push(r.url())

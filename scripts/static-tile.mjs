@@ -1,0 +1,19 @@
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import manifest from '../src/data/neighborhoods.json' with { type: 'json' }
+
+const allowed = new Set(Object.values(manifest.tiles).map((t) => t.file))
+export async function serveTile(route, origin) {
+  const request = route.request()
+  const url = new URL(request.url())
+  const name = url.pathname.slice('/riverglass-tiles/'.length)
+  if (url.origin !== origin || url.pathname !== '/riverglass-tiles/' + name || !allowed.has(name))
+    return false
+  assert.equal(request.method(), 'GET')
+  assert.equal(url.search, '')
+  await route.fulfill({
+    contentType: 'application/json',
+    body: readFileSync('dist-local/riverglass-tiles/' + name),
+  })
+  return true
+}

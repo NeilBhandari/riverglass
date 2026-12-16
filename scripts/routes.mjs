@@ -151,7 +151,7 @@ async function check(width, height, expanded = false) {
       await page.waitForFunction(() => window.metrics?.frames > 5)
       await click('Explore map')
       const jump = page.getByLabel('Jump to a landmark')
-      assert.equal(await jump.locator('option:enabled').count(), 12)
+      assert.equal(await jump.locator('option:enabled').count(), 27)
       await jump.selectOption('way/23888253')
       await page.getByRole('heading', { name: 'Millennium Park', exact: true }).first().waitFor()
       await shot('Millennium-Park')

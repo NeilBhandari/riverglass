@@ -7,8 +7,11 @@ import osmium as osm
 # Main branch, West Loop edge, Loop and River North through Chicago Avenue.
 BOUNDS = (-87.6402, 41.8779, -87.6152, 41.8969)
 
-def clip(source, output):
-    west, south, east, north = BOUNDS
+# Ashland Avenue through the Loop, Roosevelt Road through North Avenue.
+NEIGHBORHOODS = (-87.6681, 41.8665, -87.6152, 41.9115)
+
+def clip(source, output, bounds=BOUNDS):
+    west, south, east, north = bounds
     tracker = osm.IdTracker()
     for node in osm.FileProcessor(source, osm.osm.NODE):
         if (west - .0036 <= node.lon <= east + .0036 and
@@ -29,4 +32,4 @@ def clip(source, output):
     print('Clip SHA256', hashlib.sha256(Path(output).read_bytes()).hexdigest())
 
 if __name__ == '__main__':
-    clip(*sys.argv[1:])
+    clip(sys.argv[1], sys.argv[2], NEIGHBORHOODS if '--neighborhoods' in sys.argv else BOUNDS)

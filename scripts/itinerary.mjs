@@ -50,7 +50,12 @@ async function check(width, height) {
           r.bottom <= innerHeight + 1 &&
           document.querySelector('.trip-scroll').scrollWidth <=
             document.querySelector('.trip-scroll').clientWidth + 1 &&
-          document.elementFromPoint(c.width * 0.61, c.height * 0.5) === canvas
+          // Pins can cover an individual point, but the 3D canvas must remain interactive.
+          [0.35, 0.42, 0.5].some(
+            (y) => document.elementFromPoint(c.width * 0.61, c.height * y) === canvas,
+          ) &&
+          (document.elementFromPoint(c.width * 0.61, c.height * 0.5) === canvas ||
+            !!document.elementFromPoint(c.width * 0.61, c.height * 0.5)?.closest('.marker'))
         )
       }),
     )

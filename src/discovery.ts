@@ -46,13 +46,25 @@ export function landmarkNames(text: string) {
     .replace(/\bthe bean\b|^bean$/g, 'cloud gate')
     .replace(/\bsears tower\b/g, 'willis tower')
 }
+const allItems = Array.from(items.values())
+let index: { item: Item; name: string; text: string }[] | undefined
 export function results(filter: string) {
   const q = landmarkNames(filter.trim())
-  return Array.from(items.values())
-    .filter((i) => [i.name, i.building?.address, i.kind, i.id].join(' ').toLowerCase().includes(q))
-    .sort(
-      (a, b) => Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)),
-    )
+  if (!q) return allItems.slice()
+  index ??= allItems.map((item) => ({
+    item,
+    name: item.name.toLowerCase(),
+    text: [item.name, item.building?.address, item.kind, item.id].join(' ').toLowerCase(),
+  }))
+  const exact: Item[] = [],
+    prefix: Item[] = [],
+    rest: Item[] = []
+  for (const { item, name, text } of index) {
+    if (name === q) exact.push(item)
+    else if (name.startsWith(q)) prefix.push(item)
+    else if (text.includes(q)) rest.push(item)
+  }
+  return [...exact, ...prefix, ...rest]
 }
 const key = 'riverglass.saved.v1'
 export function readSaved(): string[] {

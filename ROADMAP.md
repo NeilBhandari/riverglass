@@ -4,12 +4,12 @@
 
 The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversational trip brief. It supports multiple hotels, mapped walking routes, price entry, on-device saving and reviewed conversational edits. It stays interactive while you explore the city.
 
-1. **Wider Chicago coverage.** The first expansion covers 4.38 km² downtown. Measure startup on physical phones and test loading adjacent districts independently before extending beyond downtown.
+1. **Wider Chicago coverage.** The first 76 tiles cover about 22 km² in central Chicago. Measure startup on physical phones, then split the overview and routing graph before adding further districts.
 2. **Trip portability.** Add a library of saved trips, validated import and export, and privacy-conscious sharing.
 
 ## Keeping routes usable as the map grows
 
-The current downtown build keeps the base model, original Valhalla table and expanded pedestrian graph locally. Each day's route retains geographic paths separately from Three.js meshes. A cumulative distance index maps taps to points without waiting on detail. Roof outlines and trees use 180 m cells. In close views, the graphics buffers near the camera, cursor and a point 120 metres ahead take priority. The source data is still in memory. Streets, buildings and navigation across all of Chicago have not yet been delivered.
+The current downtown build keeps the base model, original Valhalla table and expanded pedestrian graph locally. Each day's route retains geographic paths separately from Three.js meshes. A cumulative distance index maps taps to points without waiting on detail. Roof outlines and trees use 180 m cells. In close views, the graphics buffers near the camera, cursor and a point 120 metres ahead take priority. The source data is still in memory. The overview, routes and original district stay resident. Nearby tiles add building facades and footpaths. The current area covers a portion of Chicago.
 
 For wider coverage, retain a low-detail city overview and stream versioned, static detail tiles. At a jump, seek immediately on the active route, cancel obsolete tile requests and load the destination before adjacent tiles. Bound the tile cache by memory and release GPU buffers on eviction. Keep the full route and selected stops independent of this cache. Test delayed, missing and out-of-order responses against a fixed device budget.
 
@@ -21,7 +21,8 @@ Avoid precomputing every pair across Chicago. At 10,000 destinations that would 
 - [x] **2a. Core viewer.** Connect Three.js to React, add orbit, pan, zoom, focus, day/night, quality controls and responsive UI.
 - [x] **2b. Skyline.** Add five camera views, adjustable light, an atmospheric sky, illuminated windows and street edges, river reflections and a one-click return to the map.
 - [x] **2c. Downtown expansion.** Cover 4.38 km², reduce detail at distance and check direct jumps between districts on desktop and mobile layouts.
-- [ ] **2d. Neighborhoods.** Stream independent geographic tiles, verify boundary joins and test on low-end phones.
+- [x] **2d. Neighborhoods.** Stream independent geographic tiles and verify route jumps through missing and delayed detail.
+- [ ] **2e. Broader coverage.** Test on low-end phones and split the overview and pedestrian data.
 - [x] **3a. Discovery.** Provide map search, identity and polygon matching, hotel records, local bookmarks and missing-data handling.
 - [x] **3b. Local hotel sandbox.** Add date and guest controls, distance and test-total sorting, a sandbox-only Worker and automated tests with simulated provider responses.
 - [ ] **3c. Verify provider access.** Test a successful response with a personal sandbox key. Review hotel identity, permitted photo and amenity sources and public display rights. Add approved inventory adapters and more real experiences.

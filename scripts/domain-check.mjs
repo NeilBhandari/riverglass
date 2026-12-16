@@ -76,6 +76,14 @@ try {
     await page.route('**/*', async (route) => {
       const r = route.request()
       if (r.url() === base) return route.fulfill({ contentType: 'text/html;charset=utf-8', body: html })
+      if (r.url().startsWith(siteOrigin + '/riverglass-tiles/')) {
+        assert.equal(r.method(), 'GET')
+        const response = await local.fetch(r.url())
+        assert.equal(response.status, 200)
+        const asset = await response.json()
+        assert.ok(Array.isArray(asset.buildings) && Array.isArray(asset.paths))
+        return route.fulfill({ json: asset })
+      }
       if (r.url() !== siteOrigin + siteEndpoint || r.method() !== 'POST') {
         other.push(r.url())
         return route.abort()

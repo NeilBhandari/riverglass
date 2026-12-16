@@ -119,6 +119,7 @@ export function Finder({
   choose: (r: PlaceRef) => void
   active?: Item
 }) {
+  const [pageSize, setPageSize] = useState(48)
   const [search, setSearch] = useState(query)
   const [tab, setTab] = useState('Sights')
   const q = landmarkNames(norm(search))
@@ -148,7 +149,10 @@ export function Finder({
           aria-label={hotel ? 'Find hotel' : 'Find activity'}
           placeholder={hotel ? 'Hotel name or area' : 'Search the map or type your own'}
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setPageSize(48)
+            setSearch(e.target.value)
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') e.preventDefault()
           }}
@@ -163,7 +167,15 @@ export function Finder({
       {!q && !hotel && (
         <div className="options">
           {filters.map((t) => (
-            <button type="button" key={t} aria-pressed={t === tab} onClick={() => setTab(t)}>
+            <button
+              type="button"
+              key={t}
+              aria-pressed={t === tab}
+              onClick={() => {
+                setPageSize(48)
+                setTab(t)
+              }}
+            >
               {t}
             </button>
           ))}
@@ -182,7 +194,7 @@ export function Finder({
             : 'I couldn’t find a map match. You can enter your own name.'}
         </p>
       )}
-      {list.map((x) => (
+      {list.slice(0, pageSize).map((x) => (
         <button type="button" key={x.id} className="pick-line" onClick={() => choose({ id: x.id })}>
           {hotel ? <BedDouble size={16} /> : <MapPin size={16} />}
           <span>
@@ -192,6 +204,11 @@ export function Finder({
           <Plus size={16} />
         </button>
       ))}
+      {list.length > pageSize && (
+        <button type="button" className="pick-line" onClick={() => setPageSize((n) => n + 48)}>
+          Show more places
+        </button>
+      )}
     </div>
   )
 }

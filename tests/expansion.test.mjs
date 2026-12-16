@@ -15,14 +15,14 @@ const point = (i) => [data.points[i * 2] / 1e7, data.points[i * 2 + 1] / 1e7]
 const nodes = data.points.length / 2
 test('street data uses the expanded extract and sorted directed edges', () => {
   assert.equal(data.sha256, city.sha256)
-  assert.equal(nodes, 15264)
+  assert.equal(nodes, 45791)
   const [west, south, east, north] = city.groundBounds
   // Every link is a straight segment. Both endpoints lie on the rectangular terrain.
   for (let i = 0; i < nodes; i++) {
     const [x, y] = point(i)
     assert.ok(x >= west && x <= east && y >= south && y <= north, 'off-map street node ' + i)
   }
-  assert.equal(data.links.length, 34594 * 3)
+  assert.equal(data.links.length, 106994 * 3)
   for (let e = 0; e < data.links.length; e += 3) {
     const from = data.links[e],
       to = data.links[e + 1]
@@ -34,7 +34,7 @@ test('street data uses the expanded extract and sorted directed edges', () => {
 })
 
 test('all original stops, downtown landmarks and hotel listings have nearby connections', () => {
-  assert.equal(routedIds.length, 1184)
+  assert.equal(routedIds.length, 2764)
   assert.deepEqual(new Set(routedIds), new Set(Object.keys(data.anchors)))
   for (const id of [...coreIds, ...hotels.map((h) => h.id)]) assert.ok(Object.hasOwn(data.anchors, id))
   for (const [id, i] of Object.entries(data.anchors)) {
@@ -78,7 +78,7 @@ test('cross-river and Loop walks follow connected streets both ways', () => {
 test('unmapped trips stay unconnected and shared street points need no travel', () => {
   assert.equal(walkingLeg(willis, 'outside'), undefined)
   const missing = city.places.filter((p) => !Object.hasOwn(data.anchors, p.id))
-  assert.equal(missing.length, 2)
+  assert.equal(missing.length, 4)
   for (const place of missing) assert.equal(walkingLeg(place.id, tribune), undefined)
   const neighbor = routedIds.find((id) =>
     routedIds.some((other) => other !== id && data.anchors[other] === data.anchors[id]),

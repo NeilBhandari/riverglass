@@ -1,6 +1,6 @@
 # Chicago hotel sandbox
 
-Open **Chicago.html** to explore the offline edition. Select **Explore map** and then **Hotels** and change **Near** to compare the 91 OpenStreetMap listings by distance to any walk stop. The local development edition adds a separate, optional LiteAPI form.
+Open **Chicago.html** to explore the offline edition. Select **Explore map** and then **Hotels** and change **Near** to compare the 139 OpenStreetMap listings by distance to any walk stop. The local development edition adds a separate, optional LiteAPI form.
 
 ## Start the local edition
 

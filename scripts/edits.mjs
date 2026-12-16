@@ -1,3 +1,4 @@
+import { serveTile } from './static-tile.mjs'
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -96,6 +97,7 @@ async function check(width, height, online = false) {
     const local = readFileSync('dist-local/index.html')
     await p.route('**/*', async (route) => {
       const r = route.request()
+      if (await serveTile(route, sandboxOrigin)) return
       if (r.url() === sandboxOrigin + '/')
         return route.fulfill({ contentType: 'text/html', body: local })
       if (r.url() !== sandboxOrigin + askPath) {

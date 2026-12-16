@@ -9,7 +9,8 @@ import theatre from './data/theatre.jpg'
 import london from './data/london.jpg'
 import wrigley from './data/wrigley.jpg'
 import tribune from './data/tribune.jpg'
-import { stops, city } from './district.ts'
+import { stops, city, neighborhoods } from './district.ts'
+import { exportTiles } from './neighborhoods.ts'
 import { walk } from './walk.ts'
 function downloadData() {
   const raw = JSON.stringify({
@@ -19,6 +20,8 @@ function downloadData() {
     walk,
     pedestrian,
     streets,
+    neighborhoods,
+    detail: exportTiles(),
   })
   const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }))
   const a = document.createElement('a')
@@ -53,7 +56,7 @@ export function Credits({ close }: { close: () => void }) {
         <button className="icon right" aria-label="Close information" onClick={close}>
           <X />
         </button>
-        <small>Chicago • Downtown</small>
+        <small>Chicago • Central neighborhoods</small>
         <h2>Exploring Riverglass</h2>
         <p>
           In Skyline, drag to orbit, use the arrows to switch viewpoints and move the slider to preview
@@ -78,7 +81,7 @@ export function Credits({ close }: { close: () => void }) {
           <a {...external} href="https://opendatacommons.org/licenses/odbl/1-0/">
             ODbL 1.0
           </a>
-          . The downtown expansion uses the{' '}
+          . The neighborhood expansion uses the{' '}
           <a {...external} href="https://download.bbbike.org/osm/bbbike/Chicago/">
             BBBike Chicago extract
           </a>

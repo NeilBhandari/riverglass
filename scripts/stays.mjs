@@ -1,3 +1,4 @@
+import { serveTile } from './static-tile.mjs'
 // Browser-only fixtures. No requests leave Playwright, and no test prices ship in the UI.
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
@@ -45,6 +46,7 @@ try {
     )
     await p.route('**/*', async (route) => {
       const req = route.request()
+      if (await serveTile(route, sandboxOrigin)) return
       if (req.url() === sandboxOrigin + '/')
         return route.fulfill({ body: site, contentType: 'text/html; charset=utf-8' })
       if (req.url() !== sandboxOrigin + ratesPath) {
@@ -82,7 +84,7 @@ try {
     assert.equal(await p.locator('.price').count(), 2)
     assert.match(await note.innerText(), /2 hotels matched/)
     assert.match(await p.locator('.price').first().innerText(), /100.00.*test total/)
-    assert.equal(await p.locator('.row').count(), 91)
+    assert.equal(await p.locator('.row').count(), 139)
     assert.equal(await p.locator('.scroll').evaluate((e) => e.scrollWidth - e.clientWidth), 0)
     await p.locator('.item').first().click()
     assert.match(await p.locator('.quote').innerText(), /3 adults/)
@@ -101,7 +103,7 @@ try {
     await click('Check test rates')
     await p.getByText(/paused searches/).waitFor()
     assert.equal(seen.length, 3)
-    assert.equal(await p.locator('.row').count(), 91)
+    assert.equal(await p.locator('.row').count(), 139)
     assert.deepEqual(await p.evaluate(() => Object.keys(localStorage)), [])
     assert.deepEqual(bad, [])
     await p.close()

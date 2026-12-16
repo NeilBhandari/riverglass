@@ -47,7 +47,7 @@ export function view(
   const fog = new T.Fog(bg, 900, 1630)
   scene.background = bg
   scene.fog = fog
-  const camera = new T.PerspectiveCamera(37, 1, 2, 7300)
+  const camera = new T.PerspectiveCamera(37, 1, 2, 22000)
   const [west, south, east, north] = city.bounds
   const minPivot = vector([west, north])
   const maxPivot = vector([east, south], 270)
@@ -55,7 +55,7 @@ export function view(
   controls.enableDamping = true
   controls.dampingFactor = 0.16
   controls.minDistance = 145
-  controls.maxDistance = 4350
+  controls.maxDistance = 14500
   controls.minPolarAngle = 0.025
   controls.maxPolarAngle = 1.32
   controls.screenSpacePanning = false
@@ -225,7 +225,7 @@ export function view(
     controls.minPolarAngle = 0.025
     controls.maxPolarAngle = 1.66
     controls.minDistance = 145
-    controls.maxDistance = 4350
+    controls.maxDistance = 14500
     controls.minAzimuthAngle = -Infinity
     controls.maxAzimuthAngle = Infinity
     controls.enablePan = !skyline
@@ -278,7 +278,7 @@ export function view(
       const across = size.x + (mobile() ? 0 : 0.17 * size.z)
       const vertical = size.z * Math.cos(phi) + size.y * Math.sin(phi)
       const fit = 1.58 * h * Math.max(across / usableW, vertical / usableH) + size.z * 0.24
-      const r = clamp(fit, mobile() ? 715 : 1180, 4350)
+      const r = clamp(fit, mobile() ? 715 : 1180, 14500)
       target.y = Math.max(mobile() ? 65 : 155, target.y)
       move(target, r, phi, mobile() ? 0 : 0.16, animate)
       return
@@ -504,6 +504,7 @@ export function view(
   observer.observe(host)
   const metrics = {
     details: model.detail.stats,
+    neighborhoods: model.neighborhoods.stats,
     routePoint: [] as number[],
     routePixels: [] as number[],
     fps: 0,
@@ -534,6 +535,13 @@ export function view(
     fog.far = fog.near + (skyline ? 890 : 705 + wide * 460)
     if (!reduced.matches) model.clock.value = time * 0.0005
     model.populate([controls.target.x, controls.target.z], skyline ? Infinity : range)
+    model.neighborhoods.update(
+      [controls.target.x, controls.target.z],
+      skyline ? Infinity : range,
+      tracked,
+      ahead,
+    )
+    model.neighborhoods.cull(camera, fog.far)
     model.detail.update(
       [controls.target.x, controls.target.z],
       skyline ? Infinity : range,
@@ -653,6 +661,17 @@ export function view(
   Object.assign(window, { metrics })
   return {
     home,
+    neighborhood(point: Point) {
+      if (active || skyline) return
+      following = false
+      selected = ''
+      overview = false
+      model.highlight(undefined, true)
+      controls.enableDamping = false
+      controls.update()
+      controls.enableDamping = true
+      move(vector(point, 35), mobile() ? 850 : 1010, 0.7, 0.18, false)
+    },
     trace,
     focus,
     timeOfDay,

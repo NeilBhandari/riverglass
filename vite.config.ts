@@ -1,4 +1,6 @@
 import { env } from 'node:process'
+import { readFileSync, readdirSync } from 'node:fs'
+import { gzipSync } from 'node:zlib'
 import { webOrigin } from './shared/origin.ts'
 import { defineConfig } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
@@ -7,8 +9,22 @@ export default defineConfig(({ mode }) => {
     mode === 'production' || mode === 'domain' ? (env.RIVERGLASS_API_ORIGIN?.trim() ?? '') : ''
   if (host && !webOrigin(host))
     throw new Error('RIVERGLASS_API_ORIGIN must be a public HTTPS origin with no path or credentials.')
+  const offline = mode === 'production'
+  const folder = 'public/riverglass-tiles/'
+  const tiles = offline
+    ? Object.fromEntries(
+        readdirSync(folder).map((name) => [
+          name,
+          gzipSync(readFileSync(folder + name)).toString('base64'),
+        ]),
+      )
+    : null
   return {
-    define: { 'import.meta.env.RIVERGLASS_API_ORIGIN': JSON.stringify(webOrigin(host)) },
+    publicDir: offline ? false : 'public',
+    define: {
+      __RIVERGLASS_OFFLINE__: JSON.stringify(tiles),
+      'import.meta.env.RIVERGLASS_API_ORIGIN': JSON.stringify(webOrigin(host)),
+    },
     base: './',
     plugins: [viteSingleFile()],
     server: {

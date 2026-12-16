@@ -1,8 +1,32 @@
+import directory from './data/neighborhoods.json' with { type: 'json' }
 import data from './data/chicago.json' with { type: 'json' }
 import { projection, associate, type City, type Place } from './geo.ts'
 export const city = data as unknown as City
 export const { local, world } = projection(city.origin)
 export const buildings = new Map(city.buildings.map((b) => [b.id, b]))
+// Each compact record carries OSM identity, a label point and a rotated
+// bounding box. Detailed rings and setbacks stay in the individual tile.
+type Block = [
+  id: string,
+  name: string,
+  kind: string,
+  address: string,
+  lon: number,
+  lat: number,
+  height: number | null,
+  levels: number | null,
+  x: number,
+  z: number,
+  width: number,
+  depth: number,
+  angle: number,
+]
+export const neighborhoods = directory as unknown as {
+  sha256: string
+  size: number
+  links: Record<string, string>
+  tiles: Record<string, { file: string; bytes: number; boxes: Block[] }>
+}
 export const placesByBuilding = new Map<string, Place[]>()
 // Bin actual footprint bounds. Only inspect nearby outlines when matching
 // places, preserving courtyard and overlapping-footprint checks.
@@ -28,9 +52,30 @@ for (const b of city.buildings) {
       cells.get(key)!.push(b)
     }
 }
+for (const { boxes } of Object.values(neighborhoods.tiles)) {
+  for (const [id, name, kind, address, lon, lat, height, levels] of boxes) {
+    const center: [number, number] = [lon, lat]
+    buildings.set(id, {
+      id,
+      name,
+      kind,
+      address,
+      center,
+      height,
+      levels,
+      anchor: center,
+      base: 0,
+      parts: [],
+      rings: [],
+    })
+  }
+}
 export const placeLinks = city.places.map((place) => {
   const [x, z] = local(place.point)
-  const building = buildings.get(place.id) ?? associate(place, cells.get(cell(x) + ',' + cell(z)) ?? [])
+  const building =
+    buildings.get(place.id) ??
+    buildings.get(neighborhoods.links[place.id]) ??
+    associate(place, cells.get(cell(x) + ',' + cell(z)) ?? [])
   if (building) placesByBuilding.set(building.id, [...(placesByBuilding.get(building.id) ?? []), place])
   return { place, building }
 })

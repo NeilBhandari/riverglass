@@ -9,7 +9,8 @@ import {
 import { shapeFromLocalPolygon, ROAD_WIDTH_BY_CLASS } from './upstream/surfaces.js'
 import { detailTiles } from './detailTiles.ts'
 import { riverReflection } from './river.ts'
-import { city, local, stops } from './district.ts'
+import { neighborhoodLayer } from './neighborhoods.ts'
+import { buildings, city, local, stops } from './district.ts'
 import { extent, type Building, type Point, type Polygon } from './geo.ts'
 
 const poly = (ring: Polygon) => shapeFromLocalPolygon(ring.map((h) => h.map(local)))!
@@ -37,7 +38,7 @@ export function buildModel(scene: T.Scene) {
   const roof = new T.MeshStandardMaterial({ color: '#c9d2d8', roughness: 0.94 })
   const edgeMaterial = new T.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.74 })
   const detail = detailTiles(scene, edgeMaterial)
-  const groups = new Map<string, T.BufferGeometry[]>()
+  const coreGroups = new Map<string, T.BufferGeometry[]>()
   const batches: T.Mesh[] = []
   const solids = new Map<string, T.BufferGeometry[]>()
   const glow = new T.MeshBasicMaterial({
@@ -55,8 +56,13 @@ export function buildModel(scene: T.Scene) {
   scene.add(...highlights)
 
   // Upstream non-indexed prisms preserve both architectural UVs and a per-face pick index.
-  city.buildings.forEach((b, index) => {
-    const edges = detail.add(local(b.center))
+  function extrude(
+    b: Building,
+    index: number,
+    groups: Map<string, T.BufferGeometry[]>,
+    edges: number[],
+  ) {
+    const distant = groups !== coreGroups
     const seed = Number(b.id.split('/')[1]) % 4001
     const shapes: T.BufferGeometry[] = []
     for (const v of [b, ...b.parts]) {
@@ -65,7 +71,13 @@ export function buildModel(scene: T.Scene) {
         v.levels && top / v.levels > 2.1 && top / v.levels < 6.5
           ? v.levels
           : Math.max(1, Math.round(top / 3.65))
-      const style = chooseStyle(b, seed, levels)
+      const style = distant
+        ? levels > 12
+          ? 'Office'
+          : seed % 2
+            ? 'Brick'
+            : 'Office'
+        : chooseStyle(b, seed, levels)
       if (!facades.has(style)) {
         const [tone, glass, frame] = colors[style]
         const mat = createDynamicFacadeMaterial(style, { color: new T.Color(tone), seed, anisotropy: 2 })
@@ -109,18 +121,22 @@ export function buildModel(scene: T.Scene) {
           new T.Uint16BufferAttribute(new Uint16Array(g.attributes.position.count).fill(index), 1),
         )
         shapes.push(g)
-        for (const ring of rings) {
-          const line = ring.map(local)
-          for (let i = 1; i < line.length; i++)
-            edges.push(line[i - 1][0], top + 0.18, line[i - 1][1], line[i][0], top + 0.18, line[i][1])
-        }
+        if (!distant)
+          for (const ring of rings) {
+            const line = ring.map(local)
+            for (let i = 1; i < line.length; i++)
+              edges.push(line[i - 1][0], top + 0.18, line[i - 1][1], line[i][0], top + 0.18, line[i][1])
+          }
         if (!groups.has(style)) groups.set(style, [])
         groups.get(style)!.push(g)
       }
     }
-    solids.set(b.id, shapes)
-  })
-  for (const [name, shapes] of groups) {
+    return shapes
+  }
+  city.buildings.forEach((b, i) =>
+    solids.set(b.id, extrude(b, i, coreGroups, detail.add(local(b.center)))),
+  )
+  function batch(name: string, shapes: T.BufferGeometry[]) {
     const g = mergeGeometries(shapes)!
     // Regroup caps and walls via one index buffer, two calls per style.
     const indices: number[] = []
@@ -137,24 +153,40 @@ export function buildModel(scene: T.Scene) {
     g.setIndex(indices)
     const mesh = new T.Mesh(g, [roof, facades.get(name)!])
     mesh.castShadow = mesh.receiveShadow = true
+    return mesh
+  }
+  for (const [name, parts] of coreGroups) {
+    const mesh = batch(name, parts)
     scene.add(mesh)
     batches.push(mesh)
   }
+  const activeIds: (string | undefined)[] = []
+  const neighborhoods = neighborhoodLayer(scene, batches, solids, extrude, batch, () => {
+    highlight(activeIds[0], false)
+    highlight(activeIds[1], true)
+  })
   function highlight(id: string | undefined, select: boolean) {
+    activeIds[select ? 1 : 0] = id
     const group = highlights[select ? 1 : 0]
     group.clear()
     for (const g of solids.get(id || '') ?? []) group.add(new T.Mesh(g, select ? glow : hover))
   }
   function pick(ray: T.Raycaster) {
-    const hit = ray.intersectObjects(batches, false)[0]
+    const hit = ray.intersectObjects(
+      batches.filter((m) => m.visible),
+      false,
+    )[0]
     if (!hit?.face) return
-    return city.buildings[(hit.object as T.Mesh).geometry.attributes.pick.getX(hit.face.a)]
+    const index = hit.instanceId ?? (hit.object as T.Mesh).geometry.attributes.pick.getX(hit.face.a)
+    const ids = hit.object.userData.ids
+    return ids ? buildings.get(ids[index]) : city.buildings[index]
   }
   const ground = terrain(scene)
   return {
     highlight,
     pick,
     batches,
+    neighborhoods,
     detail,
     populate: ground.populate,
     clock: ground.clock,
@@ -176,6 +208,7 @@ export function buildModel(scene: T.Scene) {
       ground.streetlights.visible = night > 0.04
     },
     dispose() {
+      neighborhoods.dispose()
       solids.forEach((list) => list.forEach((g) => g.dispose()))
       ground.river.mirror.getRenderTarget().dispose()
       glow.dispose()
@@ -193,7 +226,7 @@ function terrain(scene: T.Scene) {
     new T.BoxGeometry(x1 - x0, 14, z0 - z1),
     new T.MeshStandardMaterial({ color: '#dce4e5' }),
   )
-  base.position.y = -7
+  base.position.set((x0 + x1) / 2, -7, (z0 + z1) / 2)
   base.receiveShadow = true
   scene.add(base)
   const land = new Map<string, T.BufferGeometry[]>()
@@ -407,7 +440,7 @@ function terrain(scene: T.Scene) {
       count++
     }
     if (wide) {
-      for (let i = 0; i < trees.length; i += 2) plant(i)
+      for (let i = 0; i < trees.length; i += 5) plant(i)
     } else
       for (let a = ix - radius; a <= ix + radius; a++)
         for (let b = iz - radius; b <= iz + radius; b++) grid.get(a + ',' + b)?.forEach(plant)

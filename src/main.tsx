@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -36,9 +36,9 @@ import {
 import { gsap } from 'gsap'
 import { Skyline, Presets } from './skyline.tsx'
 import { view, pin, type Marker, type Playback } from './viewer.ts'
-import { type Building, crown } from './geo.ts'
-import { stops, placesByBuilding } from './district.ts'
-import { type Item, getItem, readSaved, results, storeSaved, walkItems } from './discovery.ts'
+import { type Building, type Point, crown } from './geo.ts'
+import { city, stops, placesByBuilding } from './district.ts'
+import { type Item, getItem, readSaved, results, storeSaved, walkItems, distance } from './discovery.ts'
 import { walk, duration } from './walk.ts'
 import { attribution, external, Credits, pictures } from './credits.tsx'
 import './style.css'
@@ -47,7 +47,24 @@ import type { TripLayer } from './dayRoute.ts'
 import { Planner } from './planner.tsx'
 import { useStays } from './stays.tsx'
 
+const areas: Record<string, Point> = {
+  'The Loop': [-87.6292, 41.8818],
+  'West Loop': [-87.6536, 41.883],
+  'Fulton Market': [-87.6517, 41.8868],
+  Greektown: [-87.6476, 41.8784],
+  'River North': [-87.6333, 41.8935],
+  'Gold Coast': [-87.6287, 41.9049],
+  'Old Town': [-87.6366, 41.9083],
+  'South Loop': [-87.6269, 41.8706],
+  'University Village': [-87.6504, 41.8707],
+}
 const landmarks = [
+  'relation/20437366',
+  'way/130147025',
+  'way/181379030',
+  'node/5104210322',
+  'way/148902944',
+  'way/28292694',
   'way/380868216',
   'way/23888253',
   'way/137060274',
@@ -58,6 +75,37 @@ const landmarks = [
   'way/126978545',
   ...stops.map((b) => b.id),
 ].map(getItem)
+// Show nearby map records immediately, independently of the renderer cache.
+const areaPlaces = Object.fromEntries(
+  Object.entries(areas).map(([name, point]) => {
+    const local = city.places
+      .map((p) => getItem(p.id))
+      .filter((p) => p.kind !== 'hotel' && p.name !== name)
+      .map((item) => ({ item, d: distance(point, item.point) }))
+      .sort((a, b) => a.d - b.d)
+    const pick = (types: string[], radius: number) =>
+      local.filter((p) => p.d <= radius && types.includes(p.item.kind))
+    const sights = pick(['museum', 'park', 'landmark', 'theatre', 'gallery', 'arts_centre'], 475).slice(
+      0,
+      2,
+    )
+    const choices = [
+      ...sights,
+      ...pick(['cafe'], 350).slice(0, 1),
+      ...pick(['restaurant'], 500),
+      ...local,
+    ]
+    const seen = new Set<string>()
+    const places: Item[] = []
+    for (const { item } of choices) {
+      if (seen.has(item.name)) continue
+      places.push(item)
+      seen.add(item.name)
+      if (places.length === 4) break
+    }
+    return [name, places]
+  }),
+)
 const tabs = ['Explore', 'Hotels', 'Saved'] as const
 type Tab = (typeof tabs)[number]
 const stopIndex = (item: Item) => stops.findIndex((b) => b.id === item.id)
@@ -81,6 +129,7 @@ function App() {
   const root = useRef<HTMLDivElement>(null),
     engine = useRef<ReturnType<typeof view> | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const [area, setArea] = useState('')
   const [tab, setTab] = useState<Tab>('Explore'),
     [query, setQuery] = useState('')
   const [detail, setDetail] = useState<Item>()
@@ -155,14 +204,18 @@ function App() {
   )
   const play = !!playback
   const search = query.trim() !== ''
+  const matches = useMemo(() => (query.trim() ? results(query) : []), [query])
+  const [pageSize, setPageSize] = useState(48)
   const featured = tab === 'Explore' && !search
   const list = search
-    ? results(query)
+    ? matches
     : tab === 'Hotels'
       ? stays.listings
       : tab === 'Saved'
         ? saved.map(getItem)
-        : walkItems
+        : area
+          ? areaPlaces[area]
+          : walkItems
   function adjust(next: number, animate = false) {
     const clock = daylight.current
     gsap.killTweensOf(clock)
@@ -176,6 +229,7 @@ function App() {
     } else gsap.to(clock, { hour: next, duration: 1.12, ease: 'power2.inOut', onUpdate: update })
   }
   function go(index: number) {
+    setArea('')
     setSkyIndex(index)
     setSettings(false)
     setClosed(false)
@@ -199,6 +253,7 @@ function App() {
     }
   }
   function reset() {
+    setArea('')
     setTarget(undefined)
     select()
     setTab('Explore')
@@ -208,6 +263,7 @@ function App() {
     engine.current?.home()
   }
   function changeTab(t: Tab) {
+    setArea('')
     setQuery('')
     setTab(t)
     setWide(t !== 'Explore')
@@ -283,7 +339,7 @@ function App() {
       : detail
         ? [detail]
         : featured
-          ? walkItems
+          ? list
           : list.slice(0, 6)
   const markers: Marker[] = pins.map((item) =>
     item.building
@@ -294,7 +350,7 @@ function App() {
     engine.current?.layout(
       itinerary ? false : closed,
       !inSky && (labels || play || detail || (target && itinerary)) ? markers : [],
-      featured && !inSky,
+      featured && !inSky && !area,
       planning,
       itinerary || undefined,
     )
@@ -307,6 +363,7 @@ function App() {
     labels,
     detail,
     query,
+    area,
     tab,
     saved,
     play,
@@ -336,7 +393,7 @@ function App() {
   function row(item: Item, index: number) {
     const order = stopIndex(item)
     return (
-      <div key={item.id} className={'row ' + (featured ? 'stop' : '')}>
+      <div key={item.id} className={'row ' + (featured && !area ? 'stop' : '')}>
         <button
           className="item"
           onClick={() => {
@@ -344,7 +401,7 @@ function App() {
             select(item)
           }}
         >
-          {featured && <span className="num">{index + 1}</span>}
+          {featured && !area && <span className="num">{index + 1}</span>}
           {order >= 0 ? (
             <img src={pictures[order]} alt="" />
           ) : (
@@ -555,7 +612,10 @@ function App() {
                         value={query}
                         placeholder="Search this area"
                         onFocus={() => setWide(true)}
-                        onChange={(e) => setQuery(e.target.value)}
+                        onChange={(e) => {
+                          setPageSize(48)
+                          setQuery(e.target.value)
+                        }}
                       />
                       {query ? (
                         <button aria-label="Clear search" className="icon" onClick={() => setQuery('')}>
@@ -582,40 +642,64 @@ function App() {
                       {featured ? (
                         <div className="intro">
                           <label className="landmark-jump">
-                            <MapPin size={15} /> Jump to a landmark <ChevronDown size={15} />
+                            <MapPin size={15} /> Jump around Chicago <ChevronDown size={15} />
                             <select
-                              aria-label="Jump to a landmark"
+                              aria-label="Jump to a landmark or neighborhood"
                               value=""
                               onChange={(event) => {
-                                if (event.target.value) select(getItem(event.target.value), false)
+                                const value = event.target.value
+                                if (areas[value]) {
+                                  setArea(value)
+                                  setWide(false)
+                                  engine.current?.neighborhood(areas[value])
+                                } else if (value) select(getItem(value), false)
                               }}
                             >
                               <option value="" disabled>
-                                Choose a Chicago landmark
+                                Choose a neighborhood or landmark
                               </option>
-                              {landmarks.map((item) => (
-                                <option value={item.id} key={item.id}>
-                                  {item.name}
-                                </option>
-                              ))}
+                              <optgroup label="Neighborhoods">
+                                {Object.keys(areas).map((name) => (
+                                  <option key={name} value={name}>
+                                    {name}
+                                  </option>
+                                ))}
+                              </optgroup>
+                              <optgroup label="Landmarks">
+                                {landmarks.map((item) => (
+                                  <option value={item.id} key={item.id}>
+                                    {item.name}
+                                  </option>
+                                ))}
+                              </optgroup>
                             </select>
                           </label>
-                          <small>Self-guided walk</small>
-                          <h1>Riverfront icons</h1>
-                          <div className="facts">
-                            <span>
-                              <Footprints />
-                              {(walk.meters / 1609.344).toFixed(2)} mi
-                            </span>
-                            <i />
-                            <span>
-                              <Clock3 />~{Math.round(walk.seconds / 60)} min
-                            </span>
-                            <i />
-                            <span>
-                              <MapPin />4 stops
-                            </span>
-                          </div>
+                          {area ? (
+                            <>
+                              <small>Neighborhood guide</small>
+                              <h1>{area}</h1>
+                              <p>Places nearby</p>
+                            </>
+                          ) : (
+                            <>
+                              <small>Self-guided walk</small>
+                              <h1>Riverfront icons</h1>
+                              <div className="facts">
+                                <span>
+                                  <Footprints />
+                                  {(walk.meters / 1609.344).toFixed(2)} mi
+                                </span>
+                                <i />
+                                <span>
+                                  <Clock3 />~{Math.round(walk.seconds / 60)} min
+                                </span>
+                                <i />
+                                <span>
+                                  <MapPin />4 stops
+                                </span>
+                              </div>
+                            </>
+                          )}
                         </div>
                       ) : (
                         <div className="intro">
@@ -623,7 +707,7 @@ function App() {
                             {search
                               ? 'Search results'
                               : tab === 'Hotels'
-                                ? 'Downtown hotels'
+                                ? 'Chicago hotels'
                                 : 'Saved places'}
                           </h2>
                           <p>
@@ -638,7 +722,12 @@ function App() {
                           {!search && tab === 'Hotels' && stays.controls}
                         </div>
                       )}
-                      <div className="rows">{list.map(row)}</div>
+                      <div className="rows">{(search ? list.slice(0, pageSize) : list).map(row)}</div>
+                      {search && list.length > pageSize && (
+                        <button className="next" onClick={() => setPageSize((n) => n + 48)}>
+                          Show more places
+                        </button>
+                      )}
                       {!list.length && (
                         <button className="next" onClick={reset}>
                           Return to walk
@@ -647,16 +736,27 @@ function App() {
                     </div>
                     {featured && !noGL && (
                       <footer>
-                        <button
-                          className="primary"
-                          onClick={() => {
-                            setSettings(false)
-                            engine.current?.preview()
-                          }}
-                        >
-                          <Play size={17} fill="currentColor" />
-                          Preview walk
-                        </button>
+                        {area ? (
+                          <>
+                            <button className="primary area-expand" onClick={() => setWide(true)}>
+                              Explore nearby places
+                            </button>
+                            <button className="primary area-return" onClick={reset}>
+                              <Footprints size={17} /> Back to river walk
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            className="primary"
+                            onClick={() => {
+                              setSettings(false)
+                              engine.current?.preview()
+                            }}
+                          >
+                            <Play size={17} fill="currentColor" />
+                            Preview walk
+                          </button>
+                        )}
                       </footer>
                     )}
                   </>

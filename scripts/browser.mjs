@@ -131,7 +131,7 @@ try {
   assert.equal(await page.locator('.row').count(), 1)
   await click(page, 'Unsave Chicago Theatre')
   await click(page, 'Hotels')
-  assert.equal(await page.locator('.row').count(), 91)
+  assert.equal(await page.locator('.row').count(), 139)
   await wait(page, 400)
   await shot(page, 'Hotels')
   const hotelOverlap = await page.evaluate(() => {

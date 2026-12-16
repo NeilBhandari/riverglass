@@ -12,6 +12,9 @@ expanded = '--expanded' in sys.argv[2:]
 if expanded:
     from clip import BOUNDS
     from shapely.strtree import STRtree
+wide = '--neighborhoods' in sys.argv
+if wide:
+    from clip import NEIGHBORHOODS as BOUNDS
 area = box(*BOUNDS)
 # Render additional streets around the building district. Perimeter destinations
 # can sit across the road from their nearest usable pedestrian connection.
@@ -44,7 +47,12 @@ def place(e, pt):
         if t.get('name') in ('Millennium Park','Maggie Daley Park','The Art Institute of Chicago',
                              'Cloud Gate','Crown Fountain','Jay Pritzker Pavilion','Chicago Cultural Center',
                              'The Merchandise Mart','Merchandise Mart','Willis Tower','The Rookery Building',
-                             'Chicago Union Station','Buckingham Fountain','Pioneer Court','Daley Plaza'):
+                             'Chicago Union Station','Buckingham Fountain','Pioneer Court','Daley Plaza',
+                             'Union Station','Chicago French Market','Union Park','Old Water Tower',
+                             'Chicago Water Tower','Newberry Library','Holy Name Cathedral','Water Tower Place',
+                             'Harold Washington Library Center','The Old Post Office','Fourth Presbyterian Church',
+                             'Second City','The Second City','Greektown','Navy Pier','Oak Street Beach',
+                             'Chicago History Museum','Gold Coast','900 North Michigan','Maxwell Street Market'):
             if t.get('highway') or t.get('railway') or t.get('public_transport'): return
             kind = 'park' if t['name'].endswith(' Park') else kind if kind=='museum' else 'landmark'
     if kind not in ('hotel','restaurant','cafe','theatre','arts_centre','museum','gallery','park','landmark') or not t.get('name'): return
@@ -90,6 +98,18 @@ for e in osm.findall('way'):
         roads.append([hw, number(t.get('width')), bool(t.get('bridge') and t['bridge']!='no'),list(l.coords)])
 for e in osm.findall('relation'):
     t=tags(e)
+    if wide and e.get('id')=='1205149':
+        # Lake Michigan continues far beyond the clip. Split the ground at
+        # its mapped shoreline and keep the portions along the eastern edge.
+        from shapely.ops import polygonize
+        parts_of_shore = [ways[m.get('ref')] for m in e.findall('member')
+                          if m.get('role')=='outer' and m.get('ref') in ways]
+        shore = linemerge(parts_of_shore).intersection(ground)
+        lake = [p for p in polygonize(unary_union([ground.boundary,shore]))
+                if p.bounds[2]==ground.bounds[2] and p.bounds[0]>ground.bounds[0]]
+        assert lake and sum(p.area for p in lake)<ground.area*.2
+        for part in lake: water.extend(polygons(part))
+        continue
     if t.get('type')!='multipolygon': continue
     if not any(k in t for k in ['building','natural','leisure','landuse','building:part']): continue
     rings = {}
@@ -149,7 +169,8 @@ if expanded:
     data['groundBounds']=ground.bounds
     assert not set(core['ids'])-set(buildings)-{p['id'] for p in pois}
 assert water and all(any(b['id']==k for b in records) for k in ['way/124873919','way/147399567','relation/17460539','way/150407241'])
-(OUT/'chicago.json').write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf8')
+destination = Path(sys.argv[sys.argv.index('--neighborhoods')+1]) if wide else OUT/'chicago.json'
+destination.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf8')
 print({k:len(v) for k,v in data.items() if isinstance(v,list)})
 print('Hotels',sum(p['type']=='hotel' for p in pois))
 for b in records:

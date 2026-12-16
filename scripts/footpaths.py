@@ -8,7 +8,8 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 out = Path(__file__).resolve().parents[1]/'src'/'data'
-city = json.loads((out/'chicago.json').read_bytes())
+# An optional larger scene replaces the downtown snapshot for neighborhood builds.
+city = json.loads((Path(sys.argv[2]) if len(sys.argv)>2 else out/'chicago.json').read_bytes())
 core = json.loads((out/'pedestrian.json').read_bytes())
 source = Path(sys.argv[1])
 assert hashlib.sha256(source.read_bytes()).hexdigest() == city['sha256']
