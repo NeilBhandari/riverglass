@@ -1,3 +1,4 @@
+import { validEditRequest } from '../shared/edits.ts'
 import { askPath, validRequest, sensitive } from '../shared/profile.ts'
 import { webOrigin } from '../shared/origin.ts'
 import { makeAI, type AIEnv } from './ai.ts'
@@ -15,7 +16,10 @@ type HostedEnv = AIEnv & {
 }
 type Usage = { day: string; attempts: number; paused: string[] }
 type State = {
-  storage: { get(key: string): Promise<Usage | undefined>; put(key: string, value: Usage): Promise<void> }
+  storage: {
+    get(key: string): Promise<Usage | undefined>
+    put(key: string, value: Usage): Promise<void>
+  }
 }
 const dailyAttempts = 20
 const day = () => new Date().toISOString().slice(0, 10)
@@ -97,10 +101,14 @@ export default {
         const status = makeAI(fetch, Date.now, readJson, reply)
         return cors(await status(data, env), origin)
       }
-      if (!validRequest(data) || sensitive(data.text)) return fail(400, 'input')
+      if (!validEditRequest(data) && (!validRequest(data) || sensitive(data.text)))
+        return fail(400, 'input')
       const budget = env.TRIP_BUDGET.get(env.TRIP_BUDGET.idFromName('chicago-planner'))
       const response = await budget.fetch(
-        new Request('https://planner.internal/preferences', { method: 'POST', body: JSON.stringify(data) }),
+        new Request('https://planner.internal/preferences', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
       )
       return cors(response, origin)
     } catch {

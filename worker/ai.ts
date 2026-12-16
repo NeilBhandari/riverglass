@@ -1,3 +1,4 @@
+import { editPrompt, editSchema, validIntent, validEditRequest } from '../shared/edits.ts'
 import {
   currencies,
   interests,
@@ -32,7 +33,9 @@ function providers(env: AIEnv) {
       name: 'Cloudflare',
       token: env.CF_AI_TOKEN.trim(),
       url:
-        'https://api.cloudflare.com/client/v4/accounts/' + env.CF_AI_ACCOUNT_ID + '/ai/v1/chat/completions',
+        'https://api.cloudflare.com/client/v4/accounts/' +
+        env.CF_AI_ACCOUNT_ID +
+        '/ai/v1/chat/completions',
       model: '@cf/openai/gpt-oss-20b',
     })
   return list
@@ -154,7 +157,9 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
       body.status === true
     )
       return reply(200, { providers: adapters.map((p) => p.name) })
-    if (!validRequest(body) || sensitive(body.text)) return reply(400, { error: 'input' })
+    if (!validEditRequest(body) && (!validRequest(body) || sensitive(body.text)))
+      return reply(400, { error: 'input' })
+    const editing = 'edit' in body
     if (!adapters.length) return reply(503, { error: 'offline' })
     if (busy || now() < next || calls >= 20) return reply(429, { error: 'wait' })
     busy = true
@@ -177,7 +182,7 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
             body: JSON.stringify({
               model,
               messages: [
-                { role: 'system', content: instruction },
+                { role: 'system', content: editing ? editPrompt : instruction },
                 { role: 'user', content: JSON.stringify(body) },
               ],
               ...(groq
@@ -185,7 +190,11 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
                 : { max_tokens: 1024, temperature: 0 }),
               response_format: {
                 type: 'json_schema',
-                json_schema: { name: 'preferences', strict: true, schema },
+                json_schema: {
+                  name: editing ? 'itinerary_edit' : 'preferences',
+                  strict: true,
+                  schema: editing ? editSchema : schema,
+                },
               },
             }),
           })
@@ -200,8 +209,13 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
             }
             const content = response?.choices?.[0]?.message?.content
             if (typeof content === 'string' && content.length <= 4096) {
-              const change = decode(JSON.parse(content), body.text, body.today)
-              if (change && Object.keys(change).length) return reply(200, { change, provider: name })
+              const raw = JSON.parse(content)
+              if (editing) {
+                if (validIntent(raw, body.text)) return reply(200, { intent: raw, provider: name })
+              } else {
+                const change = decode(raw, body.text, body.today)
+                if (change && Object.keys(change).length) return reply(200, { change, provider: name })
+              }
             }
           }
         } catch {

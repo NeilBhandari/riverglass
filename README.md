@@ -23,7 +23,9 @@ Run `npm run build` to generate a self-contained `dist/index.html` for offline u
 
 **Build my itinerary.** Ask for a five-day trip with two hotels, finish the brief, then choose **Build my itinerary**. Edit stops, switch days, plan hotel changes, add your own expenses and save the trip on this device. Each day has a walking route where data is available. Keep exploring the city while you plan.
 
-![An editable day in Chicago](qa/Itinerary.png)
+**Change one part of the trip.** In the itinerary, type “Move stop 2 to day 3 at 4 pm” or “Replace lunch on day 2 with a café”. The sparkle button shows more examples. Review the affected stops and walks, then apply or cancel. Use the undo arrow to reverse a change. The local Worker has a separate **Use AI** switch in the editor.
+
+![Reviewing a proposed change in Chicago](qa/Trip-edit-preview.png)
 
 **Explore the map.** Select **Explore map** to open the travel guide. The sky stays visible above the district when you zoom out. Switch between **Day**, **Sunset** and **Night** using the same lighting presets. Zoom in again to bring the streets into view. Click a building in either view or use **/** to search for Wrigley Building. Choose **Preview walk** to follow an approximate, stair-inclusive route between four mapped entrances. The player supports pause, skip, previous, replay and exit. Drag to pan, right-drag to orbit and use the wheel to zoom. Use the settings button to reduce rendering quality. The **Skyline** button returns to the low-angle views. Mobile devices can expand the bottom sheet. The information button includes attribution and an ODbL data download.
 
@@ -51,6 +53,7 @@ npm run build:sandbox
 npm run test:stays
 npm run test:planner
 npm run test:itinerary
+npm run test:edits
 ```
 
 The build includes all runtime dependencies, fonts, photos and data. Opening an external link leaves the viewer. For persistent saves, use the same local server address each time.
@@ -65,6 +68,7 @@ The [checks workflow](.github/workflows/checks.yml) runs lint, tests, a local Wo
 - [src/district.ts](src/district.ts) binds the local extract to the four stops and retains multiple places per building. [src/discovery.ts](src/discovery.ts) provides local search, hotel ordering and bookmarks. Listings reflect map tags and have no live pricing.
 - [src/walk.ts](src/walk.ts) and [src/viewer.ts](src/viewer.ts) follow the precomputed pedestrian line. Blue dashes indicate occlusion. The walk takes roughly 12 minutes excluding stops. Its 22-second preview uses GSAP, with a fixed-camera alternative when the system requests reduced motion.
 - [src/itinerary.ts](src/itinerary.ts) schedules stops, maintains non-overlapping hotel stays and tracks known costs. [src/TripEditor.tsx](src/TripEditor.tsx) links the daily schedule to the map.
+- [src/edits.ts](src/edits.ts) resolves one change against the current plan. [src/TripAssistant.tsx](src/TripAssistant.tsx) handles choices and review. Both local and cloud requests use [a constrained edit format](shared/edits.ts).
 - [src/planner.tsx](src/planner.tsx) manages the dialogue and editable trip brief. [src/preferences.ts](src/preferences.ts) handles local input and corrections. [worker/ai.ts](worker/ai.ts) connects the two optional language models with shared validation and local request limits.
 - [worker/index.ts](worker/index.ts) handles sandbox rates on loopback. [src/match.ts](src/match.ts) matches by name and distance. [src/stays.tsx](src/stays.tsx) displays clearly labeled, temporary test totals and optional ratings.
 - [ROADMAP.md](ROADMAP.md) covers remaining milestones. [MILESTONE.md](MILESTONE.md) records the upstream investigation, limits and QA evidence. [COSTS.md](COSTS.md) describes the free-tier decisions.

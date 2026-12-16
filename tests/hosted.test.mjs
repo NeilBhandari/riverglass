@@ -101,6 +101,26 @@ test('hosted Worker accepts only a configured origin and never forwards hotel, p
     429,
   )
 })
+test('hosted edit requests require the usual budget and contain no trip data', async () => {
+  const sent = []
+  const env = {
+    ...settings,
+    TRIP_BUDGET: {
+      idFromName: (name) => name,
+      get: () => ({
+        fetch: async (req) => {
+          sent.push(await req.json())
+          return Response.json({ error: 'limit' }, { status: 429 })
+        },
+      }),
+    },
+  }
+  const edit = { edit: true, text: 'Move stop 1 to 2 pm' }
+  assert.equal((await app.fetch(request({ ...edit, profile: {} }), env)).status, 400)
+  assert.equal((await app.fetch(request({ ...edit, text: 'my passport' }), env)).status, 400)
+  assert.equal((await app.fetch(request(edit), env)).status, 429)
+  assert.deepEqual(sent, [edit])
+})
 test('budget persists across Worker restarts and leaves no chat in storage', async (t) => {
   const state = store()
   let sent = 0
@@ -141,7 +161,8 @@ test('provider cooldown survives restarts and storage errors fail closed', async
     return new Response('', { status: 429 })
   })
   const env = { ...settings, CF_AI_ACCOUNT_ID: 'f'.repeat(32), CF_AI_TOKEN: 'fixture' }
-  for (let i = 0; i < 2; i++) assert.equal((await new TripBudget(state, env).fetch(request())).status, 429)
+  for (let i = 0; i < 2; i++)
+    assert.equal((await new TripBudget(state, env).fetch(request())).status, 429)
   assert.deepEqual(calls, ['api.groq.com', 'api.cloudflare.com'])
   const broken = {
     storage: {

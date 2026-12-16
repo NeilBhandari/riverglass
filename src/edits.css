@@ -1,0 +1,177 @@
+.trip-bottom .edit-composer {
+  padding-left: 5px;
+  gap: 4px;
+}
+.edit-composer input {
+  min-width: 0;
+}
+.edit-composer button:first-child {
+  background: transparent;
+  color: var(--blue);
+}
+.edit-composer button:first-child:hover {
+  background: var(--card);
+}
+.edit-cloud {
+  font-size: 11.5px;
+  line-height: 1.25;
+}
+.assistant-head {
+  border-bottom: 1px solid var(--line);
+}
+.assistant-head strong,
+.edit-by,
+.edit-options button,
+.edit-prompt,
+.edit-actions,
+.edit-actions .primary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.assistant-head strong {
+  flex: 1;
+  font-size: 16px;
+  padding-left: 4px;
+}
+.assistant-head strong svg,
+.edit-by svg,
+.edit-diff svg,
+.edit-options svg {
+  color: var(--blue);
+  flex: none;
+}
+.assistant-body {
+  padding-top: 20px;
+  outline: none;
+}
+.edit-prompt {
+  margin: 0 0 25px auto;
+  font-weight: 540;
+  font-size: 14px;
+  max-width: 94%;
+  padding: 12px 15px;
+  background: #1658ed;
+  color: white;
+  border-radius: 18px 18px 4px;
+  text-align: left;
+  line-height: 1.45;
+}
+.edit-prompt svg {
+  opacity: 0.82;
+  flex: none;
+}
+.edit-by {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.edit-scope {
+  color: var(--blue);
+  font-weight: 700;
+  font-size: 13px;
+  margin: 5px 0 15px;
+}
+.edit-diff {
+  margin: 10px 0 17px;
+  font-size: 15px;
+  font-weight: 620;
+  line-height: 1.4;
+}
+.edit-diff div {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.edit-diff div:last-child {
+  background: var(--wash);
+  border-color: color-mix(in srgb, var(--blue) 22%, transparent);
+}
+.edit-diff div:last-child em {
+  color: var(--blue);
+}
+.edit-diff svg {
+  display: block;
+  margin: 6px 0 6px 16px;
+}
+.edit-diff em,
+.edit-options em {
+  display: block;
+  margin-bottom: 4px;
+}
+.edit-options {
+  margin: 16px 0;
+}
+.edit-options button {
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 580;
+  padding: 13px 2px;
+  color: var(--ink);
+}
+.edit-options button:hover {
+  color: var(--blue);
+}
+.edit-options em {
+  margin: 3px 0 0;
+}
+.assistant-body .edit-warning,
+.edit-actions .edit-caution {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--ink);
+  background: color-mix(in srgb, #fca025 18%, var(--card));
+  border-radius: 12px;
+  padding: 8px 10px;
+  font-weight: 600;
+}
+.edit-warning svg {
+  flex: none;
+}
+.edit-actions {
+  padding: 14px 18px;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+}
+.edit-actions button {
+  font-size: 14px;
+  font-weight: 650;
+  padding: 0 14px;
+  height: 43px;
+}
+.edit-actions .primary {
+  width: auto;
+  justify-content: center;
+  padding: 0 20px;
+}
+@media (max-width: 720px), (max-height: 620px) {
+  .assistant-body {
+    padding-top: 12px;
+  }
+  .edit-prompt {
+    margin-bottom: 12px;
+    padding: 9px 13px;
+  }
+  .edit-scope {
+    margin-bottom: 8px;
+  }
+  .edit-diff div {
+    padding: 8px 12px;
+  }
+  .edit-diff svg {
+    margin: 2px 0 2px 10px;
+  }
+  .edit-diff em {
+    margin: 0;
+  }
+  .edit-actions {
+    padding: 8px 14px;
+  }
+  .edit-actions button {
+    height: 38px;
+  }
+}

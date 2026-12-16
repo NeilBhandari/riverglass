@@ -138,7 +138,7 @@ async function check(width, height) {
     assert.match(await p.locator('.visit').first().innerText(), /Tribune Tower/)
     await quick('day 4')
     assert.match(await b('Jump to day').innerText(), /Day 4/)
-    await quick('add a café')
+    await quick('find a café')
     await p.locator('.finder .pick-line:not(.emphasis)').first().click()
     await click('Add to day 4')
     await click('Save trip')

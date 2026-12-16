@@ -14,9 +14,31 @@ Choose **Build my itinerary**. Try “Five days in Chicago for two with a flexib
 - **Budget** totals the costs you enter in the selected currency. Activity prices can cover the group or each person. Hotel rates cover everyone per night. The whole group flight cost is optional when included in the brief. Missing prices stay unknown. Changing currency clears prices after confirmation. The editor makes no reservations or price requests.
 - Use the title to rename your trip. **Save** writes one trip to this browser on this device. Save again after making changes. Reopen **My trip** at the same address. Use the back arrow to return to your brief, adjust preferences, or clear your saved copy. Updating a brief keeps days you edited and refreshes suggestions on other days. Manually selected stays take priority over automatic selections.
 
+## Change one part of the itinerary
+
+Use the message field at the bottom of the itinerary. The sparkle button offers examples. Ask for one change at a time. The assistant uses the day on screen unless you name a day. You can also select a stop on the map and say “Move it to 3 pm”.
+
+| Try asking | What happens |
+| --- | --- |
+| Move stop 2 from day 1 to day 3 at 4 pm | Moves that visit, keeping its length and any cost you entered. |
+| Replace lunch on day 2 with a café | Offers mapped options. Replacing a place keeps its duration and fixed time and clears the old price. |
+| Push lunch back an hour | Starts from the scheduled time and previews the new time. |
+| Make the first stop 45 minutes | Changes the length of one visit. |
+| Swap stops 1 and 2 | Exchanges two visits. Fixed times stay in their slots. |
+| Set stop 2 to $12 per person | Records your estimate in the trip currency. You can specify a group total instead. |
+| Make day 2 less busy | Suggests removing one flexible visit. |
+| Reduce walking on day 3 | Checks whether swapping a pair of flexible stops shortens a mapped walk on a day with up to 20 visits. |
+| Stay at The Langham for nights 2–3 | Changes those two nights with checkout on day 4. All activities stay in the plan. |
+
+Confirm the right place if asked. Review the proposal and any changes to flexible times, walking or costs. **Apply change** updates the working copy. **Cancel** leaves it alone. You can undo up to 20 changes while in the editor and choose **Save** when ready. The city stays interactive throughout. Hotel changes also affect the walks to and from the hotel. No bookings are made.
+
+The editor starts on device, including when you reopen a saved trip. In the Worker edition, **Use AI** in the editor enables more flexible wording. Only your current message and an edit flag go to the Worker. Names, numbers and times returned by a model must come from that message. The app matches them against the trip and mapped places locally. If the provider is unavailable or returns an invalid response, the app tries the on-device parser. Keep private information out of your messages.
+
+[See an edit preview](qa/Trip-edit-preview.png)
+
 ## What the planner can verify
 
-The quick action field supports day navigation, “budget”, “stays” and searches like “add a café”. The scheduler runs locally. It uses mapped places, interests, pace, proximity, hotel locations, walking comfort and recognizable place names. It leaves time open once it runs out of distinct suggestions. Free-text requests, restrictions and match quality need your review. Opening hours, availability, accessibility and dietary suitability are unverified.
+The quick action field supports day navigation, “budget”, “stays” and searches like “find a café”. The scheduler runs locally. It uses mapped places, interests, pace, proximity, hotel locations, walking comfort and recognizable place names. It leaves time open once it runs out of distinct suggestions. Free-text requests, restrictions and match quality need your review. Opening hours, availability, accessibility and dietary suitability are unverified.
 
 Each mapped walking segment uses precomputed Valhalla geometry. Times are estimates rounded up to the next minute per leg. On the map, a dashed section indicates an obstruction between the camera and the route. Routes may include stairs and the closest routable street can differ from an entrance. Other transport modes and stops without a known path have no verified timing. Overlapping stops, late finishes, repeated stops and known costs over budget are flagged. Personal stops, travel outside the model and missing legs have no invented paths.
 
@@ -36,15 +58,15 @@ For manual configuration, set `AI_FREE_ONLY=true` only after verifying free-only
 
 ## What happens to each answer
 
-The local Worker reports which adapters are configured without contacting the providers. Configuration alone does not verify credentials. After you enable AI, longer free-text answers and unclear phrases can go to [Groq GPT-OSS 20B](https://console.groq.com/docs/model/openai/gpt-oss-20b) and, if needed, [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/models/gpt-oss-20b/) through its [chat completions endpoint](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/). A successful reply is labeled with the provider. The app sends only that message, the question category and today's date. Buttons, notes and detected sensitive answers stay local. Detection is limited. Keep personal details, medical information and credentials out of cloud messages.
+The local Worker reports which adapters are configured without contacting the providers. Configuration alone does not verify credentials. After you enable AI, longer free-text answers and unclear phrases can go to [Groq GPT-OSS 20B](https://console.groq.com/docs/model/openai/gpt-oss-20b) and, if needed, [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/models/gpt-oss-20b/) through its [chat completions endpoint](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/). A successful reply is labeled with the provider. For the questionnaire the app sends only that message, the question category and today's date. Buttons, notes and detected sensitive answers stay local. Detection is limited. Keep personal details, medical information and credentials out of cloud messages.
 
-Only a validated set of changes to the brief can be applied. The model has no tools, booking access or control of the map. Prompts are limited to 600 characters and inbound provider responses to 32 KiB. Each local Worker instance allows one active request, a six-second interval between submissions, up to 20 provider attempts total and a 6.5-second timeout per attempt. A transient failure pauses the affected provider for 30 seconds. Status 401, 402, 403 or 429 disables it for the remaining instance lifetime. There is no automatic retry on that provider. The local planner remains available.
+The Worker validates brief updates and single edit requests separately. The model has no tools, booking access or control of the map. Prompts are limited to 600 characters and inbound provider responses to 32 KiB. Each local Worker instance allows one active request, a six-second interval between submissions, up to 20 provider attempts total and a 6.5-second timeout per attempt. A transient failure pauses the affected provider for 30 seconds. Status 401, 402, 403 or 429 disables it for the remaining instance lifetime. There is no automatic retry on that provider. The local planner remains available.
 
 The local Worker accepts only loopback requests and resets its counters on restart. A separate [hosted Worker](DEPLOY.md) supports a single configured HTTPS site, an edge rate limit and a shared daily budget across regions and restarts. The public build uses on-device planning until you configure a Worker address. Neither setup controls other activity on your provider accounts.
 
 ## Checks
 
-After both builds, `npm run test:planner` checks the offline conversation, trip changes and browser persistence, city controls, simulated provider failover and on-device fallback. `npm test` covers the parser, private setup, provider responses and request limits. Run `npm run test:itinerary` after building to check the desktop and mobile itinerary editor, split stays, budgets, map interaction and persistence. These tests use no live credentials.
+After both builds, `npm run test:planner` checks the offline conversation, trip changes and browser persistence, city controls, simulated provider failover and on-device fallback. `npm test` covers the parser, private setup, provider responses and request limits. Run `npm run test:itinerary` after building to check the desktop and mobile itinerary editor, split stays, budgets, map interaction and persistence. Run `npm run test:edits` to verify the edit preview, cancellation, undo, city controls and simulated cloud processing. These tests use no live credentials.
 
 [Desktop conversation](qa/Planner.png) · [Mobile conversation](qa/Planner-390.png) · [Editable brief](qa/Trip-brief.png)
 

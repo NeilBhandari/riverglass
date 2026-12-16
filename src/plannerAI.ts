@@ -1,3 +1,4 @@
+import { validEditRequest, validIntent, type Intent } from '../shared/edits.ts'
 import { askPath, sensitive, validTrip, type Trip, type Topic } from '../shared/profile.ts'
 import { sandboxOrigin } from '../shared/stay.ts'
 
@@ -44,7 +45,10 @@ export async function readWithAI(
   today: string,
   signal: AbortSignal,
 ): Promise<{ provider: string; change: Trip }> {
-  const res = await request({ text, topic, today }, AbortSignal.any([signal, AbortSignal.timeout(14500)]))
+  const res = await request(
+    { text, topic, today },
+    AbortSignal.any([signal, AbortSignal.timeout(14500)]),
+  )
   if (
     !provider(res?.provider) ||
     !validTrip(res.change) ||
@@ -53,4 +57,15 @@ export async function readWithAI(
   )
     throw Error('Invalid result')
   return res
+}
+
+export async function readEdit(
+  text: string,
+  signal: AbortSignal,
+): Promise<{ intent: Intent; provider: string }> {
+  const body = { edit: true, text }
+  if (!validEditRequest(body)) throw Error('Local only')
+  const reply = await request(body, AbortSignal.any([signal, AbortSignal.timeout(14500)]))
+  if (!provider(reply?.provider) || !validIntent(reply.intent, text)) throw Error('Invalid edit')
+  return reply
 }

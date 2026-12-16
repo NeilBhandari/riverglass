@@ -111,14 +111,14 @@ export function Planner({ open, minimize, onProgress, browse, map }: Props) {
     onProgress(complete ? 'My trip' : active ? 'Resume trip' : 'Plan my trip')
   }, [active, complete, onProgress])
   useEffect(() => {
-    if (!open || show) return
+    if (!open) return
     let alive = true
     if (hasBackend)
       configured().then((list) => {
         if (alive) setProviders(list)
       })
-    if (document.activeElement instanceof HTMLElement) resume.current = document.activeElement
-    if (matchMedia('(pointer:fine)').matches) field.current?.focus({ preventScroll: true })
+    if (!show && document.activeElement instanceof HTMLElement) resume.current = document.activeElement
+    if (!show && matchMedia('(pointer:fine)').matches) field.current?.focus({ preventScroll: true })
     return () => {
       alive = false
     }
@@ -299,6 +299,7 @@ export function Planner({ open, minimize, onProgress, browse, map }: Props) {
   if (show && plan)
     return (
       <TripEditor
+        providers={providers}
         open={open}
         plan={plan}
         day={day}

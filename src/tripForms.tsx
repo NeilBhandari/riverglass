@@ -14,13 +14,14 @@ import { after } from '../shared/stay.ts'
 import { getItem, hotels, readSaved, results, type Item } from './discovery.ts'
 import {
   category,
+  clock,
+  cash,
   labelOf,
   moveStop,
   nameOf,
   putStay,
   setDay,
   timeFor,
-  createPlan,
   type Plan,
   type Activity,
   type StayBlock,
@@ -38,24 +39,7 @@ export function calendar(p: Plan, n: number) {
     timeZone: 'UTC',
   })
 }
-export function clock(n: number) {
-  const h = Math.floor(n / 60) % 24
-  return (
-    (h % 12 || 12) +
-    ':' +
-    String(n % 60).padStart(2, '0') +
-    (h >= 12 ? ' PM' : ' AM') +
-    (n >= 1440 ? ' +' + Math.floor(n / 1440) + 'd' : '')
-  )
-}
-export function cash(n: number, p: Plan) {
-  return n.toLocaleString('en-US', {
-    style: 'currency',
-    currency: p.profile.currency ?? 'USD',
-    maximumFractionDigits: 2,
-    minimumFractionDigits: 0,
-  })
-}
+export { clock, cash }
 export const amount = (s: string) => (s.trim() === '' ? undefined : Number(s))
 export function PriceInput({
   value,
@@ -269,7 +253,7 @@ export function EditPlace({ plan, day, view, back, target, commit, focus }: Form
         count,
         original,
       )
-      commit(createPlan(plan.profile, plan, stays), 'Stays updated. I kept your edited days.', +date)
+      commit({ ...plan, stays, staysEdited: true }, 'Stays updated. Your stops are unchanged.', +date)
       return
     }
     const [hours, mins] = start.split(':').map(Number)
@@ -377,7 +361,9 @@ export function EditPlace({ plan, day, view, back, target, commit, focus }: Form
                 {original && (+date > original.from || +until < original.until) && (
                   <p className="trip-warn">Nights you trim from this stay will be unassigned.</p>
                 )}
-                <p>I’ll refresh nearby suggestions on unedited days. No reservation is made.</p>
+                <p>
+                  I’ll keep all your stops and update the walks to your hotel. No reservation is made.
+                </p>
               </>
             ) : (
               <>
@@ -457,11 +443,7 @@ export function EditPlace({ plan, day, view, back, target, commit, focus }: Form
                 onClick={() => {
                   if (hotel)
                     commit(
-                      createPlan(
-                        plan.profile,
-                        plan,
-                        plan.stays.filter((s) => s !== original),
-                      ),
+                      { ...plan, stays: plan.stays.filter((s) => s !== original), staysEdited: true },
                       'Stay removed.',
                     )
                   else

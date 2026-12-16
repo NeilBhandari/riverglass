@@ -406,3 +406,22 @@ export function costOf(plan: Plan) {
   const remaining = typeof p.budget === 'number' ? Math.round((p.budget - total) * 100) / 100 : undefined
   return { activities: activities / 100, lodging: lodging / 100, total, remaining, missing }
 }
+
+export function clock(n: number) {
+  const h = Math.floor(n / 60) % 24
+  return (
+    (h % 12 || 12) +
+    ':' +
+    String(n % 60).padStart(2, '0') +
+    (h >= 12 ? ' PM' : ' AM') +
+    (n >= 1440 ? ' +' + Math.floor(n / 1440) + 'd' : '')
+  )
+}
+export function cash(n: number, p: Plan) {
+  return n.toLocaleString('en-US', {
+    style: 'currency',
+    currency: p.profile.currency ?? 'USD',
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+  })
+}

@@ -2,11 +2,10 @@
 
 ## Recommended next steps
 
-The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversational trip brief. The first version supports multiple hotels, mapped walking routes, price entry and on-device saving. It stays interactive while you explore the city.
+The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversational trip brief. It supports multiple hotels, mapped walking routes, price entry, on-device saving and reviewed conversational edits. It stays interactive while you explore the city.
 
-1. **Conversational editing.** Extend the existing quick actions to translate natural language into targeted, validated changes. Keep travel times, known costs, place IDs and conflict checks in application code.
-2. **Wider Chicago coverage.** Test loading adjacent tiles and reducing distant detail before increasing the downtown area to about 4 km². Measure route payload size and mobile frame rate.
-3. **Trip portability.** Add a library of saved trips, validated import and export, and privacy-conscious sharing.
+1. **Wider Chicago coverage.** Test loading adjacent tiles and reducing distant detail before increasing the downtown area to about 4 km². Measure route payload size and mobile frame rate.
+2. **Trip portability.** Add a library of saved trips, validated import and export, and privacy-conscious sharing.
 
 ## Development checklist
 
@@ -26,6 +25,7 @@ The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversatio
 - [x] **6a. Questionnaire AI.** Local Worker adapters, validation, timeouts, provider fallback and an offline option.
 - [x] **6b. Verify provider access.** Test live, validated preference extraction through each provider separately. Check provider selection in the local Worker.
 - [x] **6c. Deployment preparation.** Create a separate AI-only Worker, persistent daily cap, origin checks and a configurable static build.
-- [ ] **6d. Publish and verify.** Connect the approved site, deploy and verify against the real HTTPS origin. Extend the planner to edit grounded schedules.
+- [x] **6d. Conversational edits.** Preview targeted changes, resolve places locally, retain unrelated days and undo changes.
+- [ ] **6e. Publish and verify.** Connect the approved site, deploy and verify against the real HTTPS origin.
 - [ ] **7. Live inventory.** Require suitable provider terms and authorized credentials before connecting. Keep those services off by default.
 - [ ] **8. Portfolio.** Add approved profile content, complete accessibility and device QA and obtain approval before publishing. The repository runs automated checks. Hosting is a separate step.

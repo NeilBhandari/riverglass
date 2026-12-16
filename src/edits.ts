@@ -1,0 +1,492 @@
+import type { Intent } from '../shared/edits.ts'
+import { getItem, hotels, distance, type Item } from './discovery.ts'
+import { offsetMinutes, parseDay, parseDuration, parseTime, stopNumber } from './editLanguage.ts'
+import {
+  category,
+  clock,
+  cash,
+  costOf,
+  nameOf,
+  putStay,
+  schedule,
+  setDay,
+  stayOn,
+  timeFor,
+  validPlan,
+  type Plan,
+  type Activity,
+} from './itinerary.ts'
+import { routedIds } from './pedestrian.ts'
+
+export type Choices = { sourceDay?: number; index?: number; second?: number; id?: string }
+type Option = { label: string; detail?: string; pick: Choices }
+export type Question = { kind: 'question'; message: string; options: Option[] }
+export type Preview = {
+  kind: 'preview'
+  plan: Plan
+  focus: number
+  title: string
+  scope: string
+  before: string
+  after: string
+  notes: string[]
+  warnings: string[]
+  hotel: boolean
+}
+export type Decision = Question | Preview
+const ask = (message: string, options: Option[] = []): Question => ({
+  kind: 'question',
+  message,
+  options,
+})
+const clean = (str: string) =>
+  str
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[’']/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/^(?:(?:the|a|an|our|my|another|new|different|nearby|some|at|for|to)\s+)+/, '')
+const mapped = routedIds.map(getItem).filter((i) => i.kind !== 'hotel')
+function matchCategory(q: string) {
+  if (/^(?:cafe|coffee|coffee (?:stop|shop|break)|espresso|breakfast|tea)$/.test(q)) return 'Café'
+  if (/^(?:(?:lunch|dinner|food|brunch|meal|restaurant)(?: (?:spot|stop|place))?|place to eat)$/.test(q))
+    return 'Restaurant'
+  if (/^(?:museum|art|art gallery|art museum|gallery|museums)$/.test(q)) return 'Art & museums'
+  if (/^(?:sight|landmark|architecture|building|skyscraper)$/.test(q)) return 'Architecture'
+  if (/^(?:music|live music|blues|jazz)$/.test(q)) return 'Live music'
+  if (/^(?:shops?|shopping)$/.test(q)) return 'Shopping'
+  if (/^(?:theater|theatre)$/.test(q)) return 'Theatre'
+  if (/^(?:history|historic building)$/.test(q)) return 'History'
+}
+function findPlace(
+  p: Plan,
+  n: number,
+  raw: string,
+  hotel: boolean,
+  index: number,
+  id?: string,
+): Question | Item {
+  const q = clean(raw).replace(/^(?:hotel|stay) (?:in|near|at) /, '')
+  const cat = matchCategory(q)
+  const stops = p.days[n]?.stops ?? []
+  const nearby = stops[index - 1]?.id ?? stops[index + 1]?.id ?? stayOn(p, n)?.id ?? stayOn(p, n - 1)?.id
+  const used = new Set(Object.values(p.days).flatMap((d) => d.stops.map((a) => clean(nameOf(a)))))
+  const list = (hotel ? hotels : mapped).filter((i) => hotel || i.id !== stops[index]?.id)
+  const exact = list.filter((i) => clean(i.name) === q)
+  const matches = exact.length
+    ? exact
+    : list.filter((i) => (cat ? category(i) === cat : q.length >= 3 && clean(i.name).includes(q)))
+  const score = (i: Item) =>
+    (used.has(clean(i.name)) ? 10000 : 0) + (nearby ? distance(getItem(nearby).point, i.point) : 0)
+  matches.sort((a, b) => score(a) - score(b))
+  if (!matches.length)
+    return ask(
+      hotel
+        ? 'I couldn’t match that hotel. Try a name like The Langham, or add your own under Stays.'
+        : 'I couldn’t find that in the mapped area. Try a name or category like “café”, or add a custom stop manually.',
+    )
+  if (matches.length === 1) return matches[0]
+  const selected = matches.find((i) => i.id === id)
+  if (selected) return selected
+  return ask(
+    hotel ? 'Which hotel should I use?' : 'Which place would you like?',
+    matches.slice(0, 8).map((i) => ({
+      label: i.name,
+      detail: [i.building?.address || category(i), used.has(clean(i.name)) ? 'Already in trip' : '']
+        .filter(Boolean)
+        .join(' · '),
+      pick: { id: i.id },
+    })),
+  )
+}
+type Route = ReturnType<typeof schedule>
+function target(
+  route: Route,
+  raw: string,
+  n: number,
+  picked?: number,
+  second = false,
+): number | Question {
+  const all = route.stops.map(({ stop, time }, i) => ({ i, stop, time, name: clean(nameOf(stop)) }))
+  if (!all.length) return ask('Day ' + n + ' has no stops yet. Try “Add a café on day ' + n + '”.')
+  const number = stopNumber(raw, all.length)
+  if (number !== undefined && all[number - 1]) return number - 1
+  const q = clean(raw)
+  const cat = matchCategory(q)
+  const exact = all.filter((s) => s.name === q)
+  const matches =
+    number !== undefined
+      ? []
+      : exact.length
+        ? exact
+        : all.filter(({ name, stop }) =>
+            cat ? stop.id && category(getItem(stop.id)) === cat : q.length >= 3 && name.includes(q),
+          )
+  if (matches.length === 1) return matches[0].i
+  const options = matches.length ? matches : all
+  if (picked !== undefined && options.some((o) => o.i === picked)) return picked
+  return ask(
+    second
+      ? 'Which other stop on day ' + n + '?'
+      : matches.length
+        ? 'Which one on day ' + n + '?'
+        : 'Which stop on day ' + n + ' do you mean?',
+    options.map(({ i, stop, time }) => ({
+      label: i + 1 + '. ' + nameOf(stop),
+      detail: clock(time),
+      pick: second ? { second: i } : { index: i },
+    })),
+  )
+}
+const label = (n: number) => 'Day ' + n
+const describe = (route: Route, i: number) =>
+  nameOf(route.stops[i].stop) + ' · ' + clock(route.stops[i].time)
+const hasIssue = (s: Route) => s.conflict || s.stops.some((a) => a.warnings.length > 0)
+function review(
+  old: Plan,
+  plan: Plan,
+  days: number[],
+  title: string,
+  before: string,
+  after: string,
+  notes: string[] = [],
+  nights?: string,
+): Decision {
+  if (!validPlan(plan)) return ask('I couldn’t verify this change. Try another time, place or amount.')
+  const focus = days.at(-1)!
+  const warnings: string[] = []
+  for (const n of nights ? [] : days) {
+    const base = schedule(old, n),
+      next = schedule(plan, n)
+    if (hasIssue(next)) {
+      for (const a of next.stops)
+        if (a.warnings.length)
+          warnings.push(label(n) + ' · ' + nameOf(a.stop) + ' · ' + a.warnings.join(', ') + '.')
+      if (next.conflict) warnings.push(label(n) + ' · Return after midnight.')
+    }
+    if (next.missing) notes.push(label(n) + ' has a walk I can’t estimate.')
+    else if (!base.missing && base.minutes !== next.minutes)
+      notes.push(label(n) + ' walking · ' + base.minutes + ' → ' + next.minutes + ' min')
+    if (next.longWalk && !base.longWalk) notes.push('One walk now takes more than 10 minutes.')
+    const shifted = next.stops.filter((a) =>
+      base.stops.some((b) => a.stop === b.stop && a.time !== b.time),
+    )
+    if (shifted.length)
+      notes.push(
+        'Flexible times also shift for ' +
+          shifted.map((a) => nameOf(a.stop) + ' (' + clock(a.time) + ')').join(', ') +
+          '.',
+      )
+  }
+  const prev = costOf(old),
+    bill = costOf(plan)
+  if (prev.total !== bill.total) {
+    notes.push(
+      'Known costs · ' +
+        cash(prev.total, old) +
+        ' → ' +
+        cash(bill.total, plan) +
+        (bill.missing ? ' (partial)' : ''),
+    )
+    if ((bill.remaining ?? 0) < 0)
+      warnings.push('That’s ' + cash(-bill.remaining!, plan) + ' over your budget.')
+  }
+  return {
+    kind: 'preview',
+    plan,
+    focus,
+    title,
+    before,
+    after,
+    notes,
+    warnings,
+    hotel: !!nights,
+    scope: nights ?? (days.length === 1 ? label(focus) + ' only' : days.map(label).join(' → ')),
+  }
+}
+function hotelEdit(p: Plan, n: number, intent: Intent, id?: string): Decision {
+  const last = intent.to ? parseDay(intent.to, p.profile, n) : n
+  const until = last === undefined ? 0 : last + (/^(?:on |to )?day\b/i.test(intent.to) ? 0 : 1)
+  if (!intent.day || n >= until || until > p.profile.days!)
+    return ask(
+      'Which nights? Use the nights you’ll sleep there, like “Stay at The Langham for nights 1–2”.',
+    )
+  const place = findPlace(p, n, intent.value, true, -1, id)
+  if ('options' in place) return place
+  const overlaps = p.stays.filter((s) => s.from < until && s.until > n)
+  if (overlaps.some((s) => s.id === place.id && s.from <= n && s.until >= until))
+    return ask('You’re already staying there on those nights.')
+  // Preserve even a partial rate on any of the requested nights already at that hotel.
+  let stays = p.stays
+  let start = n
+  for (const block of overlaps.filter((s) => s.id === place.id)) {
+    if (block.from > start)
+      stays = putStay(stays, { id: place.id, from: start, until: block.from }, p.profile.days!)
+    start = block.until
+  }
+  if (start < until) stays = putStay(stays, { id: place.id, from: start, until }, p.profile.days!)
+  const before = [...new Set(overlaps.map(nameOf))]
+  if (overlaps.reduce((a, s) => a + Math.min(s.until, until) - Math.max(s.from, n), 0) < until - n)
+    before.push('No stay set')
+  return review(
+    p,
+    { ...p, stays, staysEdited: true },
+    [n],
+    'Change your stay',
+    before.join(' · '),
+    place.name,
+    [
+      'I’ll keep your stops and update the hotel walks. The new nights have no rate yet. No reservation is made.',
+    ],
+    until === n + 1 ? 'Night ' + n + ' only' : 'Nights ' + n + '–' + (until - 1),
+  )
+}
+
+function reorder(p: Plan, n: number, route: Route): Decision {
+  const stops = route.stops.map((s) => s.stop)
+  const flexible = stops.flatMap((s, i) => (s.id && s.time === undefined ? [i] : []))
+  if (route.missing || stops.length > 20)
+    return ask('I can compare up to 20 stops with mapped walks. Try swapping two stops by number.')
+  let best = route,
+    choice: Plan | undefined
+  for (const i of flexible)
+    for (const j of flexible) {
+      if (j <= i) continue
+      const order = [...stops]
+      order[i] = stops[j]
+      order[j] = stops[i]
+      const next = setDay(p, n, order),
+        trial = schedule(next, n)
+      if (
+        !trial.missing &&
+        !hasIssue(trial) &&
+        trial.meters < best.meters &&
+        trial.minutes <= best.minutes
+      ) {
+        best = trial
+        choice = next
+      }
+    }
+  if (!choice)
+    return ask(
+      'I couldn’t find a shorter walk by swapping two flexible stops on day ' +
+        n +
+        '. I kept your route.',
+    )
+  const line = (r: Route) => r.meters + ' m · ' + r.stops.map((s) => nameOf(s.stop)).join(' → ')
+  return review(p, choice, [n], 'Shorten the walk', line(route), line(best))
+}
+
+// Keep all other stops in order. Prefer the closest position that respects
+// fixed times and the walking time between visits.
+function insertionPoint(p: Plan, n: number, activity: Activity) {
+  const { time } = activity
+  const list = p.days[n]?.stops ?? []
+  if (time === undefined) return list.length
+  const route = schedule(p, n)
+  const pos = route.stops.findIndex((s) => s.time >= time)
+  const start = pos < 0 ? list.length : pos
+  for (let i = start; i >= Math.max(0, start - 10); i--) {
+    const test = [...list]
+    test.splice(i, 0, activity)
+    const trial = schedule(setDay(p, n, test), n)
+    if (!hasIssue(trial)) return i
+    if (i > 0 && list[i - 1].time !== undefined) break
+  }
+  return start
+}
+
+export function resolveEdit(p: Plan, current: number, intent: Intent, pick: Choices = {}): Decision {
+  const { action, day, to, value, time } = intent
+  let n = parseDay(day, p.profile, current)
+  // For a named place on a different day, ask before changing scope.
+  const query = clean(intent.target)
+  if (
+    !day &&
+    query.length >= 3 &&
+    !matchCategory(query) &&
+    stopNumber(query, 1) === undefined &&
+    !p.days[current]?.stops.some((a) => clean(nameOf(a)).includes(query))
+  ) {
+    const matches = Object.entries(p.days).flatMap(([key, d]) =>
+      d.stops.flatMap((a, index) =>
+        clean(nameOf(a)).includes(query)
+          ? [
+              {
+                label: label(+key) + ' · ' + nameOf(a),
+                detail: 'Stop ' + (index + 1),
+                pick: { sourceDay: +key, index },
+              },
+            ]
+          : [],
+      ),
+    )
+    if (matches.length) {
+      if (!matches.some((m) => m.pick.sourceDay === pick.sourceDay && m.pick.index === pick.index))
+        return ask('I found this on a different day. Is this what you meant?', matches)
+      n = pick.sourceDay
+    }
+  }
+
+  const count = p.profile.days!
+  const invalid = () => ask('Which day do you mean? Use a day number from 1 to ' + count + '.')
+  if (!n || n < 1 || n > count) return invalid()
+  if (action === 'clarify')
+    return ask('Try one change at a time. You can name a stop or use its number.')
+  if (action === 'stay') return hotelEdit(p, n, intent, pick.id)
+  if (to && action !== 'move') return invalid()
+  const offset = action === 'move' ? offsetMinutes(time) : undefined
+  let when = time ? parseTime(time) : undefined
+  if (time && when === undefined && offset === undefined)
+    return ask('What time works? Try “4 pm” or “16:00”.')
+  const route = schedule(p, n),
+    list = route.stops.map((s) => s.stop)
+  if (action === 'shorten_walk') return reorder(p, n, route)
+  const relaxed = action === 'relax'
+  const index =
+    action === 'add'
+      ? list.length
+      : relaxed
+        ? list.reduce(
+            (best, a, i) =>
+              a.id &&
+              a.time === undefined &&
+              a.price === undefined &&
+              !clean(p.profile.must ?? '').includes(clean(nameOf(a)))
+                ? i
+                : best,
+            -1,
+          )
+        : target(route, intent.target, n, pick.index)
+  if (typeof index !== 'number') return index
+  if (index < 0) return ask('There’s no flexible stop to drop. Tell me which stop you’d like to remove.')
+  const stop = list[index]
+  if (offset !== undefined) {
+    when = route.stops[index].time + offset
+    if (when < 0 || when >= 1440)
+      return ask('That would cross midnight. Which day and time do you want?')
+  }
+  const before = stop ? describe(route, index) : 'No stop here yet'
+  const note = stop?.price !== undefined ? ['The old stop’s price will be removed.'] : []
+  if (action === 'remove' || relaxed) {
+    list.splice(index, 1)
+    return review(
+      p,
+      setDay(p, n, list),
+      [n],
+      relaxed ? 'Make room to explore' : 'Remove stop',
+      before,
+      stop.duration + ' min of free time',
+      note,
+    )
+  }
+  if (action === 'swap') {
+    const j = target(route, value, n, pick.second, true)
+    if (typeof j !== 'number') return j
+    if (j === index) return ask('Choose two different stops to swap.')
+    const other = list[j]
+    list[index] = { ...other, time: stop.time }
+    list[j] = { ...stop, time: other.time }
+    const line = (r: Route) =>
+      [Math.min(index, j), Math.max(index, j)].map((i) => describe(r, i)).join(' → ')
+    const next = setDay(p, n, list)
+    return review(p, next, [n], 'Swap stops', line(route), line(schedule(next, n)), [
+      'Fixed times stay in their slots.',
+    ])
+  }
+  if (action === 'duration') {
+    const minutes = parseDuration(value)
+    if (!minutes) return ask('How long would you like to stay? Try “Make stop 2 45 minutes”.')
+    if (minutes === stop.duration) return ask('You already have that much time there.')
+    list[index] = { ...stop, duration: minutes }
+    return review(
+      p,
+      setDay(p, n, list),
+      [n],
+      'Change visit length',
+      nameOf(stop) + ' · ' + stop.duration + ' min',
+      nameOf(stop) + ' · ' + minutes + ' min',
+    )
+  }
+  if (action === 'price') {
+    const match = value
+      .trim()
+      .match(/^([$£€¥₹]?)(\d+(?:\.\d{1,2})?)(?:\s+(each|per person|total|for everyone))?$/i)
+    const currency = p.profile.currency ?? 'USD'
+    const symbols: Record<string, string> = {
+      USD: '$',
+      AUD: '$',
+      CAD: '$',
+      GBP: '£',
+      EUR: '€',
+      INR: '₹',
+      JPY: '¥',
+      MXN: '$',
+    }
+    if (!match || (match[1] && match[1] !== symbols[currency]))
+      return ask('Give me the cost in ' + currency + ' and say “per person” or “total”.')
+    const price = +match[2],
+      perPerson = /each|per person/i.test(match[3] ?? '')
+    if (p.profile.travelers! > 1 && !match[3])
+      return ask('Is that per person or for everyone? Include “per person” or “total” in your request.')
+    const priceOf = (a: Activity) =>
+      nameOf(a) +
+      ' · ' +
+      (a.price === undefined ? 'Unknown' : cash(a.price, p) + (a.perPerson ? ' each' : ' total'))
+    list[index] = { ...stop, price, perPerson }
+    return review(
+      p,
+      setDay(p, n, list),
+      [n],
+      'Update your estimate',
+      priceOf(stop),
+      priceOf(list[index]),
+    )
+  }
+  if (action === 'replace' || action === 'add') {
+    const item = findPlace(p, n, value, false, index, pick.id)
+    if ('options' in item) return item
+    const activity = { id: item.id, duration: stop?.duration ?? timeFor(item), time: when ?? stop?.time }
+    let i = index
+    if (stop) list[i] = activity
+    else {
+      i = insertionPoint(p, n, activity)
+      list.splice(i, 0, activity)
+    }
+    const next = setDay(p, n, list)
+    return review(
+      p,
+      next,
+      [n],
+      stop ? 'Replace stop' : 'Add a stop',
+      stop ? before : list.length - 1 + ' stops planned',
+      describe(schedule(next, n), i),
+      note,
+    )
+  }
+  const dest = parseDay(to, p.profile, n)
+  if (!dest || dest < 1 || dest > count) return invalid()
+  if (n === dest && when === undefined)
+    return ask('That stop is already on day ' + n + '. What time would you like?')
+  list.splice(index, 1)
+  const source = setDay(p, n, list)
+  const rest = schedule(source, dest).stops
+  const moved = when !== undefined ? { ...stop, time: when } : stop
+  const i = insertionPoint(source, dest, moved)
+  const targetList = rest.map((s) => s.stop)
+  targetList.splice(i, 0, moved)
+  const next = setDay(source, dest, targetList)
+  const after = describe(schedule(next, dest), i)
+  if (dest === n && before === after && index === i && stop.time === when)
+    return ask('It’s already set for that time.')
+  return review(
+    p,
+    next,
+    n === dest ? [n] : [n, dest],
+    n === dest ? 'Change stop time' : 'Move stop',
+    before,
+    after,
+  )
+}

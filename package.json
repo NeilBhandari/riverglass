@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "build:sandbox": "npm run typecheck && vite build --mode sandbox --outDir dist-local",
     "sandbox": "npm run build:sandbox && node scripts/local.mjs",
+    "test:edits": "node --experimental-strip-types scripts/edits.mjs",
     "test:itinerary": "node --experimental-strip-types scripts/itinerary.mjs",
     "test:planner": "node --experimental-strip-types scripts/planner.mjs",
     "check:worker": "node scripts/deploy-ai.mjs --dry-run",

@@ -1,0 +1,257 @@
+import { chromium } from 'playwright-core'
+import { pathToFileURL } from 'node:url'
+import { mkdirSync, readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { createPlan } from '../src/itinerary.ts'
+import { makeWorker } from '../worker/index.ts'
+import { askPath } from '../shared/profile.ts'
+import { sandboxOrigin } from '../shared/stay.ts'
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-webgl'] })
+const errors = []
+const dir = process.env.RIVERGLASS_QA || 'qa'
+mkdirSync(dir, { recursive: true })
+const key = 'riverglass.chicago.brief.v1'
+const plan = JSON.parse(
+  JSON.stringify(
+    createPlan({
+      days: 5,
+      start: '2028-02-28',
+      travelers: 2,
+      hotel: 'Split my stay',
+      budget: 600,
+      currency: 'USD',
+      lodging: true,
+      flights: false,
+      interests: ['Architecture', 'Food'],
+      pace: 'Balanced',
+      transport: 'Walk',
+      walking: 'Moderate walks',
+      notes: 'Do not send these notes',
+    }),
+  ),
+)
+async function check(width, height, online = false) {
+  const mobile = width < 901
+  const p = await browser.newPage({
+    viewport: { width, height },
+    isMobile: mobile,
+    hasTouch: mobile,
+    reducedMotion: 'reduce',
+  })
+  p.on('pageerror', (e) => errors.push(e.message))
+  p.setDefaultTimeout(8500)
+  const b = (name) => p.getByRole('button', { name, exact: true })
+  const click = (name) => b(name).click()
+  const saved = () => p.evaluate((key) => JSON.parse(localStorage.getItem(key)).plan, key)
+  const shot = (name) => p.screenshot({ path: dir + '/' + name + (mobile ? '-' + width : '') + '.png' })
+  const ask = async (text) => {
+    await p.getByLabel('Quick trip actions').fill(text)
+    await click('Send trip request')
+  }
+  await p.addInitScript(
+    ({ key, plan }) => {
+      if (!localStorage.getItem(key))
+        localStorage.setItem(key, JSON.stringify({ version: 2, day: 1, plan }))
+    },
+    { key, plan },
+  )
+  const calls = []
+  const pending = Promise.withResolvers()
+  let now = 0,
+    release
+  const delayed = new Promise((resolve) => {
+    release = resolve
+  })
+  const worker = makeWorker(
+    async (_, init) => {
+      const body = JSON.parse(init.body)
+      calls.push(JSON.parse(body.messages[1].content))
+      if (calls.length === 1) return new Response(null, { status: 429 })
+      if (calls.length === 3) {
+        pending.resolve()
+        await delayed
+        return new Response(null, { status: 503 })
+      }
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                action: 'duration',
+                target: 'first stop',
+                value: '90 minutes',
+                day: 'day 2',
+                time: '',
+                to: '',
+              }),
+            },
+          },
+        ],
+      })
+    },
+    () => now,
+  )
+  if (online) {
+    const local = readFileSync('dist-local/index.html')
+    await p.route('**/*', async (route) => {
+      const r = route.request()
+      if (r.url() === sandboxOrigin + '/')
+        return route.fulfill({ contentType: 'text/html', body: local })
+      if (r.url() !== sandboxOrigin + askPath) {
+        errors.push(r.url())
+        return route.abort()
+      }
+      now += 7000
+      const res = await worker.fetch(
+        new Request(r.url(), { method: r.method(), headers: r.headers(), body: r.postData() }),
+        {
+          AI_FREE_ONLY: 'true',
+          GROQ_API_KEY: 'fixture',
+          CF_AI_TOKEN: 'fixture',
+          CF_AI_ACCOUNT_ID: 'a'.repeat(32),
+        },
+      )
+      await route.fulfill({
+        status: res.status,
+        contentType: 'application/json',
+        body: await res.text(),
+      })
+    })
+  } else
+    p.on('request', (r) => {
+      if (/^https?:/.test(r.url())) errors.push(r.url())
+    })
+  const start = async () => {
+    await p.waitForFunction(() => window.metrics?.frames > 4)
+    await click('My trip')
+    await p.locator('.visit').first().waitFor()
+  }
+  try {
+    await p.goto(online ? sandboxOrigin : pathToFileURL('dist/index.html').href)
+    await start()
+    if (online) {
+      const text = 'I’d love 90 minutes at the first stop on day 2 if that works'
+      await click('Use AI')
+      await ask(text)
+      await p.getByText('Cloudflare', { exact: true }).waitFor()
+      assert.deepEqual(calls, [
+        { edit: true, text },
+        { edit: true, text },
+      ])
+      await click('Apply change')
+      await click('Save trip')
+      const next = await saved()
+      assert.equal(next.days[2].stops[0].duration, 90)
+      assert.deepEqual(next.days[1], plan.days[1])
+      await ask('Remove stop 1 on day 2')
+      await Promise.race([pending.promise, p.waitForTimeout(5000)])
+      assert.equal(calls.length, 3)
+      await click('Cancel')
+      release()
+      await ask('Move stop 1 to 10 am')
+      await p.getByText(/AI unavailable/).waitFor()
+      await click('Cancel')
+      assert.equal(calls.length, 3)
+      await ask('Change my medical appointment')
+      await p.getByText('Kept on device').waitFor()
+      assert.equal(calls.length, 3)
+      assert.deepEqual(await saved(), next)
+      return
+    }
+    await click('See example trip edits')
+    await p.locator('.edit-options button').first().click()
+    assert.match(await p.getByLabel('Quick trip actions').inputValue(), /10:30/)
+    await ask('Move stop 2 to day 3 at 4 pm')
+    await b('Apply change').waitFor()
+    await click('Sunset')
+    await p.waitForFunction(() => window.metrics?.markers.length > 1)
+    await shot('Trip-edit-preview')
+    const marker = await p.evaluate(() => window.metrics.markers[0][0])
+    await p.locator('canvas').focus()
+    await p.keyboard.press('ArrowLeft')
+    await p.waitForFunction((x) => Math.abs(window.metrics.markers[0][0] - x) > 1, marker)
+    assert.ok(
+      await p.evaluate(() => {
+        const panel = document.querySelector('.itinerary'),
+          scroll = panel.querySelector('.trip-scroll')
+        const r = panel.getBoundingClientRect(),
+          canvas = document.querySelector('canvas'),
+          c = canvas.getBoundingClientRect()
+        return (
+          r.left >= 0 &&
+          r.right <= innerWidth + 1 &&
+          r.bottom <= innerHeight + 1 &&
+          scroll.scrollWidth <= scroll.clientWidth + 1 &&
+          document.elementFromPoint(c.width * 0.61, c.height * 0.5) === canvas
+        )
+      }),
+    )
+    assert.deepEqual(await saved(), plan)
+    await click('Apply change')
+    assert.match(await b('Jump to day').innerText(), /Day 3/)
+    assert.equal(await p.locator('.visit').count(), 5)
+    await click('Undo trip change')
+    assert.match(await b('Jump to day').innerText(), /Day 1/)
+    assert.equal(await p.locator('.visit').count(), 4)
+    await p.locator('.marker:visible').first().click()
+    await p.locator('.map-choice').waitFor()
+    const picked = await p.locator('.map-choice strong').innerText()
+    await ask('Move it 30 minutes later')
+    assert.ok((await p.locator('.edit-diff').innerText()).includes(picked))
+    await click('Cancel')
+    await click('Clear map selection')
+    await ask('Replace lunch on day 2 with a café')
+    await p.locator('.edit-options button').first().click()
+    await click('Choose again')
+    await p.locator('.edit-options button').nth(1).click()
+    await click('Cancel')
+    assert.equal(await b('Undo trip change').count(), 0)
+    await ask('Stay at The Langham for night 2')
+    await click('Apply change')
+    await click('Save trip')
+    const newPlan = await saved()
+    assert.deepEqual(newPlan.days, plan.days)
+    assert.equal(newPlan.stays.length, 3)
+    await click('Itinerary')
+    await ask('Set stop 2 to $15 per person on day 3')
+    await click('Apply change')
+    await click('Save trip')
+    const result = await saved()
+    newPlan.days[3].stops[1].price = 15
+    newPlan.days[3].stops[1].perPerson = true
+    newPlan.days[3].edited = true
+    assert.deepEqual(result, newPlan)
+    await p.reload()
+    await start()
+    assert.deepEqual(await saved(), result)
+    assert.match(await b('Jump to day').innerText(), /Day 3/)
+  } catch (e) {
+    console.error(
+      (
+        await p
+          .locator('.itinerary')
+          .textContent()
+          .catch(() => '')
+      )?.slice(0, 500),
+    )
+    await shot('Edit-failure')
+    throw e
+  } finally {
+    release()
+    await p.close()
+  }
+}
+try {
+  for (const args of [
+    [1380, 900],
+    [390, 844],
+    [1280, 780, true],
+  ]) {
+    await check(...args)
+    console.log('Passed', args[0], args[2] ? 'mocked Worker' : 'on device')
+  }
+  assert.deepEqual(errors, [])
+} finally {
+  await browser.close()
+}

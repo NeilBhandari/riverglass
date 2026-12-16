@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowUp,
+  Cloud,
   BedDouble,
   Bookmark,
   CalendarDays,
@@ -42,6 +43,8 @@ import {
 } from './tripForms.tsx'
 import type { TripLayer } from './dayRoute.ts'
 import './itinerary.css'
+import { TripAssistant, type EditSession } from './TripAssistant.tsx'
+import { wordLimit } from '../shared/profile.ts'
 
 export type MapControls = {
   target?: Item
@@ -50,6 +53,7 @@ export type MapControls = {
   overview: () => void
 }
 type Props = {
+  providers: string[]
   plan: Plan
   open: boolean
   day: number
@@ -82,6 +86,7 @@ function spanText(from: number, until: number) {
   )
 }
 export function TripEditor({
+  providers,
   plan,
   day,
   changeDay,
@@ -94,6 +99,11 @@ export function TripEditor({
   minimize,
   map,
 }: Props) {
+  const [cloud, setCloud] = useState(false)
+  const [request, setRequest] = useState<EditSession>()
+  const assistant = request?.source === plan && request.day === day ? request : undefined
+  const usingCloud = cloud && providers.length > 0
+  const input = useRef<HTMLInputElement>(null)
   const [tab, setTab] = useState<Tab>('Itinerary')
   const [form, setForm] = useState<EditView>()
   const [jump, setJump] = useState(false)
@@ -109,6 +119,9 @@ export function TripEditor({
     count = p.days!,
     currency = p.currency ?? 'USD'
   const { target, locate, overview, sync } = map
+  useEffect(() => {
+    if (!open) setRequest(undefined)
+  }, [open])
   const today = useMemo(() => schedule(plan, day), [plan, day])
   const color = colorFor(day)
   const bill = costOf(plan)
@@ -144,6 +157,7 @@ export function TripEditor({
       scroll.current?.querySelectorAll('.visit')[activeStop]?.scrollIntoView({ block: 'nearest' })
   }, [target, form, tab, activeStop])
   function closeForm() {
+    setRequest(undefined)
     setForm(undefined)
     setJump(false)
     locate()
@@ -206,10 +220,20 @@ export function TripEditor({
     if (/^(?:previous|last) day$/i.test(text)) return visit(day - 1)
     if (/^(?:my |show )?(budget|costs?|expenses)$/i.test(text)) return section('Budget')
     if (/^(?:my |show )?(hotels?|stays?|lodging)$/i.test(text) && showStays) return section('Stays')
-    if (/^(add |find )?(a |another )?hotel\b/i.test(text))
+    if (/^(add |find )?(a |another )?hotel\b/i.test(text) && !/\bnights?\b/i.test(text))
       return anotherStay(undefined, text.replace(/^(add |find )?(a |another )?hotel\s*/i, ''))
-    const term = text.replace(/^(?:add|find|let.s add|show me)\s+(?:an? )?/i, '')
-    editStop(undefined, undefined, term)
+    if (/^(?:find|show me)\s+/i.test(text))
+      return editStop(undefined, undefined, text.replace(/^(?:find|show me)\s+(?:an? )?/i, ''))
+    askTrip(text)
+  }
+  function askTrip(text: string) {
+    setMessage('')
+    setRequest({ source: plan, day, text, cloud: usingCloud, selected: target?.id })
+  }
+  function returnToInput(value: string) {
+    setRequest(undefined)
+    setDraft(value)
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }))
   }
   function stayButton(s: StayBlock, prefix: string) {
     return (
@@ -257,13 +281,33 @@ export function TripEditor({
     p.access,
     p.notes !== 'None' && p.notes,
   ].filter(Boolean)
+  const panel = {
+    className: 'planner panel-bg itinerary',
+    hidden: !open,
+    'aria-label': 'Chicago itinerary',
+    style: { '--accent': color } as CSSProperties,
+  }
+  if (assistant && open)
+    return (
+      <section {...panel}>
+        <TripAssistant
+          session={assistant}
+          onClose={() => setRequest(undefined)}
+          onDraft={returnToInput}
+          onApply={(result) => {
+            if (plan !== assistant.source || day !== assistant.day) return
+            setTab(result.hotel ? 'Stays' : 'Itinerary')
+            commit(result.plan, 'Change applied. ' + result.scope + '.', result.focus)
+          }}
+          onMinimize={() => {
+            setRequest(undefined)
+            minimize()
+          }}
+        />
+      </section>
+    )
   return (
-    <section
-      className="planner panel-bg itinerary"
-      hidden={!open}
-      aria-label="Chicago itinerary"
-      style={{ '--accent': color } as CSSProperties}
-    >
+    <section {...panel}>
       <div className="trip-top">
         <button className="icon" onClick={brief} title="Trip brief" aria-label="Trip brief">
           <ChevronLeft size={20} />
@@ -705,20 +749,45 @@ export function TripEditor({
               <X size={16} />
             </button>
           </div>
-        ) : (
-          !form &&
-          !jump && (
+        ) : null}
+        {!form && !jump && (
+          <>
+            {providers.length > 0 && (
+              <div className="cloud-setting edit-cloud">
+                <button aria-pressed={usingCloud} onClick={() => setCloud(!cloud)}>
+                  <Cloud size={14} />
+                  {usingCloud ? 'AI on' : 'Use AI'}
+                </button>
+                <span>
+                  {usingCloud ? 'Sends your request to ' : 'Interpret requests with '}
+                  {providers.join(' or ')}.
+                </span>
+              </div>
+            )}
             <form
-              className="composer"
+              className="composer edit-composer"
               onSubmit={(e) => {
                 e.preventDefault()
                 reply()
               }}
             >
+              <button
+                type="button"
+                aria-label="See example trip edits"
+                title="Try an edit"
+                onClick={() => askTrip('')}
+              >
+                <Sparkles size={17} />
+              </button>
               <input
+                ref={input}
                 aria-label="Quick trip actions"
-                placeholder="Try “add a café” or “day 3”"
-                maxLength={120}
+                placeholder={
+                  activeStop >= 0
+                    ? 'Ask about stop ' + (activeStop + 1) + '…'
+                    : 'Ask to change your trip…'
+                }
+                maxLength={wordLimit}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
               />
@@ -726,7 +795,7 @@ export function TripEditor({
                 <ArrowUp size={18} />
               </button>
             </form>
-          )
+          </>
         )}
       </div>
     </section>

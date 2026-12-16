@@ -1,0 +1,263 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  TriangleAlert,
+  ArrowDown,
+  ArrowUpLeft,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Minus,
+  Pencil,
+  Sparkles,
+} from 'lucide-react'
+import { type Intent, validEditRequest } from '../shared/edits.ts'
+import { readEdit } from './plannerAI.ts'
+import type { Plan } from './itinerary.ts'
+import { localIntent, multipleEdits, priceRequest } from './editLanguage.ts'
+import { resolveEdit, type Choices, type Decision, type Preview } from './edits.ts'
+import './edits.css'
+
+export type EditSession = { source: Plan; day: number; cloud: boolean; text: string; selected?: string }
+type Props = {
+  session: EditSession
+  onClose: () => void
+  onDraft: (s: string) => void
+  onApply: (p: Preview) => void
+  onMinimize: () => void
+}
+type Answer = { intent?: Intent; origin: string; error?: string }
+async function interpret(session: EditSession, signal: AbortSignal): Promise<Answer> {
+  const { text, cloud } = session
+  const local = 'On device'
+  if (multipleEdits(text) || /\b(?:don't|do not|never|except)\b/i.test(text))
+    return {
+      origin: local,
+      error: 'Let’s do one change at a time. Which stop would you like to edit first?',
+    }
+  if (priceRequest(text))
+    return {
+      origin: local,
+      error:
+        'I don’t have verified prices to compare. You can enter an estimate like “Set stop 2 to $12 per person”.',
+    }
+  let origin = local
+  const parsed = localIntent(text)
+  if (cloud && validEditRequest({ edit: true, text })) {
+    try {
+      const { intent, provider } = await readEdit(text, signal)
+      // An explicit day, time or action understood locally cannot disappear in transit.
+      if (
+        intent.action !== 'clarify' &&
+        (!parsed ||
+          (intent.action === parsed.action &&
+            (!parsed.day || intent.day) &&
+            (!parsed.to || intent.to) &&
+            (!parsed.time || intent.time) &&
+            (!parsed.target || intent.target)))
+      ) {
+        return {
+          intent: parsed
+            ? {
+                ...intent,
+                day: parsed.day,
+                to: parsed.to,
+                time: parsed.time,
+                value: ['price', 'duration'].includes(parsed.action) ? parsed.value : intent.value,
+              }
+            : intent,
+          origin: provider,
+        }
+      }
+      origin = 'On device · AI unsure'
+    } catch {
+      origin = 'On device · AI unavailable'
+    }
+  } else if (cloud) origin = 'Kept on device'
+  return { origin, intent: parsed }
+}
+function decide(session: EditSession, answer: Answer, choices: Choices): Decision {
+  const { intent, error } = answer
+  if (!intent)
+    return {
+      kind: 'question',
+      options: [],
+      message:
+        error ??
+        'I’m not sure which part to change. Try naming one stop and a new time, like “Move stop 2 to 4 pm”.',
+    }
+  const { source, day, selected } = session
+  const pick = { ...choices }
+  if (
+    selected &&
+    pick.index === undefined &&
+    !intent.day &&
+    /^(?:it|that|this|this stop|that stop|the selected stop)$/i.test(intent.target)
+  ) {
+    const hits = source.days[day]?.stops.flatMap((a, i) => (a.id === selected ? [i] : [])) ?? []
+    if (hits.length === 1) pick.index = hits[0]
+  }
+  return resolveEdit(source, day, intent, pick)
+}
+
+export function TripAssistant({ session, onClose, onDraft, onApply, onMinimize }: Props) {
+  const { source, day, text } = session
+  const [result, setResult] = useState<Answer>()
+  const [picks, setPicks] = useState<Choices[]>([{}])
+  const scroll = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!text) return
+    const controller = new AbortController()
+    interpret(session, controller.signal).then((answer) => {
+      if (!controller.signal.aborted) setResult(answer)
+    })
+    return () => controller.abort()
+  }, [session, text])
+  useLayoutEffect(() => {
+    if (scroll.current) {
+      scroll.current.scrollTop = 0
+      scroll.current.focus({ preventScroll: true })
+    }
+  }, [result, picks])
+  const decision = result && decide(session, result, picks.at(-1)!)
+  const count = source.days[day]?.stops.length ?? 0
+  const examples = [
+    ...(count
+      ? ['Move stop 1 to 10:30 am', 'Replace the last stop with a café', 'Make stop 1 45 minutes']
+      : []),
+    ...(count > 1
+      ? ['Swap stops 1 and 2', 'Make day ' + day + ' less busy', 'Reduce walking on day ' + day]
+      : []),
+    'Add a café on day ' + day + ' at 3 pm',
+    ...(source.profile.days! > 1 ? ['Stay at The Langham for night 1'] : []),
+  ]
+  return (
+    <>
+      <div className="trip-top assistant-head">
+        <button className="icon" aria-label="Back to trip" onClick={onClose}>
+          <ChevronLeft size={20} />
+        </button>
+        <strong>
+          <Sparkles size={16} />
+          Trip assistant
+        </strong>
+        <button className="icon" aria-label="Minimize planner" onClick={onMinimize}>
+          <Minus size={18} />
+        </button>
+      </div>
+      <div className="trip-scroll assistant-body" ref={scroll} tabIndex={-1} aria-live="polite">
+        {!text ? (
+          <>
+            <h2>What would you like to change?</h2>
+            <p>Pick an example or write your own. I’ll show you the change before applying it.</p>
+            <div className="edit-options">
+              {examples.map((s) => (
+                <button key={s} onClick={() => onDraft(s)}>
+                  {s}
+                  <ArrowUpLeft size={16} />
+                </button>
+              ))}
+            </div>
+            <p className="trip-small">
+              I use the day you’re viewing unless you name another.{' '}
+              {session.cloud
+                ? 'Only your request goes to AI. Your saved trip stays here.'
+                : 'These examples work on this device.'}
+            </p>
+          </>
+        ) : (
+          <>
+            <button className="edit-prompt" aria-label="Revise my message" onClick={() => onDraft(text)}>
+              {text}
+              <Pencil size={13} />
+            </button>
+            <div className="edit-by">
+              <Sparkles size={15} />
+              {result?.origin ?? 'Checking your request…'}
+            </div>
+            {decision?.kind === 'question' && (
+              <>
+                <h2>{decision.message}</h2>
+                <div className="edit-options">
+                  {decision.options.map(({ label, detail, pick }, i) => (
+                    <button
+                      key={i}
+                      onClick={() => setPicks((list) => [...list, { ...list.at(-1), ...pick }])}
+                    >
+                      <span>
+                        {label}
+                        {detail && <em>{detail}</em>}
+                      </span>
+                      <ChevronRight size={16} />
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {decision?.kind === 'preview' && (
+              <>
+                <h2>{decision.title}</h2>
+                <div className="edit-scope">{decision.scope}</div>
+                <div className="edit-diff">
+                  <div>
+                    <em>Now</em>
+                    {decision.before}
+                  </div>
+                  <ArrowDown size={16} />
+                  <div>
+                    <em>Proposed</em>
+                    {decision.after}
+                  </div>
+                </div>
+                {decision.warnings.map((s, i) => (
+                  <p className="edit-warning" key={i}>
+                    <TriangleAlert size={16} />
+                    {s}
+                  </p>
+                ))}
+                {decision.notes.map((note, i) => (
+                  <p key={i}>{note}</p>
+                ))}
+                <p className="trip-small">
+                  {decision.hotel
+                    ? 'Other nights stay as planned.'
+                    : 'Everything else stays in your trip.'}{' '}
+                  You can undo this change.
+                </p>
+              </>
+            )}
+            {picks.length > 1 && (
+              <button className="text-action" onClick={() => setPicks((t) => t.slice(0, -1))}>
+                Choose again
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      <div className="edit-actions">
+        <button onClick={onClose}>Cancel</button>
+        {decision?.kind === 'preview' && decision.warnings.length > 0 && (
+          <button
+            className="edit-caution"
+            aria-label="Show warnings"
+            onClick={() =>
+              scroll.current?.querySelector('.edit-warning')?.scrollIntoView({ block: 'center' })
+            }
+          >
+            <TriangleAlert size={17} />
+            {decision.warnings.length}
+          </button>
+        )}
+        {decision?.kind === 'preview' ? (
+          <button className="primary" onClick={() => onApply(decision)}>
+            <Check size={17} />
+            Apply change
+          </button>
+        ) : decision || !text ? (
+          <button className="primary" onClick={() => onDraft(text)}>
+            {text ? 'Edit request' : 'Write a request'}
+          </button>
+        ) : null}
+      </div>
+    </>
+  )
+}
