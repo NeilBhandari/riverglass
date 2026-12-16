@@ -435,7 +435,20 @@ button.start-trip:hover,
     top: 14px;
   }
 }
+.sky-actions .enter .short-label {
+  display: none;
+}
 @media (max-width: 575px) {
+  .sky-actions:has(.start-trip) .enter .short-label {
+    display: inline;
+  }
+  .sky-actions:has(.start-trip) .enter {
+    padding: 0 10px;
+    gap: 5px;
+    height: 39px;
+    font-size: 13px;
+  }
+
   .skyline .start-trip {
     padding: 0 13px;
     gap: 6px;
@@ -443,11 +456,10 @@ button.start-trip:hover,
     height: 39px;
   }
   main:not(.planning) .sky-actions .sky-about,
-  .sky-actions:has(.start-trip) .enter span,
+  .sky-actions:has(.start-trip) .enter .long-label,
   .top-right .start-trip span {
     display: none;
   }
-  .sky-actions:has(.start-trip) .enter,
   .top-right button.start-trip {
     width: 39px;
     height: 39px;
@@ -455,6 +467,16 @@ button.start-trip:hover,
   }
   .top-right {
     gap: 6px;
+  }
+}
+@media (max-width: 386px) {
+  .sky-actions .start-trip svg {
+    display: none;
+  }
+}
+@media (max-width: 343px) {
+  .sky-actions:has(.start-trip) .enter svg {
+    display: none;
   }
 }
 @media (max-width: 365px) {

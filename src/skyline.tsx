@@ -26,7 +26,8 @@ export function Presets({ hour, adjust }: LightProps) {
 }
 function Timebar({ hour, adjust }: LightProps) {
   const minutes = Math.round(hour * 60)
-  const label = (Math.floor(minutes / 60) % 12 || 12) + ':' + String(minutes % 60).padStart(2, '0') + ' PM'
+  const label =
+    (Math.floor(minutes / 60) % 12 || 12) + ':' + String(minutes % 60).padStart(2, '0') + ' PM'
   return (
     <div className="timebar" role="group" aria-label="Simulated lighting">
       <output htmlFor="light-range" aria-live="off">
@@ -99,7 +100,8 @@ export function Skyline({ plan, logo, index, go, about, hour, adjust }: Props) {
         </button>
         <button className="enter" aria-label="Explore map" title="Explore map" onClick={() => go(-1)}>
           <Map size={17} />
-          <span>Explore map</span>
+          <span className="long-label">Explore map</span>
+          <span className="short-label">Map</span>
         </button>
         {plan}
       </div>

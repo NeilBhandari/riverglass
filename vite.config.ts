@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { overviewAssets, overviewPlugin } from './scripts/overview-assets.mjs'
 import { walkAssets, walkPlugin } from './scripts/walk-assets.mjs'
 import { env } from 'node:process'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -13,6 +14,7 @@ export default defineConfig(({ mode }) => {
     throw new Error('RIVERGLASS_API_ORIGIN must be a public HTTPS origin with no path or credentials.')
   const offline = mode === 'production'
   const walks = walkAssets(offline)
+  const overview = overviewAssets(offline)
   const folder = 'public/riverglass-tiles/'
   const tiles = offline
     ? Object.fromEntries(
@@ -34,13 +36,15 @@ export default defineConfig(({ mode }) => {
     },
     publicDir: offline ? false : 'public',
     define: {
+      __OVERVIEW_INDEX__: JSON.stringify(overview.index),
+      __OVERVIEW_OFFLINE__: JSON.stringify(overview.embedded),
       __WALK_INDEX__: JSON.stringify(walks.index),
       __WALK_EMBEDDED__: JSON.stringify(walks.embedded),
       __RIVERGLASS_OFFLINE__: JSON.stringify(tiles),
       'import.meta.env.RIVERGLASS_API_ORIGIN': JSON.stringify(webOrigin(host)),
     },
     base: './',
-    plugins: [walkPlugin(walks, offline), viteSingleFile()],
+    plugins: [overviewPlugin(overview, offline), walkPlugin(walks, offline), viteSingleFile()],
     server: {
       fs: {
         deny: [

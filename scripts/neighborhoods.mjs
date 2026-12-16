@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { createPlan, setDay, schedule } from '../src/itinerary.ts'
 import { routeTrack, along } from '../src/routeTrack.ts'
+import { overviewAt } from '../src/overview.ts'
 import { tileAt } from '../src/tileStream.ts'
 import { neighborhoods } from '../src/district.ts'
 import { serveTile } from './static-tile.mjs'
@@ -36,6 +37,7 @@ const twoDays = setDay(
 )
 const [leg] = routeTrack(schedule(plan, 1))
 const end = along(leg, 1)
+const area = overviewAt(end, 1200)
 const key = tileAt(end, neighborhoods.size)
 const blocked = neighborhoods.tiles[key].file
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-webgl'] })
@@ -68,6 +70,8 @@ async function check(width, height) {
   const late = new Promise((resolve) => {
     releaseLate = resolve
   })
+  let overviewReads = 0,
+    held = 0
   let waiting = false,
     unblocked = false
   page.setDefaultTimeout(18000)
@@ -79,6 +83,14 @@ async function check(width, height) {
       return route.fulfill({ json: { providers: [] } })
     }
     if (url === sandboxOrigin + '/') return route.fulfill({ contentType: 'text/html', body: html })
+    if (url.startsWith(sandboxOrigin + '/riverglass-overview/')) {
+      overviewReads++
+      if (!unblocked && url.startsWith(sandboxOrigin + '/riverglass-overview/' + area + '-')) {
+        held++
+        await gate
+        return route.fulfill({ status: 503, body: 'No overview' })
+      }
+    }
     if (url === sandboxOrigin + '/riverglass-tiles/' + blocked && !unblocked) {
       waiting = true
       await gate
@@ -117,6 +129,7 @@ async function check(width, height) {
     await page.goto(sandboxOrigin + '/')
     await page.waitForFunction(() => window.metrics?.frames > 4)
     assert.equal((await stats()).loaded, 0)
+    assert.equal(overviewReads, 0)
     assert.equal(walkCount, 0, 'saved plan stays lazy')
     await btn('My trip').click()
     await page.waitForFunction(() => window.metrics.walking.requests > 0)
@@ -153,19 +166,23 @@ async function check(width, height) {
             frames: window.metrics.frames - start,
             point: window.metrics.routePoint,
             ready: window.metrics.neighborhoods.ready,
+            areas: window.metrics.overview.ready,
           }),
         ),
       )
     })
     assert.equal(seek.frames, 1)
     assert.ok(!seek.ready.includes(key))
+    assert.ok(!seek.areas.includes(area))
     assert.ok(Math.hypot(seek.point[0] - end[0], seek.point[1] - end[1]) < 0.4)
     await page.waitForTimeout(300)
-    assert.ok(waiting)
+    assert.ok(waiting && held > 0)
     await shot('Awaiting-tile')
     unblocked = true
     release()
-    await page.waitForFunction(() => window.metrics.neighborhoods.failed === 1)
+    await page.waitForFunction(
+      () => window.metrics.neighborhoods.failed === 1 && window.metrics.overview.failed === 1,
+    )
     await btn('Start').click()
     await page.waitForFunction(
       (k) => window.metrics.neighborhoods.ready.includes(k),
@@ -184,7 +201,13 @@ async function check(width, height) {
       await page.getByRole('heading', { name, exact: true }).waitFor()
       await page.waitForFunction(() => {
         const n = window.metrics.neighborhoods
-        return n.ready.includes(n.center) && n.loading === 0
+        const region = window.metrics.overview
+        return (
+          n.ready.includes(n.center) &&
+          n.loading === 0 &&
+          region.loading === 0 &&
+          (region.center === '0_0' || region.ready.includes(region.center))
+        )
       })
     }
     await shot('Gold-Coast')
@@ -199,6 +222,8 @@ async function check(width, height) {
     assert.equal(await page.locator('.rows .item').count(), 96)
     await search.fill('Union Park')
     assert.ok((await page.locator('.rows .item').first().innerText()).startsWith('Union Park'))
+    const regions = await page.evaluate(() => window.metrics.overview)
+    assert.ok(regions.peak <= (mobile ? 6 : 8) && regions.released > 0 && regions.failed === 0)
     const final = await stats()
     assert.ok(final.peak <= 9 && final.released > 0)
     assert.deepEqual(errors, [])

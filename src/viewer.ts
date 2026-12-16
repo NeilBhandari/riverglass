@@ -142,6 +142,7 @@ export function view(
     first = 0,
     transition: gsap.core.Tween | undefined,
     tour: gsap.core.Tween | undefined
+  let navigated = false
   const clock = { t: 0 }
   const overviewHeight = (range: number) => {
     const high = mobile()
@@ -164,6 +165,7 @@ export function view(
   }
   function move(target: T.Vector3, r: number, phi: number, theta: number, animate = true, fov = 37) {
     transition?.kill()
+    navigated = false
     const startFov = camera.fov
     const start = controls.target.clone(),
       s = new T.Spherical().setFromVector3(camera.position.clone().sub(start))
@@ -313,6 +315,7 @@ export function view(
   function zoom(mult: number) {
     if (active || !controls.enabled) return
     transition?.kill()
+    navigated = true
     const to = clamp(controls.getDistance() * mult, controls.minDistance, controls.maxDistance)
     const v = { r: controls.getDistance() },
       p = controls.getPolarAngle(),
@@ -340,10 +343,26 @@ export function view(
     hover = ''
     model.highlight(undefined, false)
   }
+  // OrbitControls listens in the bubble phase. Complete any camera flight
+  // before it receives the first finger, even during the map entrance.
+  let interrupted = false
+  function beforeTouch(e: PointerEvent) {
+    interrupted = false
+    if (e.pointerType !== 'touch' || active || controls.enabled) return
+    interrupted = true
+    transition?.progress(1)
+  }
+  // The canvas handles taps on pointerup. Suppress native swipe inertia
+  // here only, so a following button tap isn't swallowed by a fling.
+  function ownCanvasGesture(e: TouchEvent) {
+    if (e.cancelable) e.preventDefault()
+  }
+  canvas.addEventListener('touchstart', ownCanvasGesture, { passive: false })
+  canvas.addEventListener('pointerdown', beforeTouch, true)
   canvas.onpointerdown = (e) => {
     if (active || !controls.enabled) return
     transition?.kill()
-    if (e.isPrimary && e.button === 0) start = [e.clientX, e.clientY]
+    if (!interrupted && e.isPrimary && e.button === 0) start = [e.clientX, e.clientY]
     else start = undefined
     unhover()
   }
@@ -379,6 +398,12 @@ export function view(
     start = undefined
   }
   canvas.onpointermove = (e) => {
+    // A drag that ends near its starting point is still a drag. In
+    // particular, lifting one finger after a pinch must never select a pin.
+    if (e.buttons && (!start || Math.hypot(start[0] - e.clientX, start[1] - e.clientY) >= 5)) {
+      start = undefined
+      navigated = true
+    }
     if (active || !controls.enabled || e.buttons || e.pointerType !== 'mouse') return
     const b = pick(e.clientX, e.clientY)
     canvas.style.cursor = b ? 'pointer' : 'grab'
@@ -507,9 +532,11 @@ export function view(
   })
   observer.observe(host)
   const metrics = {
+    camera: { x: 0, z: 0, range: 0, theta: 0, tilt: 0 },
     walking: walkStats,
     details: model.detail.stats,
     neighborhoods: model.neighborhoods.stats,
+    overview: model.neighborhoods.regions.stats,
     routePoint: [] as number[],
     routePixels: [] as number[],
     fps: 0,
@@ -519,6 +546,7 @@ export function view(
     markers: [] as number[][],
     frames: 0,
   }
+  let shadowRevision = 0
   let startMs = 0
   function draw(time: number) {
     const d = controls.target.clone()
@@ -526,6 +554,11 @@ export function view(
     camera.position.sub(d.sub(controls.target))
     controls.update()
     const range = controls.getDistance()
+    metrics.camera.x = controls.target.x
+    metrics.camera.z = controls.target.z
+    metrics.camera.range = range
+    metrics.camera.theta = controls.getAzimuthalAngle()
+    metrics.camera.tilt = controls.getPolarAngle()
     // Ease the orbit pivot back to the streets on zoom-in. A selected building
     // always keeps its own focus point, including after wheel or pinch input.
     if (!skyline && !active && overview && controls.enabled) {
@@ -539,6 +572,12 @@ export function view(
     fog.near = skyline ? range * 0.64 : Math.max(range * 0.82, range - 188)
     fog.far = fog.near + (skyline ? 890 : 705 + wide * 460)
     if (!reduced.matches) model.clock.value = time * 0.0005
+    model.neighborhoods.regions.update(
+      [controls.target.x, controls.target.z],
+      skyline ? Infinity : range,
+      tracked,
+      ahead,
+    )
     model.populate([controls.target.x, controls.target.z], skyline ? Infinity : range)
     model.neighborhoods.update(
       [controls.target.x, controls.target.z],
@@ -547,6 +586,12 @@ export function view(
       ahead,
     )
     model.neighborhoods.cull(camera, fog.far)
+    // Refresh the cached shadow once after a group of tile changes.
+    const revision = metrics.overview.loaded + metrics.neighborhoods.loaded
+    if (shadowRevision !== revision && !metrics.overview.loading && !metrics.neighborhoods.loading) {
+      shadowRevision = revision
+      renderer.shadowMap.needsUpdate = true
+    }
     model.detail.update(
       [controls.target.x, controls.target.z],
       skyline ? Infinity : range,
@@ -690,7 +735,13 @@ export function view(
       move(controls.target.clone(), controls.getDistance(), controls.getPolarAngle(), 0)
     },
     layout(closed: boolean, markers: Marker[], walk: boolean, planner = false, layer?: TripLayer) {
-      const refit = layer && layer.paths !== itinerary?.paths
+      // Keep the user's framing when a slow walk finishes for the same stops.
+      const sameStops =
+        itinerary &&
+        layer &&
+        itinerary.ids.length === layer.ids.length &&
+        itinerary.ids.every((id, i) => id === layer.ids[i])
+      const refit = layer && layer.paths !== itinerary?.paths && !(sameStops && navigated)
       itinerary = layer
       planning = planner
       pins = markers
@@ -713,6 +764,8 @@ export function view(
       tour?.kill()
       transition?.kill()
       observer.disconnect()
+      canvas.removeEventListener('touchstart', ownCanvasGesture)
+      canvas.removeEventListener('pointerdown', beforeTouch, true)
       controls.dispose()
       model.dispose()
       scene.traverse((o) => {

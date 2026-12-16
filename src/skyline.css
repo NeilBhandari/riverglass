@@ -371,7 +371,7 @@ button.location:hover {
   }
   .sky-name,
   .sky-actions {
-    top: 20px;
+    top: max(20px, calc(env(safe-area-inset-top, 0px) + 6px));
     height: 39px;
   }
   .sky-name {

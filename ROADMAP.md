@@ -4,12 +4,12 @@
 
 The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversational trip brief. It supports multiple hotels, mapped walking routes, price entry, on-device saving and reviewed conversational edits. It stays interactive while you explore the city.
 
-1. **Wider Chicago coverage.** The first 76 tiles cover about 22 km² in central Chicago. Measure startup and longer searches on physical phones, then split the remaining overview before adding further districts.
+1. **Wider Chicago coverage.** The first 76 tiles cover about 22 km² in central Chicago. Measure startup and longer searches on physical phones before adding further districts.
 2. **Trip portability.** Add a library of saved trips, validated import and export, and privacy-conscious sharing.
 
 ## Keeping routes usable as the map grows
 
-The current build loads the district overview and a small walking index first. Opening a day requests the sections needed by its walks. A Web Worker searches the directed street network across section boundaries. The original Valhalla table also loads in groups. Verified paths have cumulative distances and stay independent of both render tiles and the routing cache. A first route can need a download. Seeking on it needs no further routing requests.
+The initial load includes the riverfront, a sparse skyline, the place directory and a walking index. The camera and route request nearby overview sections separately from detailed building tiles. Opening a day requests the sections needed by its walks. A Web Worker searches the directed street network across section boundaries. The original Valhalla table also loads in groups. Verified paths have cumulative distances and stay independent of both render tiles and the routing cache. A first route can need a download. Seeking on it needs no further routing requests.
 
 The next expansion should measure how many sections a long search visits on slow connections. Compare route geometry against the full reference, especially at bridges and multi-level crossings. Keep gaps visible where the graph has no path. Continue to test jumps while destination detail is delayed or unavailable.
 
@@ -20,6 +20,7 @@ The next expansion should measure how many sections a long search visits on slow
 - [x] **2b. Skyline.** Add five camera views, adjustable light, an atmospheric sky, illuminated windows and street edges, river reflections and a one-click return to the map.
 - [x] **2c. Downtown expansion.** Cover 4.38 km², reduce detail at distance and check direct jumps between districts on desktop and mobile layouts.
 - [x] **2d. Neighborhoods.** Stream independent geographic tiles and verify route jumps through missing and delayed detail.
+- [x] **2e. City overview.** Stream terrain and building outlines in smaller areas. Check touch gestures in portrait and landscape.
 - [ ] **2e. Broader coverage.** Test on low-end phones and split the overview and pedestrian data.
 - [x] **3a. Discovery.** Provide map search, identity and polygon matching, hotel records, local bookmarks and missing-data handling.
 - [x] **3b. Local hotel sandbox.** Add date and guest controls, distance and test-total sorting, a sandbox-only Worker and automated tests with simulated provider responses.

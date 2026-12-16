@@ -59,6 +59,7 @@ npm run test:planner
 npm run test:itinerary
 npm run test:edits
 npm run test:routes
+npm run test:touch
 npm run build:domain
 npm run test:domain
 npm run test:neighborhoods
@@ -101,7 +102,7 @@ With `--planner`, the router also generates a table of walking paths between 274
 
 The first two commands after installation rebuild the original district and its Valhalla table. Skip those two to keep the bundled table. The remaining commands clip the regional file with an extra routing buffer of about 300 m, rebuild the model and preserve older stops by ID. The December 12, 2026 Chicago PBF had SHA-256 `733f1509fe6346430b63dd5283db7636dbf7b9ccd046abc09b55b7fd568f50be`. Both XML hashes are recorded in the expanded district file.
 
-The model includes streets for about 120 m beyond the building district. All nodes in the walk network stay within this rendered area. The graph connects 2,764 locations through 45,791 nodes and 106,994 directed links. [The on-device router](src/walkEngine.ts) uses A* when a trip extends beyond the original table, with a cache of 128 legs. It connects map points within 65 m of a reachable node and uses only shared OSM nodes for path connections. Street points can differ from entrances. The estimated times assume 1.32 m/s on level paths, 0.8 m/s on steps and 9 seconds at signals. The estimates omit current closures and accessibility checks. The overview loads up front. Roof detail and trees change with the camera and route.
+The model includes streets for about 120 m beyond the building district. All nodes in the walk network stay within this rendered area. The graph connects 2,764 locations through 45,791 nodes and 106,994 directed links. [The on-device router](src/walkEngine.ts) uses A* when a trip extends beyond the original table, with a cache of 128 legs. It connects map points within 65 m of a reachable node and uses only shared OSM nodes for path connections. Street points can differ from entrances. The estimated times assume 1.32 m/s on level paths, 0.8 m/s on steps and 9 seconds at signals. The estimates omit current closures and accessibility checks. The opening view carries a small base map. The rest of the overview follows the camera and route.
 
 ## Loading walking routes
 
@@ -113,9 +114,13 @@ The model includes streets for about 120 m beyond the building district. All nod
 
 ## Neighborhoods and direct jumps
 
-The overview keeps the original 1,318 buildings in detail, plus rotated bounding boxes for 10,841 additional buildings. [The directory](src/data/neighborhoods.json) maps them to 76 content-addressed cells, each 600 m on a side. A single building belongs to the cell containing its label point. The renderer swaps in detailed outlines, building parts and side paths after a tile finishes. Missing detail leaves the overview available.
+On touch screens, drag the skyline to orbit. Tap **Map** and drag one finger to pan. Pinch to zoom or slide two fingers together to orbit. Drag the exposed city while editing a day, or swipe inside the itinerary to scroll it. Tap a route or use the distance bar to recenter after exploring.
 
-[The loader](src/tileStream.ts) prioritizes the current route point, the point ahead and nearby cells. It limits work to two simultaneous requests and keeps up to nine detailed cells, with at most seven requested for the current view. The next frame can show a jump even if fetching detail fails. The hosted app fetches tiles from the same site. The self-contained HTML embeds compressed copies for offline use. Map attribution and the data export are available under About and controls.
+[The overview build](scripts/overview-assets.mjs) keeps the opening riverfront, water, major streets, bridges, 677 downtown buildings and 1,224 representative shapes on the initial page. The search directory retains all 12,159 buildings. The other 23 squares, 1.2 km on a side, carry smaller roads, trees, parks, 641 low-rise buildings and the remaining 9,617 simplified shapes. The browser starts with no overview requests on the opening skyline. The renderer keeps up to six surrounding sections on small or touch screens and eight on larger screens with a precise pointer.
+
+[The directory](src/data/neighborhoods.json) also maps 10,841 surrounding buildings to 76 detailed cells, each 600 m on a side. A building belongs to the cell containing its label point. The renderer swaps in detailed outlines, building parts and side paths after a tile finishes. Missing detail leaves the overview available. [The section checks](tests/overview.test.mjs) reassemble each building and compare street segments, parks and trees with the source data.
+
+[The loader](src/tileStream.ts) prioritizes the current route point, the point ahead and nearby cells. It allows two simultaneous requests per layer and keeps up to nine detailed cells, with at most seven requested for the current view. The next frame can show a jump even if fetching detail fails. The hosted app fetches tiles from the same site. The self-contained HTML embeds compressed copies for offline use. Map attribution and the data export are available under About and controls.
 
 [Neighborhood preview](qa/Gold-Coast.png) · [Mobile walking route](qa/Union-Park-390.png)
 

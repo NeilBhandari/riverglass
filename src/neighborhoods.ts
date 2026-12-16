@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { gunzipSync, strFromU8 } from 'fflate'
-import { buildings, neighborhoods } from './district.ts'
+import type { terrain } from './ground.ts'
+import { overviewIndex, loadOverview, decodeOverview, wantedOverview, overviewAt } from './overview.ts'
+import { buildings, neighborhoods, type ProxyShape } from './district.ts'
 import { height, type Building, type Polygon, type Volume } from './geo.ts'
 import { tileStream } from './tileStream.ts'
 
@@ -45,6 +47,7 @@ export function neighborhoodLayer(
   solids: Groups,
   extrude: Extrude,
   batch: Batch,
+  ground: ReturnType<typeof terrain>,
   redraw: () => void,
 ) {
   const { tiles, size } = neighborhoods
@@ -55,25 +58,121 @@ export function neighborhoodLayer(
   const pavement = new T.MeshBasicMaterial({ color: '#eeede6' })
   const matrix = new T.Matrix4()
   const tones = ['#c0cedb', '#dad6cd', '#b6c8d5', '#d0bcae', '#d8dcdc'].map((c) => new T.Color(c))
-  for (const [key, record] of Object.entries(tiles)) {
-    const { boxes } = record
-    if (!boxes.length) continue
-    const mesh = new T.InstancedMesh(cube, material, boxes.length)
-    mesh.userData.ids = boxes.map((b) => b[0])
-    boxes.forEach(([id, , , , , , , , x, z, width, depth, angle], i) => {
-      const h = height(buildings.get(id)!)
+  const scale = new T.Vector3()
+  function proxies(key: string, shapes: ProxyShape[]) {
+    const boxes = tiles[key].boxes
+    const mesh = new T.InstancedMesh(cube, material, shapes.length)
+    mesh.userData.ids = shapes.map(([i]) => boxes[i][0])
+    shapes.forEach(([i, x, z, width, depth, angle], n) => {
+      const h = height(buildings.get(boxes[i][0])!)
       matrix
         .makeRotationY(-angle)
-        .scale(new T.Vector3(width, h, depth))
+        .scale(scale.set(width, h, depth))
         .setPosition(x, h / 2, z)
-      mesh.setMatrixAt(i, matrix)
-      mesh.setColorAt(i, tones[i % tones.length])
+      mesh.setMatrixAt(n, matrix)
+      mesh.setColorAt(n, tones[i % tones.length])
     })
     mesh.computeBoundingSphere()
+    return mesh
+  }
+  for (const [key, record] of Object.entries(tiles)) {
+    if (!record.silhouette.length) continue
+    const mesh = proxies(key, record.silhouette)
     overview.set(key, mesh)
     scene.add(mesh)
     batches.push(mesh)
   }
+  const extras = new Map<string, T.InstancedMesh>()
+  const areas = new Map<string, { x: number; z: number; group: T.Group }>()
+  function detach(mesh: T.Mesh) {
+    const index = batches.indexOf(mesh)
+    if (index >= 0) batches.splice(index, 1)
+    mesh.removeFromParent()
+  }
+  function region(key: string, raw: Uint8Array) {
+    const group = new T.Group()
+    const blocks = new Map<string, T.InstancedMesh>()
+    const shapes: Groups = new Map()
+    const buildingsInArea: T.Mesh[] = []
+    let shown = false
+    let trees: { show: () => void; dispose: () => void } | undefined
+    function* assemble() {
+      const data = decodeOverview(key, raw)
+      yield
+      trees = yield* ground.prepare(data, group)
+      for (const [name, values] of Object.entries(data.blocks)) {
+        blocks.set(name, proxies(name, values))
+        yield
+      }
+      const groups: Groups = new Map()
+      const ids = data.infill.map(([id]) => id)
+      for (const [i, [id, rings]] of data.infill.entries()) {
+        shapes.set(id, extrude({ ...buildings.get(id)!, rings }, i, groups, []))
+        yield
+      }
+      for (const [name, parts] of groups) {
+        const mesh = batch(name, parts)
+        mesh.userData.ids = ids
+        group.add(mesh)
+        buildingsInArea.push(mesh)
+        yield
+      }
+    }
+    const job = assemble()
+    function step(until: number) {
+      do {
+        if (job.next().done) return true
+      } while (performance.now() < until)
+      return false
+    }
+    function show() {
+      shown = true
+      const [x, z] = key.split('_').map((n) => Number(n) * index.size)
+      areas.set(key, { x, z, group })
+      trees?.show()
+      scene.add(group)
+      for (const [name, mesh] of blocks) {
+        extras.set(name, mesh)
+        scene.add(mesh)
+        batches.push(mesh)
+      }
+      batches.push(...buildingsInArea)
+      for (const [id, list] of shapes) solids.set(id, list)
+      redraw()
+    }
+    function dispose() {
+      if (shown) {
+        areas.delete(key)
+        trees?.dispose()
+        for (const name of blocks.keys()) extras.delete(name)
+        for (const id of shapes.keys()) solids.delete(id)
+        redraw()
+      }
+      for (const mesh of blocks.values()) {
+        detach(mesh)
+        mesh.dispose()
+      }
+      for (const mesh of buildingsInArea) {
+        detach(mesh)
+        mesh.geometry.dispose()
+      }
+      group.removeFromParent()
+      group.traverse((o) => {
+        if (o instanceof T.Mesh || o instanceof T.Points) o.geometry.dispose()
+      })
+      for (const list of shapes.values()) for (const g of list) g.dispose()
+    }
+    return { show, step, dispose }
+  }
+  const index = overviewIndex!
+  const regions = tileStream(
+    index.sections,
+    index.size,
+    loadOverview,
+    region,
+    window.innerWidth <= 900 || matchMedia('(pointer: coarse)').matches ? 6 : 8,
+    { at: overviewAt, select: wantedOverview, budget: 2, wide: 0 },
+  )
   function prepare(key: string, data: Payload) {
     const { boxes } = tiles[key]
     if (!Array.isArray(data.paths) || data.paths.length % 4 || data.buildings.length !== boxes.length)
@@ -160,9 +259,7 @@ export function neighborhoodLayer(
         redraw()
       }
       for (const mesh of objects) {
-        const index = batches.indexOf(mesh)
-        if (index >= 0) batches.splice(index, 1)
-        scene.remove(mesh)
+        detach(mesh)
         mesh.geometry.dispose()
       }
       for (const list of shapes.values()) for (const g of list) g.dispose()
@@ -183,20 +280,29 @@ export function neighborhoodLayer(
   function cull(camera: T.Camera, far: number) {
     camera.getWorldDirection(direction)
     const p = camera.position
+    for (const { x, z, group } of areas.values()) {
+      const depth = (x - p.x) * direction.x + (z - p.z) * direction.z - p.y * direction.y
+      const visible = depth < far + 1100 && depth > -1100
+      for (const mesh of group.children) mesh.visible = visible
+    }
     for (const cell of cells) {
       const depth =
         (cell.x - p.x) * direction.x + (cell.z - p.z) * direction.z + (100 - p.y) * direction.y
       const visible = depth < far + 570 && depth > -570
       const proxy = overview.get(cell.key)
+      const extra = extras.get(cell.key)
       const detailed = live.get(cell.key)
+      if (extra) extra.visible = visible && !detailed
       if (proxy) proxy.visible = visible && !detailed
       if (detailed) for (const mesh of detailed) mesh.visible = visible
     }
   }
   return {
     ...stream,
+    regions,
     cull,
     dispose() {
+      regions.dispose()
       stream.dispose()
       for (const mesh of overview.values()) {
         scene.remove(mesh)

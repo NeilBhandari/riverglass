@@ -9,6 +9,7 @@ import london from './data/london.jpg'
 import wrigley from './data/wrigley.jpg'
 import tribune from './data/tribune.jpg'
 import { stops, city, neighborhoods } from './district.ts'
+import { exportOverview } from './overview.ts'
 import { exportTiles } from './neighborhoods.ts'
 import { walk } from './walk.ts'
 function downloadData() {
@@ -19,6 +20,7 @@ function downloadData() {
     walk,
     walkingNetwork: exportNetwork(),
     neighborhoods,
+    overview: exportOverview(),
     detail: exportTiles(),
   })
   const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }))
@@ -62,8 +64,9 @@ export function Credits({ close }: { close: () => void }) {
           weather.
         </p>
         <p>
-          On the map, drag to pan, right-drag to orbit and scroll to zoom. On a touch screen, pinch or
-          rotate with two fingers. Select any building to see its map record.
+          On the map, drag one finger to move around, pinch to zoom or slide two fingers together to
+          orbit. Tap a building to see its map record. With a mouse, drag to pan, right-drag to orbit and
+          scroll to zoom.
         </p>
         <p>
           With the map focused, use arrow keys to pan, Shift with arrows to orbit, and + or − to zoom.

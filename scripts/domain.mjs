@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { build } from 'vite'
 import { readdirSync, readFileSync, renameSync } from 'node:fs'
 
@@ -5,7 +6,12 @@ import { readdirSync, readFileSync, renameSync } from 'node:fs'
 // This command never deploys or writes to the portfolio itself.
 await build({ mode: 'domain', build: { outDir: 'dist-domain' } })
 const files = readdirSync('dist-domain')
-if (files.length !== 3 || !files.includes('index.html') || !files.includes('riverglass-tiles'))
+if (
+  files.length !== 4 ||
+  !['index.html', 'riverglass-tiles', 'riverglass-walk', 'riverglass-overview'].every((f) =>
+    files.includes(f),
+  )
+)
   throw Error('Unexpected domain assets.')
 const manifest = JSON.parse(readFileSync('src/data/neighborhoods.json', 'utf8'))
 const expected = Object.values(manifest.tiles)
@@ -17,6 +23,18 @@ for (const { file, bytes } of expected) {
     readFileSync('dist-domain/riverglass-tiles/' + file).length !== bytes
   )
     throw Error('Invalid detail asset')
+}
+const overview = readdirSync('dist-domain/riverglass-overview')
+if (!overview.length) throw Error('No overview sections')
+for (const name of overview) {
+  const data = readFileSync('dist-domain/riverglass-overview/' + name)
+  const hash = createHash('sha256').update(data).digest('hex').slice(0, 16)
+  if (
+    !/^-?\d+_-?\d+-[0-9a-f]{16}\.bin$/.test(name) ||
+    data.length > 128 * 1024 ||
+    !name.endsWith('-' + hash + '.bin')
+  )
+    throw Error('Invalid overview asset')
 }
 const walkFiles = readdirSync('dist-domain/riverglass-walk')
 if (

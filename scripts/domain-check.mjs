@@ -76,7 +76,10 @@ try {
     await page.route('**/*', async (route) => {
       const r = route.request()
       if (r.url() === base) return route.fulfill({ contentType: 'text/html;charset=utf-8', body: html })
-      if (r.url().startsWith(siteOrigin + '/riverglass-walk/')) {
+      if (
+        r.url().startsWith(siteOrigin + '/riverglass-walk/') ||
+        r.url().startsWith(siteOrigin + '/riverglass-overview/')
+      ) {
         assert.equal(r.method(), 'GET')
         const response = await local.fetch(r.url())
         assert.equal(response.status, 200)

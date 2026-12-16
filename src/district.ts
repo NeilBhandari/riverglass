@@ -4,8 +4,15 @@ import { projection, type City, type Place } from './geo.ts'
 export const city = data as unknown as City
 export const { local, world } = projection(city.origin)
 export const buildings = new Map(city.buildings.map((b) => [b.id, b]))
-// Each compact record carries OSM identity, a label point and a rotated
-// bounding box. Detailed rings and setbacks stay in the individual tile.
+// Keep identities and label points searchable while geometry loads.
+export type ProxyShape = [
+  index: number,
+  x: number,
+  z: number,
+  width: number,
+  depth: number,
+  angle: number,
+]
 type Block = [
   id: string,
   name: string,
@@ -15,17 +22,12 @@ type Block = [
   lat: number,
   height: number | null,
   levels: number | null,
-  x: number,
-  z: number,
-  width: number,
-  depth: number,
-  angle: number,
 ]
 export const neighborhoods = directory as unknown as {
   sha256: string
   size: number
   links: Record<string, string>
-  tiles: Record<string, { file: string; bytes: number; boxes: Block[] }>
+  tiles: Record<string, { file: string; bytes: number; boxes: Block[]; silhouette: ProxyShape[] }>
 }
 export const placesByBuilding = new Map<string, Place[]>()
 for (const { boxes } of Object.values(neighborhoods.tiles)) {

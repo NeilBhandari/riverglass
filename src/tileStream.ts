@@ -44,6 +44,7 @@ export function tileStream<T>(
   fetchTile: (file: string, signal: AbortSignal) => Promise<T>,
   prepare: (key: string, raw: T) => Job,
   limit = 9,
+  strategy = { at: tileAt, select: wantedTiles, budget: 3, wide: 1640 },
 ) {
   const stats = {
     resident: 0,
@@ -89,19 +90,20 @@ export function tileStream<T>(
   function update(center: Point, range: number, current?: Point, ahead?: Point) {
     if (closed) return
     const id =
-      range >= 1640
+      strategy.wide > 0 && range >= strategy.wide
         ? 'wide'
         : [
+            strategy.at(center, size),
             Math.floor(center[0] / 50),
             Math.floor(center[1] / 50),
             Math.floor(range / 100),
-            current && tileAt(current, size),
-            ahead && tileAt(ahead, size),
+            current && strategy.at(current, size),
+            ahead && strategy.at(ahead, size),
           ].join('|')
     if (id !== last) {
       last = id
-      stats.center = tileAt(center, size)
-      wanted = wantedTiles(sources, size, center, range, current, ahead).slice(0, limit)
+      stats.center = strategy.at(center, size)
+      wanted = strategy.select(sources, size, center, range, current, ahead).slice(0, limit)
       for (const k of active.keys()) if (!wanted.includes(k)) cancel(k)
       for (const k of wanted) {
         const entry = cache.get(k)
@@ -131,7 +133,7 @@ export function tileStream<T>(
       const flight = active.get(key)
       if (!flight?.job) continue
       try {
-        if (!flight.job.step(performance.now() + 3)) break
+        if (!flight.job.step(performance.now() + strategy.budget)) break
         if (cache.size >= limit) release(cache.keys().next().value!)
         flight.job.show()
         cache.set(key, flight.job)

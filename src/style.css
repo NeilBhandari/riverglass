@@ -50,6 +50,9 @@ canvas {
   outline-offset: -4px;
   cursor: grab;
   touch-action: none;
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+  user-select: none;
 }
 canvas:active {
   cursor: grabbing !important;
@@ -63,6 +66,7 @@ input {
   min-width: 0;
 }
 button {
+  touch-action: manipulation;
   cursor: pointer;
   padding: 0;
   transition:
@@ -892,9 +896,9 @@ pre {
     height: 46px;
   }
   .top-right {
-    top: 12px;
-    right: 12px;
-    left: 12px;
+    top: max(12px, calc(env(safe-area-inset-top, 0px) + 4px));
+    right: max(12px, env(safe-area-inset-right, 0px));
+    left: max(12px, env(safe-area-inset-left, 0px));
     gap: 8px;
     justify-content: flex-end;
   }
