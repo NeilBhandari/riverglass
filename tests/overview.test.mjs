@@ -2,20 +2,21 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
-import { city, local, neighborhoods } from '../src/district.ts'
+import { city, local, neighborhoods, expandDirectory } from '../src/district.ts'
 import { overviewAt, wantedOverview } from '../src/overview.ts'
-import { overviewAssets } from '../scripts/overview-assets.mjs'
+import { overviewAssets, compactDirectory } from '../scripts/overview-assets.mjs'
 
 const { city: base, directory, files, index, embedded } = overviewAssets(true)
 const parts = [...files].map(([file, bytes]) => ({ file, bytes, ...JSON.parse(gunzipSync(bytes)) }))
 
 test('opening geometry and compressed sections retain every building and lookup record once', () => {
   assert.equal(index.size, 1200)
-  assert.equal(files.size, 23)
+  assert.equal(files.size, 52)
   assert.equal(index.sections['0_0'], undefined)
   assert.ok(base.buildings.filter((b) => b.rings.length).length < city.buildings.length * 0.6)
   assert.deepEqual(base.places, city.places)
   assert.deepEqual(directory.links, neighborhoods.links)
+  assert.deepEqual(expandDirectory(JSON.parse(JSON.stringify(compactDirectory(directory)))), directory)
   const buildings = new Map(base.buildings.map((b) => [b.id, structuredClone(b)]))
   const shapes = Object.fromEntries(
     Object.entries(directory.tiles).map(([k, t]) => [k, [...t.silhouette]]),

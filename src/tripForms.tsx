@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -11,7 +11,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { after } from '../shared/stay.ts'
-import { getItem, hotels, landmarkNames, readSaved, results, type Item } from './discovery.ts'
+import { getItem, hotels, landmarkNames, readSaved, searchIds, type Item } from './discovery.ts'
 import {
   category,
   clock,
@@ -127,12 +127,11 @@ export function Finder({
   const food = (x: Item) => ['restaurant', 'cafe'].includes(x.kind)
   const matches = (x: Item) =>
     norm([x.name, x.kind, x.building?.address, category(x)].join(' ')).includes(q)
+  const ids = useMemo(() => (!hotel && q ? searchIds(q, category) : []), [hotel, q])
   const list = hotel
     ? hotels.filter(matches)
     : q
-      ? results('')
-          .filter((x) => x.kind !== 'hotel' && matches(x))
-          .sort((a, b) => Number(norm(b.name).startsWith(q)) - Number(norm(a.name).startsWith(q)))
+      ? ids.slice(0, pageSize).map(getItem)
       : tab === 'Saved'
         ? saved.map(getItem).filter((x) => x.kind !== 'hotel')
         : suggestions.filter((x) => (tab === 'Food' ? food(x) : !food(x)))
@@ -204,7 +203,7 @@ export function Finder({
           <Plus size={16} />
         </button>
       ))}
-      {list.length > pageSize && (
+      {Math.max(ids.length, list.length) > pageSize && (
         <button type="button" className="pick-line" onClick={() => setPageSize((n) => n + 48)}>
           Show more places
         </button>

@@ -1,6 +1,6 @@
 import { gunzipSync, strFromU8 } from 'fflate'
 import type { Point } from './geo.ts'
-import { roadRouter } from './roadRouting.ts'
+import { roadRouter, expandRoads } from './roadRouting.ts'
 import { railRouter } from './railRouting.ts'
 import { decode } from './walkRow.ts'
 
@@ -82,6 +82,9 @@ type Block = ReturnType<typeof section>
 // to one leg. Route coordinates are copied before releasing its working set.
 export function walkEngine(index: WalkIndex, read: Read) {
   const core = new Map(index.ids.map((id, i) => [id, i]))
+  // Retain compressed sections separately. A long trip can revisit its
+  // first neighborhoods for station access after the decoded LRU has moved on.
+  const compressed = new Lru<Uint8Array>(24)
   const blocks = new Lru<Block>(8),
     groups = new Lru<string[]>(4),
     rows = new Lru<Row>(12)
@@ -100,6 +103,7 @@ export function walkEngine(index: WalkIndex, read: Read) {
   async function street(start: number, end: number, signal: AbortSignal): Promise<Walk | undefined> {
     if (start === end) return zeroWalk
     const open = new Map<number, Block>()
+    const pending = new Map<number, Promise<Block | undefined>>()
     async function obtain(id: number) {
       const cell = id >>> 16
       const cached = blocks.get(cell)
@@ -107,9 +111,10 @@ export function walkEngine(index: WalkIndex, read: Read) {
         open.set(cell, cached)
         return cached
       }
-      const raw = await read(index.cells[cell], signal)
+      const raw = compressed.get(cell) ?? (await read(index.cells[cell], signal))
       signal.throwIfAborted()
       const b = blocks.set(cell, section(unpack(raw)))
+      compressed.set(cell, raw)
       open.set(cell, b)
       return b
     }
@@ -151,16 +156,48 @@ export function walkEngine(index: WalkIndex, read: Read) {
       scores[k] = score
       return top
     }
-    push(start, distance(a.xy[2 * (start & 65535)] - dx, a.xy[2 * (start & 65535) + 1] - dy))
+    const span = distance(a.xy[2 * (start & 65535)] - dx, a.xy[2 * (start & 65535) + 1] - dy)
+    // Overlap network round trips on long walks. Only consider cells that
+    // have already reached the A* frontier within 200 m of the best score.
+    // A failed speculative read must not invalidate an unrelated path.
+    async function crossing(id: number, score: number) {
+      const cell = id >>> 16
+      const requested = pending.get(cell)
+      pending.delete(cell)
+      const needed = requested ?? obtain(id)
+      if (span >= 3000 && !signal.aborted) {
+        for (let j = 1; j <= size && pending.size < 2; j++) {
+          const candidate = heap[j],
+            other = candidate >>> 16
+          if (other === cell || scores[j] > score + 200 || scores[j] >= (best.get(end) ?? Infinity))
+            continue
+          if (!open.has(other) && !pending.has(other) && !compressed.items.has(other)) {
+            pending.set(
+              other,
+              obtain(candidate).then(
+                (block) => {
+                  pending.delete(other)
+                  return block
+                },
+                () => undefined,
+              ),
+            )
+          }
+        }
+      }
+      const block = await needed
+      signal.throwIfAborted()
+      if (!block) throw Error('Street section unavailable')
+      return block
+    }
+    push(start, span)
     while (size) {
       const score = scores[1],
         i = pop(),
         cell = i >>> 16,
         v = i & 65535
       if (i === end) break
-      // A boundary does not truncate an A* search. Fetch the next cell only
-      // when its node wins the minimum-cost queue.
-      const block = open.get(cell) ?? (await obtain(i))
+      const block = open.get(cell) ?? (await crossing(i, score))
       const x = block.xy[v * 2],
         y = block.xy[v * 2 + 1],
         base = best.get(i)!
@@ -225,7 +262,7 @@ export function walkEngine(index: WalkIndex, read: Read) {
         if (!rail) rail = railRouter(unpack(await read(index.modes.rail, signal)), street)
         return rail(a, b, index.anchors[from], index.anchors[to], date, departure, signal)
       }
-      if (!road) road = roadRouter(unpack(await read(index.modes.roads, signal)))
+      if (!road) road = roadRouter(expandRoads(unpack(await read(index.modes.roads, signal))))
       return road(a, b, mode)
     }
     const i = core.get(from),

@@ -96,6 +96,31 @@ def nearest(pt):
     return min(((math.hypot(x-a,y-b),i) for ix in range(bx-2,bx+3) for iy in range(by-2,by+3)
                 for a,b,i in buckets[ix,iy]),default=(math.inf,None))
 
+# When a large venue's label is too far from the walking network, use
+# an actual point on its boundary next to a public path. No synthetic edges.
+if city.get('accessShapes'):
+    from shapely.geometry import Polygon, Point
+    from shapely.ops import nearest_points
+    from shapely import STRtree
+    points=[Point(nodes[k]) for k in index]
+    tree=STRtree(points)
+    for p in city['places']:
+        shapes=city['accessShapes'].get(p['id'])
+        if not shapes or nearest(p['point'])[0]<=65:continue
+        options=[]
+        for rings in shapes:
+            edge=Polygon(rings[0]).exterior
+            for i in tree.query(edge, predicate='dwithin',distance=.00065):
+                end=nearest_points(edge,points[i])[0].coords[0]
+                gap=math.dist(meters(end),meters(points[i].coords[0]))
+                if gap<35:
+                    options.append((gap*4+math.dist(meters(end),meters(p['point'])),end))
+        if options:
+            p['point']=min(options)[1]
+    if len(sys.argv)>2:
+        del city['accessShapes']
+        Path(sys.argv[2]).write_text(json.dumps(city,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
+
 places={p['id']:(p['point'],p['name'],p['type']) for p in city['places']}
 for b in city['buildings']:
     if b['name'] or b['id'] in core['ids']:

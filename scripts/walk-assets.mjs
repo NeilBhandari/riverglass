@@ -2,6 +2,36 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 
+// Encode the sorted road graph by column. Repeated speeds and adjacent node
+// numbers compress well, and all coordinates remain exact at 1e-7 degrees.
+export function compactRoads({ points, links, ...rest }) {
+  const degree = Array(points.length / 2).fill(0),
+    target = [],
+    profile = [],
+    way = [],
+    profiles = []
+  const keys = new Map()
+  let last = 0
+  for (const [u, v, car, bike, cost, id] of links) {
+    const key = [car, bike, cost].join('/')
+    if (!keys.has(key)) keys.set(key, profiles.push([car, bike, cost]) - 1)
+    degree[u]++
+    target.push(v - u)
+    profile.push(keys.get(key))
+    way.push(id - last)
+    last = id
+  }
+  return {
+    ...rest,
+    degree,
+    target,
+    profile,
+    way,
+    profiles,
+    points: points.map((v, i) => v - (points[i - 2] ?? 0)),
+  }
+}
+
 // Keep downtown table rows together in small origin groups. For the wider
 // graph, a node has exactly one owner, even on the seam between cells.
 export function walkAssets(offline = false, withModes = false) {
@@ -74,7 +104,7 @@ export function walkAssets(offline = false, withModes = false) {
     if (roads.anchorHash !== anchorHash || rail.anchorHash !== anchorHash)
       throw Error('Rebuild transport data for these walking anchors')
     rail.nodes = rail.nodes.map((i) => nodeIds[i])
-    modes = { roads: emit('roads-0', roads), rail: emit('rail-0', rail) }
+    modes = { roads: emit('roads-0', compactRoads(roads)), rail: emit('rail-0', rail) }
   }
   const index = {
     modes,

@@ -35,15 +35,23 @@ const twoDays = setDay(
   2,
   ['way/124873919', 'way/147399567'].map((id) => ({ id, duration: 40 })),
 )
-const [leg] = routeTrack(schedule(plan, 1))
-const end = along(leg, 1)
-const area = overviewAt(end, 1200)
-const key = tileAt(end, neighborhoods.size)
-const blocked = neighborhoods.tiles[key].file
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-webgl'] })
 const html = readFileSync('dist-local/index.html')
 async function check(width, height) {
   const mobile = width < 901
+  const trip = mobile
+    ? setDay(
+        { ...twoDays, stays: [] },
+        1,
+        ['node/353790529', 'node/153480529'].map((id) => ({ id, duration: 40 })),
+      )
+    : twoDays
+  const [leg] = routeTrack(schedule(trip, 1))
+  const end = along(leg, 1)
+  const area = overviewAt(end, 1200)
+  const key = tileAt(end, neighborhoods.size)
+  const blocked = neighborhoods.tiles[key].file
+
   const page = await browser.newPage({
     viewport: { width, height },
     isMobile: mobile,
@@ -120,7 +128,7 @@ async function check(width, height) {
         'riverglass.chicago.brief.v1',
         JSON.stringify({ version: 2, day: 1, plan: p }),
       ),
-    twoDays,
+    trip,
   )
   const btn = (name) => page.getByRole('button', { name, exact: true })
   const stats = () => page.evaluate(() => window.metrics.neighborhoods)
@@ -189,7 +197,7 @@ async function check(width, height) {
       (k) => window.metrics.neighborhoods.ready.includes(k),
       tileAt(along(leg, 0), neighborhoods.size),
     )
-    await shot('Union-Park')
+    await shot(mobile ? 'Wicker-Park' : 'Union-Park')
     assert.equal(await btn('Retry walks').count(), 0)
     assert.deepEqual(await page.evaluate(() => window.metrics.walking), ready)
     sealed = false
@@ -197,7 +205,16 @@ async function check(width, height) {
     await page.waitForFunction(() => window.metrics?.frames > 5)
     await btn('Explore map').click()
     const jump = page.getByLabel('Jump to a landmark')
-    for (const name of ['West Loop', 'Old Town', 'Gold Coast']) {
+    for (const name of [
+      'West Loop',
+      'Wicker Park',
+      'Chinatown',
+      'Lincoln Park',
+      'Museum Campus',
+      'Pilsen',
+      'Old Town',
+      'Gold Coast',
+    ]) {
       await jump.selectOption(name)
       await page.getByRole('heading', { name, exact: true }).waitFor()
       await page.waitForFunction(() => {
@@ -210,6 +227,8 @@ async function check(width, height) {
           (region.center === '0_0' || region.ready.includes(region.center))
         )
       })
+      if (['Museum Campus', 'Chinatown', 'Lincoln Park', 'Wicker Park', 'Pilsen'].includes(name))
+        await shot(name.replace(' ', '-') + '-view')
     }
     await shot('Gold-Coast')
     if (mobile) await btn('Explore nearby places').click()

@@ -170,12 +170,24 @@ const normalized = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
-const venues = routedIds.map(getItem).filter((x) => x.kind !== 'hotel' && (x.place || coreIds.has(x.id)))
+const venues = routedIds
+  .map(getItem)
+  .filter((x) => x.kind !== 'hotel' && x.kind !== 'bicycle_rental' && (x.place || coreIds.has(x.id)))
 const categories: Record<string, string[]> = {
   Shopping: ['Nordstrom', 'The Shops at North Bridge', 'Apple Store'],
   'Live music': ['House of Blues', 'Blue Chicago'],
+  Outdoors: [
+    'Lincoln Park Zoo',
+    'Northerly Island',
+    'Museum Campus',
+    'Navy Pier',
+    'North Avenue Beach',
+    'Ohio Street Beach',
+  ],
   'Art & museums': [
     'Arts Club of Chicago',
+    'Shedd Aquarium',
+    'Adler Planetarium',
     'Tree Studios',
     'Illinois Holocaust Museum Presents Experience360',
   ],
@@ -297,7 +309,7 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
     if (tag === 'Architecture' && categories.Architecture.includes(item.name)) weight += 400
     if (item.kind === 'theatre') weight += focused ? 90 : 260
     if (wanted.includes(normalized(item.name))) weight += 9000
-    return { item, weight }
+    return { item, weight, key: normalized(item.name) }
   })
   // Only materialize days with distinct suggestions or edits. Long trips stay sparse.
   for (let n = 1; n <= count; n++) {
@@ -313,8 +325,8 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
         (pace === 'Packed' && i === slots - 1 && (foodie || interests.includes('Romance')))
       let choice: Item | undefined,
         best = -Infinity
-      for (const { item, weight } of scored) {
-        if (used.has(normalized(item.name))) continue
+      for (const { item, weight, key } of scored) {
+        if (used.has(key)) continue
         const preferred = cafe ? item.kind === 'cafe' : meal ? item.kind === 'restaurant' : !isMeal(item)
         if (!preferred && weight < 9000) continue
         let cost = distance(anchor.point, item.point)

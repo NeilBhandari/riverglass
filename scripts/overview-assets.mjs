@@ -72,7 +72,7 @@ export function overviewAssets(offline = false) {
   const roads = []
   for (const r of city.roads) {
     const [hw, width, bridge, path] = r
-    if (bridge || /^(motorway|trunk|primary|secondary|tertiary)/.test(hw)) {
+    if (bridge || /^(motorway|trunk|primary)$/.test(hw)) {
       roads.push(r)
       continue
     }
@@ -112,11 +112,49 @@ export function overviewAssets(offline = false) {
   return { city, directory, index: { sections, size, treeCapacity }, files, embedded }
 }
 
+// IDs already run in OSM order within each cell. Store small differences
+// and share street names while keeping all 7 decimal places for searches.
+export function compactDirectory(directory) {
+  const streets = new Map(),
+    tiles = {}
+  for (const [key, { boxes, ...rest }] of Object.entries(directory.tiles)) {
+    const columns = Array.from({ length: 9 }, () => [])
+    let id = 0,
+      x = 0,
+      y = 0
+    for (const [ref, name, kind, address, lon, lat, height, floors] of boxes) {
+      const n = Number(ref.split('/')[1]) * (ref.startsWith('way/') ? 1 : -1)
+      const i = Math.round(lon * 1e7),
+        j = Math.round(lat * 1e7)
+      const match = /^([1-9]\d{0,7}) (.+)$/.exec(address)
+      const street = match ? match[2] : address
+      if (!streets.has(street)) streets.set(street, streets.size)
+      const row = [
+        n - id,
+        name,
+        kind,
+        match ? Number(match[1]) : 0,
+        streets.get(street),
+        i - x,
+        j - y,
+        height,
+        floors,
+      ]
+      row.forEach((v, k) => columns[k].push(v))
+      id = n
+      x = i
+      y = j
+    }
+    tiles[key] = { ...rest, columns }
+  }
+  return { ...directory, tiles, streets: [...streets.keys()] }
+}
+
 /** @returns {import('vite').Plugin} */
 export function overviewPlugin(assets, offline) {
   const replacements = new Map([
     ['chicago', JSON.stringify(assets.city)],
-    ['neighborhoods', JSON.stringify(assets.directory)],
+    ['neighborhoods', JSON.stringify(compactDirectory(assets.directory))],
   ])
   return {
     name: 'riverglass-overview',

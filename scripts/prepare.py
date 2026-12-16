@@ -43,6 +43,11 @@ def place(e, pt):
     kind = 'hotel' if t.get('tourism') == 'hotel' else t.get('amenity')
     if expanded:
         if not area.contains(Point(pt)): return
+        # Preserve the old bookmark for the neighboring rental dock. The
+        # fountain itself is now a different, separately searchable place.
+        if e.tag=='node' and e.get('id')=='5104210322' and kind=='bicycle_rental':
+            pois.append(dict(name=t['name']+' bike station',type=kind,point=pt,id='node/5104210322',site=''))
+            return
         if t.get('tourism') in ('museum','gallery'): kind = t['tourism']
         if t.get('name') in ('Millennium Park','Maggie Daley Park','The Art Institute of Chicago',
                              'Cloud Gate','Crown Fountain','Jay Pritzker Pavilion','Chicago Cultural Center',
@@ -52,22 +57,35 @@ def place(e, pt):
                              'Chicago Water Tower','Newberry Library','Holy Name Cathedral','Water Tower Place',
                              'Harold Washington Library Center','The Old Post Office','Fourth Presbyterian Church',
                              'Second City','The Second City','Greektown','Navy Pier','Oak Street Beach',
-                             'Chicago History Museum','Gold Coast','900 North Michigan','Maxwell Street Market'):
+                             'Chicago History Museum','Gold Coast','900 North Michigan','Maxwell Street Market',
+                             'Lincoln Park Zoo','United Center','Adler Planetarium','Shedd Aquarium',
+                             'Field Museum','Soldier Field','National Museum of Mexican Art','Wicker Park',
+                             'Chinatown Square','North Avenue Beach','Ping Tom Memorial Park','Grant Park',
+                             'Ohio Street Beach','Wintrust Arena','Museum Campus','Chinatown','Pilsen',
+                             'Ukrainian Village','Lincoln Park','Northerly Island','McCormick Place Convention Center'):
             if t.get('highway') or t.get('railway') or t.get('public_transport'): return
-            kind = 'park' if t['name'].endswith(' Park') else kind if kind=='museum' else 'landmark'
+            if t.get('amenity') in ('bicycle_rental','parking','ferry_terminal') or t.get('tourism')=='information': return
+            kind = 'park' if t.get('leisure')=='park' else kind if kind=='museum' else 'landmark'
     if kind not in ('hotel','restaurant','cafe','theatre','arts_centre','museum','gallery','park','landmark') or not t.get('name'): return
     u = t.get('website') or t.get('contact:website') or ''
     pois.append(dict(name=t['name'], type=kind, point=pt, id=e.tag+'/'+e.get('id'),
                      site=u if u.startswith('https://') else ''))
+# Retain only for the intermediate routing build. Large venues sometimes
+# have a label far from the nearest street even with paths at their edge.
+access_shapes = {}
 def feature(e, g):
     t = tags(e)
     key = e.tag+'/'+e.get('id')
     if g.is_empty or not g.intersects(ground): return
     if expanded and not t.get('building') and t.get('name') and (
-            t.get('leisure') in ('park','garden') or t.get('name')=='Cloud Gate'):
+            t.get('leisure') in ('park','garden') or t.get('name') in ('Cloud Gate','Buckingham Fountain','Navy Pier','Lincoln Park Zoo','Chinatown Square','North Avenue Beach','Ohio Street Beach','Northerly Island','McCormick Place Convention Center')):
         clipped=g.intersection(area)
         if not clipped.is_empty: place(e,tuple(clipped.representative_point().coords[0]))
-    if t.get('natural') == 'water' and t.get('water')=='river':
+    if wide and t.get('name') and area.intersects(g) and (
+            t.get('leisure')=='park' or t.get('tourism') in ('zoo','museum','aquarium','attraction') or
+            t.get('natural')=='beach' or t.get('amenity')=='exhibition_centre' or t.get('name') in ('Wintrust Arena','Buckingham Fountain')):
+        access_shapes[key] = polygons(g.intersection(area))
+    if t.get('natural') == 'water' and (t.get('water')=='river' or wide and t.get('water') in ('fountain','pond','lake','lagoon','harbour','canal','basin','reservoir')):
         water.extend(polygons(g.intersection(ground)))
     if t.get('man_made') == 'bridge': bridges.extend(polygons(g.intersection(ground)))
     if t.get('leisure') in ('park','garden') or t.get('landuse') in ('grass','recreation_ground','flowerbed') or t.get('natural') in ('wood','grassland','scrub'):
@@ -107,11 +125,11 @@ for e in osm.findall('relation'):
         shore = linemerge(parts_of_shore).intersection(ground)
         lake = [p for p in polygonize(unary_union([ground.boundary,shore]))
                 if p.bounds[2]==ground.bounds[2] and p.bounds[0]>ground.bounds[0]]
-        assert lake and sum(p.area for p in lake)<ground.area*.2
+        assert lake and sum(p.area for p in lake)<ground.area*.4 and not any(p.contains(Point(-87.63,41.88)) for p in lake)
         for part in lake: water.extend(polygons(part))
         continue
     if t.get('type')!='multipolygon': continue
-    if not any(k in t for k in ['building','natural','leisure','landuse','building:part']): continue
+    if not any(k in t for k in ['building','natural','leisure','landuse','building:part','tourism']): continue
     rings = {}
     for role in ['outer','inner']:
         paths=[ways[m.get('ref')] for m in e.findall('member') if m.get('role')==role and m.get('ref') in ways]
@@ -170,6 +188,7 @@ if expanded:
     assert not set(core['ids'])-set(buildings)-{p['id'] for p in pois}
 assert water and all(any(b['id']==k for b in records) for k in ['way/124873919','way/147399567','relation/17460539','way/150407241'])
 destination = Path(sys.argv[sys.argv.index('--neighborhoods')+1]) if wide else OUT/'chicago.json'
+if wide: data['accessShapes'] = access_shapes
 destination.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf8')
 print({k:len(v) for k,v in data.items() if isinstance(v,list)})
 print('Hotels',sum(p['type']=='hotel' for p in pois))

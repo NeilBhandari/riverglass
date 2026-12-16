@@ -12,7 +12,7 @@ test('all selectable buildings have one owner and verifiable detail inside their
   assert.equal(neighborhoods.sha256, city.sha256)
   const dir = 'public/riverglass-tiles/'
   const records = Object.values(neighborhoods.tiles)
-  assert.equal(records.length, 76)
+  assert.equal(records.length, 171)
   assert.deepEqual(readdirSync(dir).sort(), records.map((r) => r.file).sort())
   for (const [key, { file, bytes, boxes }] of Object.entries(neighborhoods.tiles)) {
     const buffer = readFileSync(dir + file)
@@ -21,7 +21,7 @@ test('all selectable buildings have one owner and verifiable detail inside their
       key + '-' + createHash('sha256').update(buffer).digest('hex').slice(0, 16) + '.json',
     )
     assert.equal(bytes, buffer.length)
-    assert.ok(bytes < 180000)
+    assert.ok(bytes < 256 * 1024)
     const tile = JSON.parse(buffer)
     assert.ok(tile.paths.length % 4 === 0 && tile.paths.every(Number.isFinite))
     assert.equal(tile.buildings.length, boxes.length)

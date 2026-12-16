@@ -74,11 +74,20 @@ async function check(width, offline) {
     errors.push(path)
     return r.abort()
   })
-  await page.addInitScript((p) => {
-    const key = 'riverglass.chicago.brief.v1'
-    if (!localStorage.getItem(key))
-      localStorage.setItem(key, JSON.stringify({ version: 2, plan: p, day: 1 }))
-  }, plan)
+  await page.addInitScript(
+    (p) => {
+      const key = 'riverglass.chicago.brief.v1'
+      if (!localStorage.getItem(key))
+        localStorage.setItem(key, JSON.stringify({ version: 2, plan: p, day: 1 }))
+    },
+    offline
+      ? plan
+      : setDay(plan, 1, [
+          { id: 'node/353790529', duration: 40 },
+          { id: 'node/153480529', duration: 40 },
+          { id: 'way/190835367', duration: 45 },
+        ]),
+  )
   try {
     await page.goto(url)
     await page.waitForFunction(() => window.metrics?.frames > 4)
@@ -113,6 +122,7 @@ async function check(width, offline) {
       assert.equal(await first.getAttribute('data-mode'), mode)
       if (mode === 'train') {
         assert.match(await first.innerText(), /Line\s+at/)
+        if (!offline) assert.match(await first.innerText(), /Cermak-Chinatown/)
         await first.scrollIntoViewIfNeeded()
         await shot('Train')
         await btn('Save trip').click()

@@ -122,3 +122,30 @@ test('aborted, unavailable or invalid files do not replace walks or poison retri
   assert.equal(engine.stats().groups, 0)
   assert.deepEqual(await engine.route(local, signal), walkingLeg(...local))
 })
+
+test('Wicker Park to Chinatown overlaps section reads, reuses compressed cells and preserves the full footpath', async () => {
+  let active = 0,
+    peak = 0,
+    bytes = 0
+  const reads = []
+  const engine = walkEngine(index, async (name) => {
+    active++
+    peak = Math.max(peak, active)
+    await new Promise((resolve) => setImmediate(resolve))
+    active--
+    reads.push(name)
+    const raw = files.get(name)
+    bytes += raw.length
+    return raw
+  })
+  const pair = ['node/353790529', 'node/153480529']
+  for (const ids of [pair, pair.slice().reverse()]) {
+    const route = await engine.route(ids, signal)
+    assert.deepEqual(route, walkingLeg(...ids))
+    assert.ok(route.meters > 8500 && route.meters < 9000)
+    assert.ok(engine.stats().cells <= 8)
+  }
+  assert.equal(peak, 3)
+  assert.ok(new Set(reads).size > 24)
+  assert.ok(bytes < 1_500_000)
+})

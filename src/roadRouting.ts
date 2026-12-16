@@ -10,6 +10,38 @@ export type Roads = {
   rules: Rule[]
   anchors: number[][]
 }
+type RoadColumns = Omit<Roads, 'links'> & {
+  degree: number[]
+  target: number[]
+  profile: number[]
+  way: number[]
+  profiles: [number, number, number][]
+}
+export function expandRoads(data: RoadColumns): Roads {
+  const { degree, target, profile, way, profiles, points, ...rest } = data
+  const coords = points.slice()
+  for (let i = 2; i < coords.length; i++) coords[i] += coords[i - 2]
+  const links: Link[] = []
+  let id = 0,
+    e = 0
+  if (
+    degree.length * 2 !== coords.length ||
+    target.length !== way.length ||
+    way.length !== profile.length
+  )
+    throw Error('Incomplete road graph')
+  for (let u = 0; u < degree.length; u++) {
+    for (let j = 0; j < degree[u]; j++) {
+      id += way[e]
+      const [car, bike, cost] = profiles[profile[e]]
+      links.push([u, u + target[e], car, bike, cost, id])
+      e++
+    }
+  }
+  if (e !== target.length) throw Error('Incomplete road links')
+  return { ...rest, points: coords, links }
+}
+
 const distance = (a: Point, b: Point) => Math.hypot((a[0] - b[0]) * 83000, (a[1] - b[1]) * 111100)
 
 // Heap entries are incoming directed edges. Two arrivals at one intersection

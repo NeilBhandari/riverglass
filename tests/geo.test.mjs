@@ -16,8 +16,8 @@ test('local projection compared with WGS84 Geod.inv east/south reference vectors
     assert.ok(Math.hypot(x - reference[i][0], z - reference[i][1]) < 0.05)
   })
 })
-test('12,159 selectable buildings and downtown volumes round-trip', () => {
-  assert.equal(buildings.size, 12159)
+test('50,670 selectable buildings and downtown volumes round-trip', () => {
+  assert.equal(buildings.size, 50670)
   assert.equal(city.buildings.length, 1318)
   for (const b of city.buildings) {
     assert.ok(b.rings.some((p) => contains(p, b.center)))
@@ -67,8 +67,8 @@ test('courtyards are excluded, overlaps require explicit resolution', () => {
   assert.ok(placesByBuilding.get(stops[2].id).length > 1)
 })
 test('hotel inventory stays grounded, incomplete data remains missing', () => {
-  assert.equal(hotels.length, 139)
-  assert.equal(hotels.filter((i) => i.building).length, 136)
+  assert.equal(hotels.length, 151)
+  assert.equal(hotels.filter((i) => i.building).length, 148)
   assert.ok(
     hotels.every(
       (i) => !('price' in i) && (!i.place.site || new URL(i.place.site).protocol === 'https:'),

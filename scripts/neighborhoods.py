@@ -55,8 +55,8 @@ for b, g in zip(buildings,shapes):
     v = max([b]+b['parts'], key=lambda s: s['height'] or (s['levels'] or 4)*3)
     groups[tile].append([b['id'], b['name'], b['kind'], b['address'],
                          *[round(i,7) for i in b['center']],v['height'],v['levels'],
-                         round(rect.centroid.x,1),round(rect.centroid.y,1),
-                         round(math.dist(a,c),1),round(math.dist(c,d),1),round(angle,4)])
+                         round(rect.centroid.x,1) or 0,round(rect.centroid.y,1) or 0,
+                         round(math.dist(a,c),1),round(math.dist(c,d),1),round(angle,4) or 0])
     detail[tile]['buildings'].append([b['id'],b['rings'],b['parts'],b['height'],b['levels'],b['base']])
 
 # Streets stay available at every zoom. Side paths outside downtown arrive with

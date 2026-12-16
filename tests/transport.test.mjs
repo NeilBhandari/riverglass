@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { walkAssets } from '../scripts/walk-assets.mjs'
 import { walkEngine } from '../src/walkEngine.ts'
-import { roadRouter } from '../src/roadRouting.ts'
+import { gunzipSync } from 'node:zlib'
+import { roadRouter, expandRoads } from '../src/roadRouting.ts'
 import { chooseMode, createPlan, setDay, validPlan, schedule } from '../src/itinerary.ts'
 import { along, routeTrack } from '../src/routeTrack.ts'
 import { local, city } from '../src/district.ts'
@@ -30,14 +31,15 @@ test('transport loads on demand with independent, reusable, bounded assets', asy
   const bike = await engine.route([park, gold, 'bike'], signal)
   assert.deepEqual(reads, [index.modes.roads])
   assert.ok(files.get(index.modes.roads).length < 400000)
-  assert.ok(files.get(index.modes.rail).length < 100000)
+  assert.deepEqual(expandRoads(JSON.parse(gunzipSync(files.get(index.modes.roads)))), raw)
+  assert.ok(files.get(index.modes.rail).length < 128 * 1024)
   assert.equal(drive.mode, 'drive')
   assert.equal(bike.mode, 'bike')
   assert.ok(bike.meters > 3500 && drive.meters > 3500 && bike.minutes > 5 && drive.minutes > 8)
   assert.notDeepEqual(bike.points, drive.points)
   assert.notDeepEqual(drive.points, (await engine.route([gold, park, 'drive'], signal)).points.reverse())
   assert.ok(raw.anchors.every((ids) => ids.length === Object.keys(index.anchors).length))
-  assert.equal(rail.stations.length, 32)
+  assert.equal(rail.stations.length, 46)
   assert.equal(rail.sha256, city.sha256)
 })
 test('the vehicle search honors directed access, prohibited turns and bicycle-only links', () => {
@@ -152,4 +154,34 @@ test('a missing file cannot fabricate travel times or break existing walks', asy
   fail = false
   assert.ok((await engine.route([park, gold, 'bike'], signal)).minutes > 0)
   await assert.rejects(engine.route([park, gold, 'train'], AbortSignal.abort()), { name: 'AbortError' })
+})
+
+test('new districts connect to the existing map and across town without building downloads', async () => {
+  const north = 'relation/5328430',
+    pier = 'way/24800238',
+    west = 'way/205221993',
+    east = 'way/24825591'
+  const wicker = 'node/353790529',
+    chinatown = 'node/153480529'
+  for (const [u, v] of [
+    [north, pier],
+    [west, east],
+    [wicker, chinatown],
+    ['way/202372249', 'relation/17430414'],
+  ]) {
+    for (const mode of ['drive', 'bike', 'walk']) {
+      const leg = await router.route([u, v, mode], signal)
+      assert.ok(leg.meters > 3000 && leg.minutes > 5 && leg.points.length > 20)
+    }
+  }
+  const leg = await router.route([wicker, chinatown, 'train', '2026-12-16', 580], signal)
+  assert.deepEqual(
+    leg.rides.map((r) => r.line),
+    ['Blue', 'Red'],
+  )
+  assert.equal(leg.rides[0].from, 'Damen')
+  assert.equal(leg.rides[1].to, 'Cermak-Chinatown')
+  assert.ok(leg.minutes > 20 && leg.minutes < 80)
+  assert.ok(leg.walkMinutes > 0)
+  assert.equal(await router.route([north, pier, 'train', '2026-12-16', 580], signal), undefined)
 })

@@ -7,8 +7,8 @@ import osmium as osm
 # Main branch, West Loop edge, Loop and River North through Chicago Avenue.
 BOUNDS = (-87.6402, 41.8779, -87.6152, 41.8969)
 
-# Ashland Avenue through the Loop, Roosevelt Road through North Avenue.
-NEIGHBORHOODS = (-87.6681, 41.8665, -87.6152, 41.9115)
+# Western Avenue to the lakefront, south of Cermak through Fullerton.
+NEIGHBORHOODS = (-87.6885, 41.8476, -87.5964, 41.9272)
 
 def clip(source, output, bounds=BOUNDS):
     west, south, east, north = bounds

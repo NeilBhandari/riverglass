@@ -140,7 +140,7 @@ test('adding to a distant open day leaves sparse trip storage intact', () => {
   const q = parse(text, p)
   const next = apply(text, p, 1, q.options[0].pick)
   assert.equal(next.days[1240].stops[0].time, 975)
-  assert.equal(next.days[800], undefined)
+  assert.equal(next.days[1241], undefined)
   assert.equal(next.days[1], p.days[1])
   assert.equal(Object.keys(next.days).length, Object.keys(p.days).length + 1)
 })

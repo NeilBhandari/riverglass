@@ -38,7 +38,15 @@ import { Skyline, Presets } from './skyline.tsx'
 import { view, pin, type Marker, type Playback } from './viewer.ts'
 import { type Building, type Point, crown } from './geo.ts'
 import { city, stops, placesByBuilding } from './district.ts'
-import { type Item, getItem, readSaved, results, storeSaved, walkItems, distance } from './discovery.ts'
+import {
+  type Item,
+  getItem,
+  readSaved,
+  searchIds,
+  storeSaved,
+  walkItems,
+  distance,
+} from './discovery.ts'
 import { walk, duration } from './walk.ts'
 import { attribution, external, Credits, pictures } from './credits.tsx'
 import './style.css'
@@ -57,12 +65,33 @@ const areas: Record<string, Point> = {
   'Old Town': [-87.6366, 41.9083],
   'South Loop': [-87.6269, 41.8706],
   'University Village': [-87.6504, 41.8707],
+  'Lincoln Park': [-87.6364, 41.9215],
+  'Wicker Park': [-87.6775, 41.9115],
+  'Ukrainian Village': [-87.6819, 41.8958],
+  'Near West Side': [-87.6742, 41.8807],
+  Pilsen: [-87.6619, 41.857],
+  Chinatown: [-87.6331, 41.8517],
+  'Museum Campus': [-87.6144, 41.8647],
+  Streeterville: [-87.6172, 41.8937],
+  'Motor Row': [-87.624, 41.8533],
 }
 const landmarks = [
   'relation/20437366',
   'way/130147025',
   'way/181379030',
-  'node/5104210322',
+  'way/561821879',
+  'relation/5328430',
+  'way/5732180',
+  'way/205221993',
+  'way/24800238',
+  'way/24825537',
+  'relation/17430414',
+  'way/24825591',
+  'relation/16699535',
+  'way/190835367',
+  'relation/5240880',
+  'way/202372249',
+  'way/381265570',
   'way/148902944',
   'way/28292694',
   'way/380868216',
@@ -74,38 +103,34 @@ const landmarks = [
   'relation/15899437',
   'way/126978545',
   ...stops.map((b) => b.id),
-].map(getItem)
+]
+  .map(getItem)
+  .sort((a, b) => a.name.localeCompare(b.name))
 // Show nearby map records immediately, independently of the renderer cache.
-const areaPlaces = Object.fromEntries(
-  Object.entries(areas).map(([name, point]) => {
-    const local = city.places
-      .map((p) => getItem(p.id))
-      .filter((p) => p.kind !== 'hotel' && p.name !== name)
-      .map((item) => ({ item, d: distance(point, item.point) }))
-      .sort((a, b) => a.d - b.d)
-    const pick = (types: string[], radius: number) =>
-      local.filter((p) => p.d <= radius && types.includes(p.item.kind))
-    const sights = pick(['museum', 'park', 'landmark', 'theatre', 'gallery', 'arts_centre'], 475).slice(
-      0,
-      2,
-    )
-    const choices = [
-      ...sights,
-      ...pick(['cafe'], 350).slice(0, 1),
-      ...pick(['restaurant'], 500),
-      ...local,
-    ]
-    const seen = new Set<string>()
-    const places: Item[] = []
-    for (const { item } of choices) {
-      if (seen.has(item.name)) continue
-      places.push(item)
-      seen.add(item.name)
-      if (places.length === 4) break
-    }
-    return [name, places]
-  }),
-)
+function nearbyPlaces(name: string) {
+  const point = areas[name]
+  const local = city.places
+    .map((p) => getItem(p.id))
+    .filter((p) => p.kind !== 'hotel' && p.kind !== 'bicycle_rental' && p.name !== name)
+    .map((item) => ({ item, d: distance(point, item.point) }))
+    .sort((a, b) => a.d - b.d)
+  const pick = (types: string[], radius: number) =>
+    local.filter((p) => p.d <= radius && types.includes(p.item.kind))
+  const sights = pick(['museum', 'park', 'landmark', 'theatre', 'gallery', 'arts_centre'], 475).slice(
+    0,
+    2,
+  )
+  const choices = [...sights, ...pick(['cafe'], 350).slice(0, 1), ...pick(['restaurant'], 500), ...local]
+  const seen = new Set<string>()
+  const places: Item[] = []
+  for (const { item } of choices) {
+    if (seen.has(item.name)) continue
+    places.push(item)
+    seen.add(item.name)
+    if (places.length === 4) break
+  }
+  return places
+}
 const tabs = ['Explore', 'Hotels', 'Saved'] as const
 type Tab = (typeof tabs)[number]
 const stopIndex = (item: Item) => stops.findIndex((b) => b.id === item.id)
@@ -204,17 +229,18 @@ function App() {
   )
   const play = !!playback
   const search = query.trim() !== ''
-  const matches = useMemo(() => (query.trim() ? results(query) : []), [query])
+  const matches = useMemo(() => (query.trim() ? searchIds(query) : []), [query])
   const [pageSize, setPageSize] = useState(48)
   const featured = tab === 'Explore' && !search
+  const nearby = useMemo(() => (area ? nearbyPlaces(area) : []), [area])
   const list = search
-    ? matches
+    ? matches.slice(0, pageSize).map(getItem)
     : tab === 'Hotels'
       ? stays.listings
       : tab === 'Saved'
         ? saved.map(getItem)
         : area
-          ? areaPlaces[area]
+          ? nearby
           : walkItems
   function adjust(next: number, animate = false) {
     const clock = daylight.current
@@ -659,11 +685,13 @@ function App() {
                                 Choose a neighborhood or landmark
                               </option>
                               <optgroup label="Neighborhoods">
-                                {Object.keys(areas).map((name) => (
-                                  <option key={name} value={name}>
-                                    {name}
-                                  </option>
-                                ))}
+                                {Object.keys(areas)
+                                  .sort()
+                                  .map((name) => (
+                                    <option key={name} value={name}>
+                                      {name}
+                                    </option>
+                                  ))}
                               </optgroup>
                               <optgroup label="Landmarks">
                                 {landmarks.map((item) => (
@@ -712,7 +740,7 @@ function App() {
                           </h2>
                           <p>
                             {search
-                              ? list.length + ' matches'
+                              ? matches.length + ' matches'
                               : tab === 'Hotels'
                                 ? list.length + ' map listings · Straight-line distances'
                                 : saved.length
@@ -723,7 +751,7 @@ function App() {
                         </div>
                       )}
                       <div className="rows">{(search ? list.slice(0, pageSize) : list).map(row)}</div>
-                      {search && list.length > pageSize && (
+                      {search && matches.length > pageSize && (
                         <button className="next" onClick={() => setPageSize((n) => n + 48)}>
                           Show more places
                         </button>

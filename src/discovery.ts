@@ -1,5 +1,5 @@
 import { type Point, type Building, type Place, title } from './geo.ts'
-import { buildings, placeLinks, stops, local } from './district.ts'
+import { buildings, city, neighborhoods, placeLinks, stops, local } from './district.ts'
 export type Item = {
   id: string
   name: string
@@ -18,7 +18,7 @@ export function structure(b: Building): Item {
   }
 }
 const items = new Map<string, Item>()
-for (const b of [...stops, ...buildings.values()]) items.set(b.id, structure(b))
+for (const b of [...stops, ...city.buildings]) items.set(b.id, structure(b))
 for (const { place, building } of placeLinks) {
   items.set(place.id, {
     id: place.id,
@@ -29,7 +29,12 @@ for (const { place, building } of placeLinks) {
     kind: place.type,
   })
 }
-export const getItem = (id: string) => items.get(id)!
+export function getItem(id: string): Item {
+  const known = items.get(id)
+  if (known) return known
+  const b = buildings.get(id)
+  return (b && structure(b))!
+}
 export const walkItems = stops.map((b) => getItem(b.id))
 export const hotels = Array.from(items.values())
   .filter((i) => i.place?.type === 'hotel')
@@ -46,31 +51,59 @@ export function landmarkNames(text: string) {
     .replace(/\bthe bean\b|^bean$/g, 'cloud gate')
     .replace(/\bsears tower\b/g, 'willis tower')
 }
-const allItems = Array.from(items.values())
-let index: { item: Item; name: string; text: string }[] | undefined
-export function results(filter: string) {
-  const q = landmarkNames(filter.trim())
-  if (!q) return allItems.slice()
-  index ??= allItems.map((item) => ({
-    item,
-    name: item.name.toLowerCase(),
-    text: [item.name, item.building?.address, item.kind, item.id].join(' ').toLowerCase(),
-  }))
-  const exact: Item[] = [],
-    prefix: Item[] = [],
-    rest: Item[] = []
-  for (const { item, name, text } of index) {
-    if (name === q) exact.push(item)
-    else if (name.startsWith(q)) prefix.push(item)
-    else if (text.includes(q)) rest.push(item)
+const normalize = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+type Entry = { id: string; name: string; text: string; kind: string }
+let index: Entry[] | undefined
+function directory() {
+  if (index) return index
+  const entries: Entry[] = []
+  function add(id: string, name: string, address: string, kind: string) {
+    entries.push({
+      id,
+      kind,
+      name: normalize(name),
+      text: normalize([name, address, kind, id].join(' ')),
+    })
+  }
+  for (const item of items.values()) add(item.id, item.name, item.building?.address ?? '', item.kind)
+  for (const { boxes } of Object.values(neighborhoods.tiles)) {
+    for (const [id, name, type, address] of boxes) {
+      if (items.has(id)) continue
+      const kind = type === 'yes' ? 'Building' : type.replaceAll('_', ' ')
+      add(id, name || address || kind, address, kind)
+    }
+  }
+  return (index = entries)
+}
+// Page by ID so a common letter never creates tens of thousands of
+// building and activity objects on the main thread.
+export function searchIds(filter: string, activityCategory?: (item: Item) => string) {
+  const q = normalize(landmarkNames(filter.trim()))
+  const exact: string[] = [],
+    prefix: string[] = [],
+    rest: string[] = []
+  for (const { id, name, text, kind } of directory()) {
+    if (activityCategory && kind === 'hotel') continue
+    if (!text.includes(q)) {
+      if (!activityCategory) continue
+      const item = items.get(id)
+      if (!(item ? normalize(activityCategory(item)) : 'architecture').includes(q)) continue
+    }
+    const list = name === q ? exact : name.startsWith(q) ? prefix : rest
+    list.push(id)
   }
   return [...exact, ...prefix, ...rest]
 }
+export const results = (filter: string) => searchIds(filter).map(getItem)
 const key = 'riverglass.saved.v1'
 export function readSaved(): string[] {
   try {
     const ids: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
-    return Array.isArray(ids) ? Array.from(new Set(ids.filter((id) => items.has(id)))) : []
+    return Array.isArray(ids) ? Array.from(new Set(ids.filter((id) => !!getItem(id)))) : []
   } catch {
     return []
   }
