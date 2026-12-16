@@ -1,7 +1,43 @@
+import { citywide, cityPlaces, cityBuilding } from './cityData.ts'
 import directory from './data/neighborhoods.json' with { type: 'json' }
 import data from './data/chicago.json' with { type: 'json' }
-import { projection, type City, type Place, type Building } from './geo.ts'
-export const city = data as unknown as City
+import { projection, type City, type Point, type Place, type Building } from './geo.ts'
+export function unpackSurfaces(polys: number[][][]): Point[][][] {
+  return polys.map((poly) =>
+    poly.map((ring) => {
+      let x = 0,
+        y = 0
+      const pts: Point[] = []
+      for (let i = 0; i < ring.length; i += 2) {
+        const a = ring[i],
+          b = ring[i + 1]
+        if (!Number.isInteger(a) || !Number.isInteger(b)) pts.push([a, b])
+        else {
+          x += a
+          y += b
+          pts.push([x / 1e7, y / 1e7])
+        }
+      }
+      return pts
+    }),
+  )
+}
+export const city = data as unknown as City & { surfaces?: number[][][][] }
+if (city.surfaces) {
+  const [water, greens, bridges] = city.surfaces.map(unpackSurfaces)
+  Object.assign(city, { water, greens, bridges })
+  delete city.surfaces
+}
+if (citywide) {
+  city.bounds = citywide.bounds
+  city.groundBounds = [
+    citywide.bounds[0] - 0.01,
+    citywide.bounds[1] - 0.01,
+    citywide.bounds[2] + 0.01,
+    citywide.bounds[3] + 0.01,
+  ]
+  city.places.push(...cityPlaces)
+}
 export const { local, world } = projection(city.origin)
 const downtown = new Map(city.buildings.map((b) => [b.id, b]))
 // Keep identities and label points searchable while geometry loads.
@@ -79,10 +115,10 @@ for (const { boxes } of Object.values(neighborhoods.tiles)) {
   for (const b of boxes) blocks.set(b[0], b)
 }
 export const buildings = {
-  size: downtown.size + blocks.size,
+  size: downtown.size + blocks.size + (citywide?.buildings ?? 0),
   get(id: string): Building | undefined {
     const b = blocks.get(id)
-    if (!b) return downtown.get(id)
+    if (!b) return downtown.get(id) ?? cityBuilding(id)
     const [, name, kind, address, lon, lat, height, levels] = b
     const center: [number, number] = [lon, lat]
     return {

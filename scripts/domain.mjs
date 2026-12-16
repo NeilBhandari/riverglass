@@ -1,3 +1,4 @@
+import { cityFiles } from './city-assets.mjs'
 import { createHash } from 'node:crypto'
 import { build } from 'vite'
 import { readdirSync, readFileSync, renameSync } from 'node:fs'
@@ -7,9 +8,9 @@ import { readdirSync, readFileSync, renameSync } from 'node:fs'
 await build({ mode: 'domain', build: { outDir: 'dist-domain' } })
 const files = readdirSync('dist-domain')
 if (
-  files.length !== 4 ||
-  !['index.html', 'riverglass-tiles', 'riverglass-walk', 'riverglass-overview'].every((f) =>
-    files.includes(f),
+  files.length !== 5 ||
+  !['index.html', 'riverglass-tiles', 'riverglass-walk', 'riverglass-overview', 'riverglass-city'].every(
+    (f) => files.includes(f),
   )
 )
   throw Error('Unexpected domain assets.')
@@ -53,6 +54,22 @@ if (
   )
 )
   throw Error('Unexpected walking section')
+const expectedCity = new Set(cityFiles())
+const actualCity = readdirSync('dist-domain/riverglass-city')
+if (
+  expectedCity.size !== actualCity.length ||
+  actualCity.length + overview.length + walkFiles.length + expected.length + 1 > 20000
+)
+  throw Error('City asset count')
+for (const file of actualCity) {
+  const raw = readFileSync('dist-domain/riverglass-city/' + file)
+  if (
+    !expectedCity.has(file) ||
+    !file.endsWith('-' + createHash('sha256').update(raw).digest('hex').slice(0, 16) + '.bin') ||
+    raw.length > 25 * 1024 * 1024
+  )
+    throw Error('Invalid city asset ' + file)
+}
 const html = readFileSync('dist-domain/index.html')
 if (html.length > 25 * 1024 * 1024)
   throw Error('Split the map data before publishing. Static assets must fit in 25 MiB.')

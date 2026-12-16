@@ -2,6 +2,7 @@ node_modules/
 dist/
 dist-local/
 dist-domain/
+dist-city/
 qa/*
 !qa/After-dark.png
 !qa/Map-night.png

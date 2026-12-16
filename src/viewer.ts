@@ -1,4 +1,5 @@
 import { walkStats } from './walkClient.ts'
+import { citywide } from './cityData.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { gsap } from 'gsap'
@@ -50,7 +51,7 @@ export function view(
   const fog = new T.Fog(bg, 900, 1630)
   scene.background = bg
   scene.fog = fog
-  const camera = new T.PerspectiveCamera(37, 1, 2, 22000)
+  const camera = new T.PerspectiveCamera(37, 1, 2, citywide ? 200000 : 22000)
   const [west, south, east, north] = city.bounds
   const minPivot = vector([west, north])
   const maxPivot = vector([east, south], 270)
@@ -58,7 +59,7 @@ export function view(
   controls.enableDamping = true
   controls.dampingFactor = 0.16
   controls.minDistance = 145
-  controls.maxDistance = 14500
+  controls.maxDistance = citywide ? 135000 : 14500
   controls.minPolarAngle = 0.025
   controls.maxPolarAngle = 1.32
   controls.screenSpacePanning = false
@@ -230,7 +231,7 @@ export function view(
     controls.minPolarAngle = 0.025
     controls.maxPolarAngle = 1.66
     controls.minDistance = 145
-    controls.maxDistance = 14500
+    controls.maxDistance = citywide ? 135000 : 14500
     controls.minAzimuthAngle = -Infinity
     controls.maxAzimuthAngle = Infinity
     controls.enablePan = !skyline
@@ -283,7 +284,7 @@ export function view(
       const across = size.x + (mobile() ? 0 : 0.17 * size.z)
       const vertical = size.z * Math.cos(phi) + size.y * Math.sin(phi)
       const fit = 1.58 * h * Math.max(across / usableW, vertical / usableH) + size.z * 0.24
-      const r = clamp(fit, mobile() ? 715 : 1180, 14500)
+      const r = clamp(fit, mobile() ? 715 : 1180, citywide ? 135000 : 14500)
       target.y = Math.max(mobile() ? 65 : 155, target.y)
       move(target, r, phi, mobile() ? 0 : 0.16, animate)
       return
@@ -537,6 +538,7 @@ export function view(
     details: model.detail.stats,
     neighborhoods: model.neighborhoods.stats,
     overview: model.neighborhoods.regions.stats,
+    citywide: model.regional.stats,
     routePoint: [] as number[],
     routePixels: [] as number[],
     fps: 0,
@@ -571,6 +573,24 @@ export function view(
     atmosphere.frame(camera, controls.getAzimuthalAngle() - azimuth() + Math.PI / 2, horizon, wide)
     fog.near = skyline ? range * 0.64 : Math.max(range * 0.82, range - 188)
     fog.far = fog.near + (skyline ? 890 : 705 + wide * 460)
+    const near =
+      citywide && !skyline
+        ? Math.max(2, Math.min(range * 0.24, Math.max(2, camera.position.y * 0.48)))
+        : 2
+    if (camera.near !== near) {
+      camera.near = near
+      camera.updateProjectionMatrix()
+    }
+    if (citywide && range > 3000 && !skyline) {
+      fog.near = range * 0.92
+      fog.far = Math.max(fog.far, range * 1.62)
+    }
+    model.regional.update(
+      [controls.target.x, controls.target.z],
+      skyline ? Infinity : range,
+      tracked,
+      ahead,
+    )
     if (!reduced.matches) model.clock.value = time * 0.0005
     model.neighborhoods.regions.update(
       [controls.target.x, controls.target.z],
@@ -587,7 +607,7 @@ export function view(
     )
     model.neighborhoods.cull(camera, fog.far)
     // Refresh the cached shadow once after a group of tile changes.
-    const revision = metrics.overview.loaded + metrics.neighborhoods.loaded
+    const revision = metrics.overview.loaded + metrics.neighborhoods.loaded + metrics.citywide.loaded
     if (shadowRevision !== revision && !metrics.overview.loading && !metrics.neighborhoods.loading) {
       shadowRevision = revision
       renderer.shadowMap.needsUpdate = true

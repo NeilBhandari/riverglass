@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { overviewAssets, overviewPlugin } from './scripts/overview-assets.mjs'
 import { walkAssets, walkPlugin } from './scripts/walk-assets.mjs'
+import { cityAssets, offlineCity } from './scripts/city-assets.mjs'
 import { env } from 'node:process'
 import { readFileSync, readdirSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
@@ -12,7 +13,7 @@ export default defineConfig(({ mode }) => {
     mode === 'production' || mode === 'domain' ? (env.RIVERGLASS_API_ORIGIN?.trim() ?? '') : ''
   if (host && !webOrigin(host))
     throw new Error('RIVERGLASS_API_ORIGIN must be a public HTTPS origin with no path or credentials.')
-  const offline = mode === 'production'
+  const offline = mode === 'production' || mode === 'city'
   const walks = walkAssets(offline, true)
   const overview = overviewAssets(offline)
   const folder = 'public/riverglass-tiles/'
@@ -36,6 +37,7 @@ export default defineConfig(({ mode }) => {
     },
     publicDir: offline ? false : 'public',
     define: {
+      __CITY_PACK__: JSON.stringify(mode === 'production' ? null : cityAssets(walks.index)),
       __LANDMARK_PHOTOS__: JSON.stringify(overview.pictures),
       __OVERVIEW_INDEX__: JSON.stringify(overview.index),
       __OVERVIEW_OFFLINE__: JSON.stringify(overview.embedded),
@@ -66,7 +68,11 @@ export default defineConfig(({ mode }) => {
             if (a < 0 || b < a || end < b || html.indexOf('id="opening"') < b)
               throw Error('Unexpected script position')
             file.source =
-              html.slice(0, a) + html.slice(b + 9, end) + html.slice(a, b + 9) + html.slice(end)
+              html.slice(0, a) +
+              html.slice(b + 9, end) +
+              (mode === 'city' ? offlineCity() : '') +
+              html.slice(a, b + 9) +
+              html.slice(end)
           },
         },
       },

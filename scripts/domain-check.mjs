@@ -77,6 +77,7 @@ try {
       const r = route.request()
       if (r.url() === base) return route.fulfill({ contentType: 'text/html;charset=utf-8', body: html })
       if (
+        r.url().startsWith(siteOrigin + '/riverglass-city/') ||
         r.url().startsWith(siteOrigin + '/riverglass-walk/') ||
         r.url().startsWith(siteOrigin + '/riverglass-overview/')
       ) {
@@ -84,7 +85,10 @@ try {
         const response = await local.fetch(r.url())
         assert.equal(response.status, 200)
         const body = Buffer.from(await response.arrayBuffer())
-        assert.ok(body.length > 0 && body.length < 512 * 1024)
+        assert.ok(
+          body.length > 0 &&
+            body.length < (r.url().includes('/riverglass-city/') ? 7 * 1024 : 512) * 1024,
+        )
         return route.fulfill({
           contentType: r.url().endsWith('.jpg') ? 'image/jpeg' : 'application/octet-stream',
           body,

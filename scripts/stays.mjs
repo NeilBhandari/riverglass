@@ -4,8 +4,10 @@ import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { makeWorker } from '../worker/index.ts'
+import citywide from '../src/data/citywide.json' with { type: 'json' }
 import { hotels } from '../src/discovery.ts'
 import { ratesPath, sandboxOrigin, after } from '../shared/stay.ts'
+const total = hotels.length + citywide.places.filter((p) => p[2] === 'hotel').length
 const site = readFileSync('dist-local/index.html', 'utf8')
 const publicSite = readFileSync('dist/index.html', 'utf8')
 assert.ok(!publicSite.includes(ratesPath))
@@ -84,7 +86,7 @@ try {
     assert.equal(await p.locator('.price').count(), 2)
     assert.match(await note.innerText(), /2 hotels matched/)
     assert.match(await p.locator('.price').first().innerText(), /100.00.*test total/)
-    assert.equal(await p.locator('.row').count(), 151)
+    assert.equal(await p.locator('.row').count(), total)
     assert.equal(await p.locator('.scroll').evaluate((e) => e.scrollWidth - e.clientWidth), 0)
     await p.locator('.item').first().click()
     assert.match(await p.locator('.quote').innerText(), /3 adults/)
@@ -103,7 +105,7 @@ try {
     await click('Check test rates')
     await p.getByText(/paused searches/).waitFor()
     assert.equal(seen.length, 3)
-    assert.equal(await p.locator('.row').count(), 151)
+    assert.equal(await p.locator('.row').count(), total)
     assert.deepEqual(await p.evaluate(() => Object.keys(localStorage)), [])
     assert.deepEqual(bad, [])
     await p.close()

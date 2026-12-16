@@ -1,4 +1,5 @@
 import { type Point, type Building, type Place, title } from './geo.ts'
+import { saveCityBuildings } from './cityData.ts'
 import { buildings, city, neighborhoods, placeLinks, stops, local } from './district.ts'
 export type Item = {
   id: string
@@ -48,11 +49,14 @@ export function distance(a: Point, b: Point) {
 export function landmarkNames(text: string) {
   return text
     .toLowerCase()
+    .replace(/[’']/g, "'")
+    .replace(/\bohare\b/g, "o'hare")
     .replace(/\bthe bean\b|^bean$/g, 'cloud gate')
     .replace(/\bsears tower\b/g, 'willis tower')
 }
 const normalize = (s: string) =>
   s
+    .replace(/’/g, "'")
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
@@ -110,6 +114,7 @@ export function readSaved(): string[] {
 }
 export function storeSaved(ids: string[]) {
   try {
+    saveCityBuildings(ids)
     localStorage.setItem(key, JSON.stringify(ids))
     return true
   } catch {

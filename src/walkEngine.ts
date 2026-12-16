@@ -1,3 +1,4 @@
+import { regionalRouter, type RegionalIndex } from './regionalRouting.ts'
 import { gunzipSync, strFromU8 } from 'fflate'
 import type { Point } from './geo.ts'
 import { roadRouter, expandRoads } from './roadRouting.ts'
@@ -5,6 +6,7 @@ import { railRouter } from './railRouting.ts'
 import { decode } from './walkRow.ts'
 
 export type WalkIndex = {
+  regional?: RegionalIndex
   modes?: { roads: string; rail: string }
   anchors: Record<string, number>
   ids: string[]
@@ -95,6 +97,7 @@ type Block = ReturnType<typeof section>
 // Global node IDs preserve every directed seam crossing. Search state belongs
 // to one leg. Route coordinates are copied before releasing its working set.
 export function walkEngine(index: WalkIndex, read: Read) {
+  const regional = index.regional ? regionalRouter(index.regional, read) : undefined
   const core = new Map(index.ids.map((id, i) => [id, i]))
   // Retain compressed sections separately. A long trip can revisit its
   // first neighborhoods for station access after the decoded LRU has moved on.
@@ -270,6 +273,8 @@ export function walkEngine(index: WalkIndex, read: Read) {
   ) {
     signal.throwIfAborted()
     if (from === to) return zeroWalk
+    if (regional && (!positions.has(from) || !positions.has(to)))
+      return regional([from, to, mode, date, departure], signal)
     if (mode !== 'walk') {
       const a = positions.get(from),
         b = positions.get(to)

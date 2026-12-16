@@ -1,6 +1,6 @@
 # Riverglass · Chicago
 
-Explore central Chicago in 3D, change the light from noon to night, and plan a trip while you move through the city. The new map spans about 68 km² including water, from Western Avenue to the lakefront and from south of Cermak Road to Fullerton Avenue. It includes Lincoln Park Zoo, Wicker Park, the United Center, Navy Pier, the Museum Campus, Pilsen and Chinatown. Coverage stops at the model boundary. It uses local map data and works without API keys.
+Explore Chicago in 3D, change the light from noon to night and plan a trip as you move through all 77 community areas. Local map data powers the city and travel estimates without API keys.
 
 ![The Loop from Millennium Park at sunset](qa/Downtown.png)
 
@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-Run `npm run build` to generate a self-contained `dist/index.html` for offline use. The local AI and hotel options have separate setup steps below.
+For the full offline map, run `npm run build:city` and open `dist-city/index.html` (about 107 MB). For a smaller central Chicago edition, use `npm run build` and open `dist/index.html`. On phones, use the streamed site to avoid the large offline download. The local AI and hotel options have separate setup steps below.
 
 ## Explore Chicago
 
@@ -27,7 +27,7 @@ Run `npm run build` to generate a self-contained `dist/index.html` for offline u
 
 ![Reviewing a proposed change in Chicago](qa/Trip-edit-preview.png)
 
-**Explore the map.** Select **Explore map** to open the travel guide. Use **Jump around Chicago** to visit 18 neighborhood views and 30 landmarks, or search for “The Bean” to find Cloud Gate. The planner recognizes “Sears Tower” as Willis Tower. The sky stays visible above the district when you zoom out. Switch between **Day**, **Sunset** and **Night** using the same lighting presets. Zoom in again to bring the streets into view. Click a building in either view or use **/** to search for Wrigley Building. Choose **Preview walk** to follow an approximate, stair-inclusive route between four mapped entrances. The player supports pause, skip, previous, replay and exit. Drag to pan, right-drag to orbit and use the wheel to zoom. Use the settings button to reduce rendering quality. The **Skyline** button returns to the low-angle views. Mobile devices can expand the bottom sheet. The information button includes attribution and an ODbL data download.
+**Explore the map.** Select **Explore map** to open the travel guide. Use **Jump around Chicago** to visit all 77 community areas, additional neighborhoods and landmark shortcuts in the citywide build, or search for “The Bean” to find Cloud Gate. The planner recognizes “Sears Tower” as Willis Tower. The sky stays visible above the district when you zoom out. Switch between **Day**, **Sunset** and **Night** using the same lighting presets. Zoom in again to bring the streets into view. Click a building in either view or use **/** to search for Wrigley Building. Choose **Preview walk** to follow an approximate, stair-inclusive route between four mapped entrances. The player supports pause, skip, previous, replay and exit. Drag to pan, right-drag to orbit and use the wheel to zoom. Use the settings button to reduce rendering quality. The **Skyline** button returns to the low-angle views. Mobile devices can expand the bottom sheet. The information button includes attribution and an ODbL data download.
 
 ## Website setup
 
@@ -41,7 +41,7 @@ Hosting is separate from this repository. The [deployment guide](DEPLOY.md) cove
 
 ## Hotel sandbox
 
-Choose **Explore map** and then **Hotels** to rank 151 map listings by straight-line distance from any of the four stops. The standalone file stays offline. For the local Worker, follow the [sandbox setup and test results](SANDBOX.md). After `npm ci`, use `npm run sandbox` to start the local edition at [127.0.0.1 on port 8787](http://127.0.0.1:8787/). Sandbox rates require your own sandbox key in the private Worker file. The production credential format is blocked.
+Choose **Explore map** and then **Hotels** to rank 176 citywide map listings (151 in the central edition) by straight-line distance from any of the four stops. The standalone file stays offline. For the local Worker, follow the [sandbox setup and test results](SANDBOX.md). After `npm ci`, use `npm run sandbox` to start the local edition at [127.0.0.1 on port 8787](http://127.0.0.1:8787/). Sandbox rates require your own sandbox key in the private Worker file. The production credential format is blocked.
 
 ## Build and test
 
@@ -67,6 +67,7 @@ npm run build:domain
 npm run test:domain
 npm run test:neighborhoods
 npm run test:performance
+npm run test:citywide
 ```
 
 The build includes all runtime dependencies, fonts, photos and data. Opening an external link leaves the viewer. For persistent saves, use the same local server address each time.
@@ -109,7 +110,32 @@ With `--planner`, the router also generates a table of walking paths between 274
 
 The first two commands after installation rebuild the original district and its Valhalla table. Skip those two to keep the bundled table. The remaining commands clip the regional file with an extra routing buffer of about 300 m, rebuild the model and preserve older stops by ID. The December 12, 2026 Chicago PBF had SHA-256 `733f1509fe6346430b63dd5283db7636dbf7b9ccd046abc09b55b7fd568f50be`. Both XML hashes are recorded in the expanded district file.
 
-The model includes streets for about 120 m beyond the building district. All nodes in the walk network stay within this rendered area. The graph connects 4,339 locations through 91,965 nodes and 220,998 directed links. [The on-device router](src/walkEngine.ts) uses A* when a trip extends beyond the original table, with a cache of 128 legs. It connects map points within 65 m of a reachable node and uses only shared OSM nodes for path connections. For a large venue whose label is too far from the graph, the generator can use a nearby point on the mapped boundary. Street points can differ from entrances. Of 1,906 places, 17 lack a connection within the allowed distance. They remain searchable. The estimated times assume 1.32 m/s on level paths, 0.8 m/s on steps and 9 seconds at signals. The estimates omit current closures and accessibility checks. The opening view carries a small base map. The rest of the overview follows the camera and route.
+The central model includes streets for about 120 m beyond the building district. All nodes in that central walk network stay within this rendered area. The graph connects 4,339 locations through 91,965 nodes and 220,998 directed links. [The on-device router](src/walkEngine.ts) uses A* when a trip extends beyond the original table, with a cache of 128 legs. It connects map points within 65 m of a reachable node and uses only shared OSM nodes for path connections. For a large venue whose label is too far from the graph, the generator can use a nearby point on the mapped boundary. Street points can differ from entrances. Of 1,906 places, 17 lack a connection within the allowed distance. They remain searchable. The estimated times assume 1.32 m/s on level paths, 0.8 m/s on steps and 9 seconds at signals. The estimates omit current closures and accessibility checks. The opening view carries a small base map. The rest of the overview follows the camera and route.
+
+## Citywide data and route performance
+
+The local sandbox, Vite development server and domain build include all 77 Chicago community areas. The central 68 km² scene remains the detailed base. The outer map adds 763,138 building shapes, for 813,808 total, and 2,964 additional destinations. Counts include the preserved central district. They describe the extract, not the number of verified addresses or businesses. Select an outer building to see its record. Search and routing cover the destination directory, not every residence.
+
+The [city importer](scripts/city_extract.py) follows [Chicago’s mapped boundary](https://www.openstreetmap.org/relation/122604) and keeps streets just beyond it for connecting trips. [Community area boundaries](https://data.cityofchicago.org/Facilities-Geographic-Boundaries/Boundaries-Community-Areas/igwz-8jzy) are provided by the City of Chicago. The [area check](scripts/city_areas.py) verifies building, walking and road coverage in every area. The city overlay batches four 600 m squares into one 1.2 km section. It adds 700 files including water sections. The [renderer](src/cityLayer.ts) loads at most six regional sections on touch screens and eight on desktop, independently of the existing downtown cache. Each section shares a building mesh. A low-resolution overview is loaded on demand when zooming out.
+
+Central pairs continue to use the original data. The [regional worker](src/regionalRouting.ts) uses 698,554 walking vertices and 332,819 road vertices. The 137 overlapping walking files can handle short trips and platform connections. A local result is accepted only if its cost beats a lower bound for all paths leaving its rectangle. Longer searches can load the full 6.1 MB compressed walking graph. Driving and cycling share a 3.3 MB graph. Both are kept in the worker for reuse. Unconnected paths stay unconnected. The rail search includes the 143 stations in the CTA schedule, including suburban sections between Chicago stops. Some stations or destinations lack nearby walk access. The airport shortcuts point to the CTA station. A cross-city leg uses the travel preference and defaults to train for the airport shortcuts unless driving or cycling was requested. **Compare** loads the other estimates on demand. The route line and camera can move before the destination buildings have arrived.
+
+Run `npm run build:sandbox` before `npm run test:citywide`. That browser check holds back the O’Hare section, jumps from Cloud Gate in one animation frame, checks that seeking needs no further routing files and tests five additional neighborhoods. `npm test` compares local walks with the full graph. Measured performance varies by browser, network and hardware.
+
+### Refresh the city data
+
+Existing builds use the checked-in data. Regeneration requires the same regional PBF as the central map, the CTA GTFS ZIP, the [City of Chicago community areas GeoJSON](https://data.cityofchicago.org/resource/igwz-8jzy.geojson), and the Python dependencies in [requirements.txt](scripts/requirements.txt). In a clean build directory with a fresh output asset folder, run these commands from the repository root. Use a working folder outside the repository.
+
+```sh
+python scripts/city_extract.py ../Chicago-region.osm.pbf ../metro
+python scripts/city_tiles.py ../metro
+python scripts/city_network.py ../metro
+python scripts/city_areas.py ../metro ../community.geojson
+python scripts/city_publish.py ../metro ../google_transit.zip
+python scripts/city_background.py ../metro ../Chicago-region.osm.pbf
+```
+
+Rebuild the central and regional schedules from the same GTFS ZIP. The domain check rejects stale content hashes or additional generated city assets. The deployable site needs the four asset directories described in [DEPLOY.md](DEPLOY.md).
 
 ## Startup and longer searches
 
@@ -134,7 +160,7 @@ Every trip crossing a section boundary has a last entry into its destination sec
 The [road graph](src/data/roads.json) and [train timetable](src/data/rail.json) are included. No routing account, keys or paid requests are needed. Hosted builds fetch the two compressed files on demand when the itinerary needs them. A worker calculates paths separately from the 3D scene. Switching modes reuses loaded data. Jumps use the active route in memory.
 
 - [Driving and biking](src/roadRouting.ts) use a common OpenStreetMap graph with 43,761 nodes, 79,901 directed links and 538 turn rules. Of 4,339 walking destinations, 4,330 have nearby driving access and 4,332 have bike access. Coordinates and road links are stored as differences and verified after decoding. The worker reuses numeric arrays, travel costs and a single priority queue for driving and biking. The estimates account for typical speeds, traffic signals, one-way streets and basic turn restrictions. Bike routing favors cycle infrastructure. Allowances add seven minutes to park and walk or two minutes to unlock and park a bike. No live traffic, bridge openings, parking or bike availability are checked.
-- [Train + walk](src/railRouting.ts) uses scheduled CTA trips at 46 stations in the mapped area. The planner checks up to six nearby stations per end, searches direct rides and one transfer, then verifies the connecting walks on the pedestrian graph. Times include walking, boarding and waiting. A missing connection means the local search did not find a suitable trip. It does not rule out travel by other stations, bus or regional rail.
+- [Train + walk](src/railRouting.ts) uses scheduled CTA trips at 46 stations in the central graph and 143 stations in the citywide feed. The planner checks up to six nearby stations per end, searches direct rides and one transfer, then verifies the connecting walks on the pedestrian graph. Times include walking, boarding and waiting. A missing connection means the local search did not find a suitable trip. It does not rule out travel by other stations, bus or regional rail.
 - The snapshot covers October 29 to December 31, 2026. Flexible dates use a sample Wednesday. Other dates outside coverage use a labeled sample for the same weekday. Always check current service before leaving. These are planning estimates, including the routes drawn on the map.
 
 Data provided by Chicago Transit Authority. The [CTA schedule](https://www.transitchicago.com/developers/gtfs/) is subject to [CTA terms](https://www.transitchicago.com/developers/terms/). Riverglass is independent of CTA. The timetable is kept separate from the OpenStreetMap road data and excluded from the ODbL network export.

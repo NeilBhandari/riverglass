@@ -1,3 +1,4 @@
+import { regionalPair } from './cityData.ts'
 import type { Mode, Walk } from './walkEngine.ts'
 import { after } from '../shared/stay.ts'
 import { validTrip, type Trip } from '../shared/profile.ts'
@@ -377,7 +378,8 @@ export function createPlan(profile: Trip, previous?: Plan, stayChange?: StayBloc
 export function chooseMode(plan: Plan, day: number, key: string, mode: Mode): Plan {
   const current = plan.days[day] ?? { stops: [] }
   const modes = { ...current.modes }
-  if (mode === 'walk') delete modes[key]
+  const [a, b] = key.split('|')
+  if (mode === 'walk' && !regionalPair(a, b)) delete modes[key]
   else modes[key] = mode
   return { ...plan, days: { ...plan.days, [day]: { ...current, modes, edited: true } } }
 }
@@ -402,7 +404,20 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
     const n = occurrences.get(pair) ?? 0
     occurrences.set(pair, n + 1)
     const key = pair + '|' + n
-    const mode = p.days[day]?.modes?.[key] ?? 'walk'
+    // Existing plans keep their selected modes. For citywide legs start
+    // with the requested mode so rail users do not need the driving graph.
+    let initial: Mode = 'walk'
+    if (regionalPair(from, to.id)) {
+      if (p.profile.transport === 'Drive') initial = 'drive'
+      else if (p.profile.transport === 'Bike') initial = 'bike'
+      else if (
+        p.profile.transport === 'Public transit' ||
+        from?.startsWith('station/') ||
+        to.id?.startsWith('station/')
+      )
+        initial = 'train'
+    }
+    const mode = p.days[day]?.modes?.[key] ?? initial
     const leg = prev && lookup(from, to.id, mode, date, next)
     connections.push(
       from && to.id && from !== to.id

@@ -10,6 +10,7 @@ export type Volume = {
   rings: Polygon[]
 }
 export type Building = Volume & {
+  modeled?: boolean
   name: string
   address: string
   kind: string
@@ -91,7 +92,13 @@ export function crown(b: Building) {
   const peak = [...b.parts, b].sort((x, y) => extent(b, y).top - extent(b, x).top)[0]
   return {
     value: extent(b, peak).top,
-    source: peak.height ? 'OSM height' : peak.levels ? 'Estimated from floors' : 'Display default',
+    source: b.modeled
+      ? 'Mapped or estimated height'
+      : peak.height
+        ? 'OSM height'
+        : peak.levels
+          ? 'Estimated from floors'
+          : 'Display default',
     volume: peak,
   }
 }

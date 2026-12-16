@@ -1,3 +1,5 @@
+import { cityFiles } from './city-assets.mjs'
+const city = new Set(cityFiles().map((f) => '/riverglass-city/' + f))
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import manifest from '../src/data/neighborhoods.json' with { type: 'json' }
@@ -22,6 +24,14 @@ export async function serveTile(route, origin) {
   ) {
     assert.equal(request.method(), 'GET')
     assert.equal(url.search, '')
+    await route.fulfill({
+      contentType: 'application/octet-stream',
+      body: readFileSync('dist-local' + url.pathname),
+    })
+    return true
+  }
+  if (url.origin === origin && city.has(url.pathname)) {
+    assert.equal(request.method(), 'GET')
     await route.fulfill({
       contentType: 'application/octet-stream',
       body: readFileSync('dist-local' + url.pathname),

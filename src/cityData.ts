@@ -1,0 +1,107 @@
+import { gunzipSync, strFromU8 } from 'fflate'
+import type { Point, Place, Building } from './geo.ts'
+import type { RegionalIndex } from './regionalRouting.ts'
+
+declare const __CITY_PACK__: string | null
+type Region = {
+  backdrop: string
+  sections: Record<string, [string, number]>
+  places: [string, string, string, number, number][]
+  bounds: [number, number, number, number]
+  buildings: number
+  stations: number
+  districts: [string, number]
+  routing: Omit<RegionalIndex, 'ids'>
+}
+export const citywide: Region | undefined =
+  typeof __CITY_PACK__ !== 'undefined' && __CITY_PACK__
+    ? JSON.parse(strFromU8(gunzipSync(decode64(__CITY_PACK__))))
+    : undefined
+function decode64(s: string) {
+  const raw = atob(s),
+    out = new Uint8Array(raw.length)
+  for (let i = 0; i < out.length; i++) out[i] = raw.charCodeAt(i)
+  return out
+}
+export const cityPlaces: Place[] =
+  citywide?.places.map(([id, name, type, x, y]) => ({
+    id,
+    name,
+    type,
+    site: '',
+    point: [x, y] as Point,
+  })) ?? []
+const outerIds = new Set(cityPlaces.map((p) => p.id))
+export const regionalPair = (from?: string, to?: string) =>
+  !!from && !!to && (outerIds.has(from) || outerIds.has(to))
+export const cityFiles = (globalThis as { riverglassCity?: Record<string, string> }).riverglassCity
+export const cityUrl = (file: string) => '/riverglass-city/' + file
+export async function readCity(file: string, signal: AbortSignal) {
+  signal.throwIfAborted()
+  if (cityFiles) return decode64(cityFiles[file])
+  const response = await fetch(cityUrl(file), {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    credentials: 'omit',
+    redirect: 'error',
+  })
+  if (!response.ok) throw Error('Neighborhood unavailable')
+  return new Uint8Array(await response.arrayBuffer())
+}
+export function exportCity() {
+  if (!citywide) return
+  const { rail: _rail, ...net } = citywide.routing
+  const files = [
+    citywide.backdrop,
+    net.walk,
+    net.road,
+    net.access,
+    ...Object.values(net.near),
+    citywide.districts[0],
+    ...Object.values(citywide.sections).map(([name]) => name),
+  ]
+  return {
+    ...citywide,
+    routing: net,
+    places: cityPlaces.filter((p) => !p.id.startsWith('station/')),
+    files: Object.fromEntries(
+      files.map((file) => [
+        file,
+        cityFiles ? cityFiles[file] : new URL(cityUrl(file), location.origin).href,
+      ]),
+    ),
+  }
+}
+// Full records are built only when a building is picked. Keep saved items
+// usable across reloads without downloading an address directory at startup.
+const picked = new Map<string, Building>()
+export const cityBuilding = (id: string) => picked.get(id)
+export function keepBuilding(b: Building) {
+  picked.set(b.id, b)
+}
+const key = 'riverglass.city.picks.v1'
+export function saveCityBuildings(ids: string[]) {
+  if (!citywide) return
+  const extra = ids.map((id) => picked.get(id)).filter(Boolean)
+  if (extra.length) localStorage.setItem(key, JSON.stringify(extra))
+  else localStorage.removeItem(key)
+}
+if (citywide)
+  try {
+    for (const b of JSON.parse(localStorage.getItem(key) ?? '[]')) {
+      if (
+        typeof b?.id === 'string' &&
+        /^(way|relation)\/\d+$/.test(b.id) &&
+        typeof b.name === 'string' &&
+        typeof b.kind === 'string' &&
+        typeof b.address === 'string' &&
+        Array.isArray(b.center) &&
+        b.center.length === 2 &&
+        b.center.every(Number.isFinite) &&
+        Number.isFinite(b.height)
+      ) {
+        keepBuilding({ ...b, anchor: b.center, base: 0, levels: null, parts: [], rings: [] })
+      }
+    }
+  } catch {
+    /* Storage may be unavailable. */
+  }

@@ -1,3 +1,5 @@
+import cityAreas from './data/areas.json' with { type: 'json' }
+import { citywide } from './cityData.ts'
 import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -75,7 +77,32 @@ const areas: Record<string, Point> = {
   Streeterville: [-87.6172, 41.8937],
   'Motor Row': [-87.624, 41.8533],
 }
+if (citywide) {
+  const { Loop: loop, ...communities } = cityAreas
+  Object.assign(areas, communities, {
+    'The Loop': loop,
+    Andersonville: [-87.668, 41.98],
+    Bronzeville: [-87.619, 41.816],
+    'Garfield Park': [-87.718, 41.884],
+    'Little Village': [-87.713, 41.844],
+    Midway: [-87.738, 41.7866],
+    'O’Hare': [-87.9042, 41.9777],
+    Wrigleyville: [-87.6564, 41.9475],
+  })
+}
 const landmarks = [
+  ...(citywide
+    ? [
+        'station/40890',
+        'station/40930',
+        'relation/17379974',
+        'way/163779324',
+        'way/24826230',
+        'way/210701534',
+        'way/1285780677',
+        'way/125667497',
+      ]
+    : []),
   'relation/20437366',
   'way/130147025',
   'way/181379030',

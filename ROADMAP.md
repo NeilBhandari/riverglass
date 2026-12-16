@@ -4,7 +4,7 @@
 
 The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversational trip brief. It supports multiple hotels, walking, driving, train and bike estimates, price entry, on-device saving and reviewed conversational edits. It stays interactive while you explore the city.
 
-1. **Wider Chicago coverage.** The 171 detail tiles span a central Chicago map of about 68 km² including water. Measure startup and longer searches on physical phones before adding further districts.
+1. **Physical phone testing.** Chicago now covers all 77 community areas. Profile cross-city trips and rapid jumps on lower-memory phones with slow connections.
 2. **Trip portability.** Add a library of saved trips, validated import and export, and privacy-conscious sharing.
 
 ## Keeping routes usable as the map grows
@@ -23,7 +23,8 @@ The Wicker Park to Chinatown test covers 8.75 km on foot, checks both directions
 - [x] **2e. City overview.** Stream terrain and building outlines in smaller areas. Check touch gestures in portrait and landscape.
 - [x] **2f. Broader coverage.** Expand to Western, Fullerton, the lakefront and south of Cermak. Verify four travel modes across new districts.
 - [x] **2g. Startup and routing.** Show the opening screen early, defer landmark pictures, restrict long searches to possible shortest paths and reuse road routing data.
-- [ ] **2h. Device testing.** Profile longer searches, memory and touch panning on low-end phones before extending farther.
+- [x] **2h. City limits.** Include every community area in the jump menu, add on-demand building meshes and verify short and long trips with the citywide network.
+- [ ] **2i. Device testing.** Profile longer searches, memory and touch panning on low-end phones before extending farther.
 - [x] **3a. Discovery.** Provide map search, identity and polygon matching, hotel records, local bookmarks and missing-data handling.
 - [x] **3b. Local hotel sandbox.** Add date and guest controls, distance and test-total sorting, a sandbox-only Worker and automated tests with simulated provider responses.
 - [ ] **3c. Verify provider access.** Test a successful response with a personal sandbox key. Review hotel identity, permitted photo and amenity sources and public display rights. Add approved inventory adapters and more real experiences.

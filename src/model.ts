@@ -9,6 +9,7 @@ import {
 import { shapeFromLocalPolygon } from './upstream/surfaces.js'
 import { detailTiles } from './detailTiles.ts'
 import { terrain } from './ground.ts'
+import { cityLayer } from './cityLayer.ts'
 import { neighborhoodLayer } from './neighborhoods.ts'
 import { buildings, city, local, stops } from './district.ts'
 import { extent, type Building, type Polygon } from './geo.ts'
@@ -162,6 +163,7 @@ export function buildModel(scene: T.Scene) {
   }
   const activeIds: (string | undefined)[] = []
   const ground = terrain(scene)
+  const regional = cityLayer(scene, batches, ground)
   const neighborhoods = neighborhoodLayer(scene, batches, solids, extrude, batch, ground, () => {
     highlight(activeIds[0], false)
     highlight(activeIds[1], true)
@@ -179,6 +181,7 @@ export function buildModel(scene: T.Scene) {
     )[0]
     if (!hit?.face) return
     const index = hit.instanceId ?? (hit.object as T.Mesh).geometry.attributes.pick.getX(hit.face.a)
+    if (hit.object.userData.cityPick) return hit.object.userData.cityPick(index) as Building
     const ids = hit.object.userData.ids
     return ids ? buildings.get(ids[index]) : city.buildings[index]
   }
@@ -187,6 +190,7 @@ export function buildModel(scene: T.Scene) {
     pick,
     batches,
     neighborhoods,
+    regional,
     detail,
     populate: ground.populate,
     clock: ground.clock,
@@ -195,6 +199,7 @@ export function buildModel(scene: T.Scene) {
       ground.river.mirror.visible = on
     },
     lighting(night: number, gold: number, reflection: T.Color) {
+      regional.night.value = night
       edgeMaterial.opacity = 0.51 - 0.485 * night
       reflectedSky.value.copy(reflection)
       for (const m of facades.values()) m.userData.dynFacade.uniforms.uDynNight.value = night
@@ -208,6 +213,7 @@ export function buildModel(scene: T.Scene) {
       ground.streetlights.material.visible = night > 0.04
     },
     dispose() {
+      regional.dispose()
       neighborhoods.dispose()
       solids.forEach((list) => list.forEach((g) => g.dispose()))
       ground.river.mirror.getRenderTarget().dispose()

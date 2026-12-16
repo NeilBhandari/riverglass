@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useReducer } from 'react'
+import { citywide, cityPlaces, cityUrl, cityFiles } from './cityData.ts'
 import WalkingWorker from './walking.worker.ts?worker&inline'
 import type { Mode, Pair, Walk, WalkIndex } from './walkEngine.ts'
 
@@ -6,8 +7,15 @@ declare const __WALK_INDEX__: WalkIndex
 declare const __WALK_EMBEDDED__: Record<string, string> | null
 const index = __WALK_INDEX__
 const embedded = __WALK_EMBEDDED__
+const regionFiles = new Set<string>()
+const regionalIds = new Set(cityPlaces.map((p) => p.id))
+if (citywide) {
+  const r = citywide.routing
+  index.regional = { ...r, ids: [...Object.keys(index.anchors), ...regionalIds] }
+  for (const f of [r.access, r.rail, r.road, r.walk, ...Object.values(r.near)]) regionFiles.add(f)
+}
 export const coreIds = new Set(index.ids)
-export const routedIds = [...new Set([...index.ids, ...Object.keys(index.anchors)])]
+export const routedIds = [...new Set([...index.ids, ...Object.keys(index.anchors), ...regionalIds])]
 const allowed = new Set([...index.cells, ...index.rows, ...Object.values(index.modes ?? {})])
 const ready = new Map<string, Walk | undefined>()
 type Result = { walk?: Walk; failed?: boolean }
@@ -22,11 +30,12 @@ const waiting = new Map<string, Task>()
 let worker: Worker | undefined,
   next = 0
 export const walkStats = { requests: 0, bytes: 0, failed: 0, cells: 0, groups: 0, rows: 0, legs: 0 }
-const urlFor = (file: string) => new URL('/riverglass-walk/' + file, location.origin).href
+const urlFor = (file: string) =>
+  new URL(regionFiles.has(file) ? cityUrl(file) : '/riverglass-walk/' + file, location.origin).href
 
 export function exportNetwork() {
   return {
-    index: { ...index, modes: { roads: index.modes?.roads } },
+    index: { ...index, regional: undefined, modes: { roads: index.modes?.roads } },
     sections: Object.fromEntries(
       [...allowed]
         .filter((file) => file !== index.modes?.rail)
@@ -50,13 +59,13 @@ function finish(task: Task, result: Result) {
 }
 async function supply(target: Worker, task: Task, file: string, read: number) {
   const timeout = new AbortController()
-  const timer = setTimeout(() => timeout.abort(), 12000)
+  const timer = setTimeout(() => timeout.abort(), regionFiles.has(file) ? 45000 : 12000)
   const cancel = () => timeout.abort()
   task.cancel.signal.addEventListener('abort', cancel, { once: true })
   try {
-    if (!allowed.has(file)) throw Error('Unknown walk section')
+    if (!allowed.has(file) && !regionFiles.has(file)) throw Error('Unknown walk section')
     if (embedded) {
-      target.postMessage({ read, bytes: embedded[file] })
+      target.postMessage({ read, bytes: regionFiles.has(file) ? cityFiles?.[file] : embedded[file] })
       return
     }
     walkStats.requests++
@@ -141,7 +150,11 @@ export function walkingLeg(
 ): Walk | undefined {
   if (!from || !to) return
   if (from === to) return { minutes: 0, meters: 0, points: [] }
-  if (!Object.hasOwn(index.anchors, from) || !Object.hasOwn(index.anchors, to)) return
+  if (
+    (!Object.hasOwn(index.anchors, from) && !regionalIds.has(from)) ||
+    (!Object.hasOwn(index.anchors, to) && !regionalIds.has(to))
+  )
+    return
   const pair: Pair = mode === 'train' ? [from, to, mode, date, departure] : [from, to, mode]
   const key = pair.join('|')
   if (scope?.results.has(key)) return scope.results.get(key)?.walk

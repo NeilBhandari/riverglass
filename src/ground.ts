@@ -1,3 +1,4 @@
+import { citywide } from './cityData.ts'
 import * as T from 'three'
 import { ROAD_WIDTH_BY_CLASS } from './upstream/surfaces.js'
 import { riverReflection } from './river.ts'
@@ -114,7 +115,7 @@ export function terrain(scene: T.Scene) {
   const [x0, z0] = local([w, s]),
     [x1, z1] = local([e, n])
   const base = new T.Mesh(
-    new T.BoxGeometry(x1 - x0, 14, z0 - z1),
+    new T.BoxGeometry(citywide ? 400000 : x1 - x0, 14, citywide ? 400000 : z0 - z1),
     new T.MeshStandardMaterial({ color: '#dce4e5' }),
   )
   base.position.set((x0 + x1) / 2, -7, (z0 + z1) / 2)

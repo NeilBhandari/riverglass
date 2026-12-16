@@ -1,4 +1,5 @@
 import compressionLicense from '../node_modules/fflate/LICENSE?raw'
+import { citywide, exportCity } from './cityData.ts'
 import { exportNetwork } from './walkClient.ts'
 import chronoLicense from '../node_modules/chrono-node/LICENSE.txt?raw'
 import licenses from '../licenses/NOTICE.txt?raw'
@@ -13,7 +14,8 @@ function downloadData() {
   const raw = JSON.stringify({
     attribution: '© OpenStreetMap contributors',
     license: 'https://opendatacommons.org/licenses/odbl/1-0/',
-    city,
+    city: { ...city, places: city.places.filter((p) => !p.id.startsWith('station/')) },
+    citywide: exportCity(),
     walk,
     walkingNetwork: exportNetwork(),
     neighborhoods,
@@ -53,7 +55,7 @@ export function Credits({ close }: { close: () => void }) {
         <button className="icon right" aria-label="Close information" onClick={close}>
           <X />
         </button>
-        <small>Chicago • Central neighborhoods</small>
+        <small>Chicago • {citywide ? 'Citywide map' : 'Central neighborhoods'}</small>
         <h2>Exploring Riverglass</h2>
         <p>
           In Skyline, drag to orbit, use the arrows to switch viewpoints and move the slider to preview
@@ -84,8 +86,8 @@ export function Credits({ close }: { close: () => void }) {
             BBBike Chicago extract
           </a>
           , processed on December 16, 2026. Buildings use tagged heights, a 3 m per floor estimate or a
-          12 m display default. Façades, roofs, colors, tree shapes and bridge elevations are
-          illustrative.
+          display default of 4–12 m based on building type. Façades, roofs, colors, tree shapes and
+          bridge elevations are illustrative.
         </p>
         <button className="next" onClick={downloadData}>
           Download map and route data · ODbL

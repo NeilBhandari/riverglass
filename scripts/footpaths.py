@@ -1,5 +1,6 @@
 """Build a compact walk network. Only shared OSM nodes create connections."""
 import json
+from street_access import foot_cost
 import hashlib
 import math
 import sys
@@ -33,20 +34,11 @@ for node in root.findall('node'):
     if t.get('crossing')=='traffic_signals' or t.get('highway')=='traffic_signals':
         lights.add(k)
 
-paths = {'footway', 'pedestrian', 'steps', 'path', 'living_street'}
-roads = {'residential', 'service', 'unclassified', 'tertiary', 'secondary', 'primary'}
 edges = defaultdict(dict)
 for way in root.findall('way'):
     t = tags(way)
-    hw = t.get('highway')
-    if hw not in paths | roads: continue
-    if t.get('access') in ('private','no','customers','delivery','permit','destination') and t.get('foot') not in ('yes','designated','permissive'): continue
-    if t.get('foot') in ('private','no','use_sidepath') or t.get('indoor')=='yes' or t.get('area')=='yes' or 'construction' in t: continue
-    if hw in roads and (t.get('sidewalk') in ('no','none','separate') or t.get('motorroad')=='yes'): continue
-    if hw=='service' and t.get('service')!='alley': continue
-    if hw in ('primary','secondary','tertiary') and t.get('sidewalk') not in ('yes','both','left','right'): continue
-    if t.get('location')=='underground' or t.get('tunnel') not in (None,'no','building_passage'): continue
-    penalty = 165 if hw=='steps' else 145 if hw in roads else 100
+    penalty = foot_cost(t)
+    if not penalty: continue
     refs = [n.get('ref') for n in way.findall('nd')]
     for a,b in zip(refs,refs[1:]):
         if a==b or a in blocked or b in blocked or a not in nodes or b not in nodes: continue

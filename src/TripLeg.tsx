@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { regionalPair } from './cityData.ts'
 import { Bike, Car, ChevronDown, ChevronRight, Footprints, TrainFront } from 'lucide-react'
 import { labels, type Connection, type Plan } from './itinerary.ts'
 import { walkingLeg, useWalking } from './walkClient.ts'
@@ -34,7 +35,7 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
   const automatic =
     mode !== 'walk' ||
     (walk?.minutes ?? 0) >= (profile.walking === 'Short walks' || preference ? 10 : 25)
-  const expanded = show ?? automatic
+  const expanded = show ?? (automatic && !regionalPair(from, to))
   const calculate = useCallback(() => {
     const options: Partial<Record<Mode, Walk>> = {}
     if (from && to && expanded && enabled) {
