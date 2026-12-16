@@ -5,6 +5,35 @@ import { serveTile } from './static-tile.mjs'
 import { createPlan, setDay } from '../src/itinerary.ts'
 import { strict as assert } from 'node:assert'
 
+// The default view looks down the river. During a small orbit the patch
+// below the bridge stays on water, even as individual highlights move.
+async function checkRiver(page, width) {
+  const x = width / 2
+  await page.mouse.move(x, 500)
+  await page.mouse.down()
+  const start = await page.evaluate(() => window.metrics.camera.theta)
+  await page.mouse.move(x + 24, 500)
+  const sample = await page.evaluate(async () => {
+    const canvas = document.querySelector('canvas')
+    const { width: w, height: h } = canvas
+    const ctx = new OffscreenCanvas(24, 16).getContext('2d', { willReadFrequently: true })
+    let minBlue = Infinity
+    for (let frame = 0; frame < 24; frame++) {
+      await new Promise(requestAnimationFrame)
+      ctx.drawImage(canvas, w / 2 + h * 0.05, h * 0.79, h * 0.075, h * 0.042, 0, 0, 24, 16)
+      const { data } = ctx.getImageData(0, 0, 24, 16)
+      let blue = 0
+      for (let i = 0; i < data.length; i += 4) blue += data[i + 2] - data[i]
+      minBlue = Math.min(minBlue, blue / (data.length / 4))
+    }
+    return { theta: window.metrics.camera.theta, minBlue }
+  })
+  await page.mouse.up()
+  assert.ok(Math.abs(start - sample.theta) > 0.01, 'skyline camera did not orbit')
+  // Water measures ~105 more blue than red. A ground flash measures ~-9.
+  assert.ok(sample.minBlue > 40, `ground covered the river at width ${width}: ${sample.minBlue}`)
+}
+
 const html = readFileSync('dist-local/index.html')
 const dir = process.env.RIVERGLASS_QA || 'qa'
 mkdirSync(dir, { recursive: true })
@@ -121,6 +150,8 @@ try {
       console.log('loads', files.length, files.slice(0, 6))
       await shot('Blue')
       await page.reload()
+      await page.waitForFunction(() => window.metrics?.frames > 3)
+      await checkRiver(page, width)
       await btn('Explore map').click()
       const menu = page.getByRole('combobox', { name: /Jump to a landmark/ })
       assert.ok((await menu.locator('option').count()) >= 77)

@@ -202,7 +202,7 @@ export function cityLayer(scene: T.Scene, batches: T.Mesh[], ground: ReturnType<
       texture.colorSpace = T.SRGBColorSpace
       texture.needsUpdate = true
       floor = new T.Mesh(
-        new T.PlaneGeometry(49152, 49152),
+        new T.PlaneGeometry(49152, 49152, 8, 8),
         new T.MeshStandardMaterial({ map: texture, roughness: 1 }),
       )
       floor.rotation.x = -Math.PI / 2

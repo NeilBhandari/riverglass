@@ -114,11 +114,13 @@ export function terrain(scene: T.Scene) {
   const [w, s, e, n] = city.groundBounds ?? city.bounds
   const [x0, z0] = local([w, s]),
     [x1, z1] = local([e, n])
-  const base = new T.Mesh(
-    new T.BoxGeometry(citywide ? 400000 : x1 - x0, 14, citywide ? 400000 : z0 - z1),
-    new T.MeshStandardMaterial({ color: '#dce4e5' }),
-  )
-  base.position.set((x0 + x1) / 2, -7, (z0 + z1) / 2)
+  // Two horizon-sized triangles lose depth precision at grazing angles and
+  // can cover the river during an orbit. Keep the ground in one draw call.
+  const ground = citywide
+    ? new T.PlaneGeometry(400000, 400000, 64, 64).rotateX(-Math.PI / 2)
+    : new T.BoxGeometry(x1 - x0, 14, z0 - z1)
+  const base = new T.Mesh(ground, new T.MeshStandardMaterial({ color: '#dce4e5' }))
+  base.position.set((x0 + x1) / 2, citywide ? 0 : -7, (z0 + z1) / 2)
   base.receiveShadow = true
   scene.add(base)
   const initial = geometry(city)
