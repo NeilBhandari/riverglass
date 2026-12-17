@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { type Intent, validEditRequest } from '../shared/edits.ts'
+import { loadGuide, preferences } from './guide.ts'
 import { readEdit } from './plannerAI.ts'
 import type { Plan } from './itinerary.ts'
 import { localIntent, multipleEdits, priceRequest } from './editLanguage.ts'
@@ -43,6 +44,9 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
     }
   let origin = local
   const parsed = localIntent(text)
+  if (!parsed || ['replace', 'add', 'hotel'].includes(parsed.action)) await loadGuide()
+  if (signal.aborted) return { origin: local }
+  const criteria = preferences(parsed?.value ?? '')
   if (cloud && validEditRequest({ edit: true, text })) {
     try {
       const { intent, provider } = await readEdit(text, signal)
@@ -63,15 +67,24 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
                 day: parsed.day,
                 to: parsed.to,
                 time: parsed.time,
-                value: ['price', 'duration'].includes(parsed.action) ? parsed.value : intent.value,
+                value:
+                  ['price', 'duration'].includes(parsed.action) ||
+                  criteria.food ||
+                  criteria.area ||
+                  criteria.themes.length
+                    ? parsed.value
+                    : intent.value,
               }
             : intent,
           origin: provider,
         }
       }
       origin = 'On device · AI unsure'
-    } catch {
-      origin = 'On device · AI unavailable'
+    } catch (error) {
+      origin =
+        error instanceof Error && error.message === 'AI paused'
+          ? 'On device · AI unavailable · Request limit'
+          : 'On device · AI unavailable'
     }
   } else if (cloud) origin = 'Kept on device'
   return { origin, intent: parsed }

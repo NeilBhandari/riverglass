@@ -29,6 +29,7 @@ export function cityAssets(walk) {
     backdrop: manifest.backdrop,
     sections,
     places,
+    guide: manifest.guide,
     bounds,
     buildings,
     stations,
@@ -41,6 +42,7 @@ export function cityAssets(walk) {
 export function cityFiles() {
   return [
     manifest.backdrop,
+    manifest.guide,
     manifest.walk,
     manifest.rail,
     manifest.road,

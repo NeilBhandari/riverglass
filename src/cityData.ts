@@ -5,6 +5,7 @@ import type { RegionalIndex } from './regionalRouting.ts'
 declare const __CITY_PACK__: string | null
 type Region = {
   backdrop: string
+  guide: string
   sections: Record<string, [string, number]>
   places: [string, string, string, number, number][]
   bounds: [number, number, number, number]
@@ -52,6 +53,7 @@ export function exportCity() {
   const { rail: _rail, ...net } = citywide.routing
   const files = [
     citywide.backdrop,
+    citywide.guide,
     net.walk,
     net.road,
     net.access,

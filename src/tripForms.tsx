@@ -11,7 +11,17 @@ import {
   Trash2,
 } from 'lucide-react'
 import { after } from '../shared/stay.ts'
-import { getItem, hotels, landmarkNames, readSaved, searchIds, type Item } from './discovery.ts'
+import { centers, areaNames } from '../shared/areas.ts'
+import { summary, sectionOf, street, within } from './guide.ts'
+import {
+  distance,
+  getItem,
+  hotels,
+  landmarkNames,
+  readSaved,
+  searchIds,
+  type Item,
+} from './discovery.ts'
 import {
   category,
   clock,
@@ -107,7 +117,7 @@ const norm = (s: string) =>
     .toLowerCase()
     .trim()
 const suggestions = routedIds.map(getItem).filter((x) => x.kind !== 'hotel')
-const filters = ['Sights', 'Food', 'Saved']
+const filters = ['Sights', 'Food', 'Experiences', 'Saved']
 export function Finder({
   hotel,
   query = '',
@@ -124,22 +134,44 @@ export function Finder({
   const [tab, setTab] = useState('Sights')
   const q = landmarkNames(norm(search))
   const saved = readSaved()
-  const food = (x: Item) => ['restaurant', 'cafe'].includes(x.kind)
+  const [zone, setZone] = useState('')
+  const near = centers[zone]
+  const meters = (item: Item) => distance(near, item.point)
+  const named = areaNames.find((a) => norm(a) === q)
   const matches = (x: Item) =>
-    norm([x.name, x.kind, x.building?.address, category(x)].join(' ')).includes(q)
+    (!!named && within(x, named)) ||
+    norm([x.name, x.kind, street(x), summary(x), category(x)].join(' ')).includes(q)
   const ids = useMemo(() => (!hotel && q ? searchIds(q, category) : []), [hotel, q])
   const list = hotel
-    ? hotels.filter(matches)
+    ? hotels.filter(matches).sort((a, b) => (near ? meters(a) - meters(b) : 0))
     : q
       ? ids.slice(0, pageSize).map(getItem)
       : tab === 'Saved'
         ? saved.map(getItem).filter((x) => x.kind !== 'hotel')
-        : suggestions.filter((x) => (tab === 'Food' ? food(x) : !food(x)))
+        : suggestions.filter((x) => sectionOf(x) === tab || (!x.place && tab === 'Sights'))
   const typed = search.trim()
   const selected =
     active && (hotel ? active.kind === 'hotel' : active.kind !== 'hotel') ? active : undefined
   return (
     <div className="finder">
+      {hotel && (
+        <label className="near stays">
+          Near
+          <select
+            aria-label="Hotel area"
+            value={zone}
+            onChange={(e) => {
+              setZone(e.target.value)
+              setPageSize(48)
+            }}
+          >
+            <option value="">All Chicago</option>
+            {areaNames.map((a) => (
+              <option key={a}>{a}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="find-control">
         <Search size={17} />
         <input
@@ -198,7 +230,10 @@ export function Finder({
           {hotel ? <BedDouble size={16} /> : <MapPin size={16} />}
           <span>
             <strong>{x.name}</strong>
-            <small>{x.building?.address || category(x)}</small>
+            <small>
+              {hotel && near ? (meters(x) / 1000).toFixed(1) + ' km · ' : ''}
+              {x.place ? summary(x) : street(x) || category(x)}
+            </small>
           </span>
           <Plus size={16} />
         </button>
@@ -320,7 +355,7 @@ export function EditPlace({ plan, day, view, back, target, commit, focus }: Form
         <>
           <p>
             {hotel
-              ? 'Pick a downtown hotel, or type another stay anywhere in the city.'
+              ? 'Choose an area to see the nearest stays by straight-line distance, or type your own.'
               : 'Choose a place or add a personal activity. You can also tap a building on the map.'}
           </p>
           <Finder hotel={hotel} query={view.query} choose={pick} active={target} />

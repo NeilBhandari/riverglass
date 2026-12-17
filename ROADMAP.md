@@ -5,7 +5,7 @@
 The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversational trip brief. It supports multiple hotels, walking, driving, train and bike estimates, price entry, on-device saving and reviewed conversational edits. It stays interactive while you explore the city.
 
 1. **Physical phone testing.** Chicago now covers all 77 community areas. Profile cross-city trips and rapid jumps on lower-memory phones with slow connections.
-2. **Neighborhood discovery.** Expand the selection of attractions and restaurants, check source permissions and verify that suggestions are reachable from saved trips.
+2. **Venue verification.** Review sparse neighborhoods and validate source permissions and freshness before showing hours, ticketed experiences or prices.
 
 ## Keeping routes usable as the map grows
 
@@ -29,6 +29,7 @@ The Wicker Park to Chinatown test covers 8.75 km on foot, checks both directions
 - [ ] **2i. Device testing.** Profile longer searches, memory and touch panning on low-end phones before extending farther.
 - [x] **3a. Discovery.** Provide map search, identity and polygon matching, hotel records, local bookmarks and missing-data handling.
 - [x] **3b. Local hotel sandbox.** Add date and guest controls, distance and test-total sorting, a sandbox-only Worker and automated tests with simulated provider responses.
+- [x] **Citywide guide.** Browse categories, select a neighborhood for stays and make themed itineraries and targeted changes using mapped places.
 - [ ] **3c. Verify provider access.** Test a successful response with a personal sandbox key. Review hotel identity, permitted photo and amenity sources and public display rights. Add approved inventory adapters and more real experiences.
 - [x] **4a. Walk.** Precompute and verify one three-leg Valhalla walk and a controllable geographic flyover.
 - [x] **4b. Walking routes.** Precompute walking times, distances and paths between planner destinations.

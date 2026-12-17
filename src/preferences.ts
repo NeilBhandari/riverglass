@@ -1,6 +1,7 @@
 import { parse } from 'chrono-node/en'
 import { chicagoDate, after } from '../shared/stay.ts'
 import { validTrip, type Trip, type Topic } from '../shared/profile.ts'
+import { preferences, display } from './guide.ts'
 import { classify } from './interests.ts'
 
 const numbers = [
@@ -101,7 +102,7 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
       s,
     )
   )
-    return warn('I can plan for downtown Chicago right now. Would a Chicago trip work?')
+    return warn('I can plan for Chicago right now. Would a Chicago trip work?')
   if (/(?:^|\s)(?:-\d+|\d*\.\d+)\s*(?:days?|nights?|weeks?)\b/.test(s))
     return warn('How many whole days will you be here?')
   const duration = s.match(/\b(\d+)\s*(days?|nights?|weeks?)\b/)
@@ -285,7 +286,17 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
     /\b(?:wheelchair(?: access(?:ible)?)?|step.free|accessible routes?|no stairs|limited mobility)\b/i,
   )
   if (access) p.access = access[0]
-  const tags = classify(avoiding ? text.replace(avoiding[0], '') : text)
+  const positive = avoiding ? text.replace(avoiding[0], '') : text
+  const tags: string[] = classify(positive)
+  const { area, food, themes } = preferences(positive)
+  if (q !== 'hotel') {
+    for (const word of [
+      area,
+      food && display(food),
+      ...themes.map((t) => t[0].toUpperCase() + t.slice(1)),
+    ])
+      if (word && !tags.includes(word) && tags.length < 16) tags.push(word)
+  }
   if (p.avoid === 'Tourist traps' && !tags.includes('Local spots')) tags.push('Local spots')
   if (tags.length) p.interests = tags
   if (

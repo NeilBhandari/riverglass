@@ -1,4 +1,5 @@
 import { type Point, type Building, type Place, title } from './geo.ts'
+import { guideText } from './guide.ts'
 import { saveCityBuildings } from './cityData.ts'
 import { buildings, city, neighborhoods, placeLinks, stops, local } from './district.ts'
 export type Item = {
@@ -92,9 +93,9 @@ export function searchIds(filter: string, activityCategory?: (item: Item) => str
     rest: string[] = []
   for (const { id, name, text, kind } of directory()) {
     if (activityCategory && kind === 'hotel') continue
-    if (!text.includes(q)) {
+    const item = items.get(id)
+    if (!text.includes(q) && !(item && guideText(id).includes(q))) {
       if (!activityCategory) continue
-      const item = items.get(id)
       if (!(item ? normalize(activityCategory(item)) : 'architecture').includes(q)) continue
     }
     const list = name === q ? exact : name.startsWith(q) ? prefix : rest

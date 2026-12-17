@@ -1,3 +1,4 @@
+import { centers, downtown } from '../shared/areas.ts'
 import { reply, readJson } from './http.ts'
 import { ratesPath, sandboxOrigin, stayValid, type Quote } from '../shared/stay.ts'
 
@@ -15,7 +16,7 @@ function amount(value: unknown) {
   return score(price.amount, 1_000_000)
 }
 // Never return the raw upstream response, offers, booking tokens or payment data.
-export function quotes(body: unknown): Quote[] | null {
+export function quotes(body: unknown, area?: string): Quote[] | null {
   if (!record(body) || body.error || !Array.isArray(body.data)) return null
   if (!body.data.length) return []
   if (!Array.isArray(body.hotels)) return null
@@ -33,6 +34,7 @@ export function quotes(body: unknown): Quote[] | null {
     }
   }
   const output: Quote[] = []
+  const [lon, lat] = area ? centers[area] : downtown
   for (const h of body.hotels) {
     if (!record(h)) continue
     const { id, name, latitude, longitude } = h
@@ -47,7 +49,9 @@ export function quotes(body: unknown): Quote[] | null {
     if (
       typeof latitude !== 'number' ||
       typeof longitude !== 'number' ||
-      !(latitude >= 41.883 && latitude <= 41.895 && longitude >= -87.634 && longitude <= -87.618)
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      Math.hypot((latitude - lat) * 111100, (longitude - lon) * 83000) > 1050
     )
       continue
     const usd = totals.get(id)
@@ -75,10 +79,12 @@ export function makeWorker(send: typeof fetch = fetch, now = Date.now) {
       if (
         url.origin !== sandboxOrigin ||
         request.headers.get('Origin') !== sandboxOrigin ||
-        (request.headers.has('CF-Connecting-IP') && request.headers.get('CF-Connecting-IP') !== '127.0.0.1')
+        (request.headers.has('CF-Connecting-IP') &&
+          request.headers.get('CF-Connecting-IP') !== '127.0.0.1')
       )
         return reply(403, { error: 'local' })
-      if (![ratesPath, askPath].includes(url.pathname) || url.search) return reply(404, { error: 'route' })
+      if (![ratesPath, askPath].includes(url.pathname) || url.search)
+        return reply(404, { error: 'route' })
       if (request.method !== 'POST') return reply(405, { error: 'method' })
       if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
         return reply(415, { error: 'json' })
@@ -86,10 +92,12 @@ export function makeWorker(send: typeof fetch = fetch, now = Date.now) {
       const stay: unknown = await readJson(request).catch(() => null)
       if (!stayValid(stay)) return reply(400, { error: 'stay' })
       const key = env.LITEAPI_SANDBOX_KEY
+      if (!key) return reply(503, { error: 'missing' })
       if (typeof key !== 'string' || !/^sand_[a-zA-Z0-9_-]{24,80}$/.test(key))
         return reply(503, { error: 'key' })
       if (issued >= 30) return reply(429, { error: 'budget' })
       if (busy || now() < next) return reply(429, { error: 'wait' })
+      const [longitude, latitude] = stay.area ? centers[stay.area] : downtown
       issued++
       busy = true
       next = now() + 2000
@@ -104,8 +112,8 @@ export function makeWorker(send: typeof fetch = fetch, now = Date.now) {
             currency: 'USD',
             guestNationality: 'US',
             sessionId: crypto.randomUUID(),
-            latitude: 41.88895,
-            longitude: -87.62595,
+            latitude,
+            longitude,
             radius: 1000,
             limit: 150,
             maxRatesPerHotel: 1,
@@ -118,7 +126,7 @@ export function makeWorker(send: typeof fetch = fetch, now = Date.now) {
         }
         if (upstream.status === 401 || upstream.status === 403) return reply(503, { error: 'key' })
         if (!upstream.ok) return reply(502, { error: 'provider' })
-        const results = quotes(await upstream.json())
+        const results = quotes(await upstream.json(), stay.area)
         if (!results || JSON.stringify(results).includes(key)) return reply(502, { error: 'provider' })
         return reply(200, { sandbox: true, quotes: results })
       } catch {

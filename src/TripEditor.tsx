@@ -35,7 +35,8 @@ import {
   labels,
   costOf,
   gaps,
-  labelOf,
+  stopDetail,
+  themeNote,
   moveStop,
   nameOf,
   schedule,
@@ -540,6 +541,7 @@ export function TripEditor({
                               ? 'I kept the breaks short. '
                               : 'Here’s a first pass at your day. '
                         : 'I’ve left this day open. Pick a place on the map or add your own.'}
+                    {!walks.loading && themeNote(p, plan.days[day])}
                     {!walks.loading && today.minutes > 0 && (
                       <b>
                         ~{today.minutes} min {today.mixed ? 'travel' : 'walking'}
@@ -613,7 +615,7 @@ export function TripEditor({
                         </em>
                         <strong>{name}</strong>
                         <span>
-                          {labelOf(stop)}
+                          {stopDetail(stop)}
                           {stop.id ? '' : ' · Off map'}
                         </span>
                         {warnings.map((x) => (

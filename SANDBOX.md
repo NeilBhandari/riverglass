@@ -1,6 +1,6 @@
 # Chicago hotel sandbox
 
-Open **Chicago.html** to explore the offline edition. Select **Explore map** and then **Hotels** and change **Near** to compare the 151 OpenStreetMap listings by distance to any walk stop. The local development edition adds a separate, optional LiteAPI form.
+Open **Chicago.html** to explore the offline edition. Select **Explore map** and then **Hotels** and change **Near** to compare the 223 mapped stays by distance from any Chicago community area center, named district shortcut or walk stop. The local development edition adds a separate, optional LiteAPI form.
 
 ## Start the local edition
 
@@ -13,18 +13,18 @@ Open **Chicago.html** to explore the offline edition. Select **Explore map** and
 LITEAPI_SANDBOX_KEY=REPLACE_WITH_YOUR_SANDBOX_KEY
 ```
 
-5. Run `npm run sandbox`. Open [the local viewer](http://127.0.0.1:8787/) at that exact address. Select **Explore map** and then **Hotels**, choose your dates and adult count, then select **Check test rates**. The command runs the Worker locally. No Cloudflare account, deployment or tunnel is needed.
-6. Stop the local process with Ctrl+C. Restart after changing the key. Remove your local secret file when it is no longer needed.
+5. Run `npm run sandbox`. Open [the local viewer](http://127.0.0.1:8787/) at that exact address. Select **Explore map** and then **Hotels**, choose your dates and adult count, then select **Check test rates**. The command runs the same Worker handler locally through Node on loopback. For the Wrangler emulator use `npm run sandbox:wrangler` instead. No Cloudflare account, deployment or tunnel is needed.
+6. Stop the local process with Ctrl+C. The Node preview reads the private file on each request. Restart the Wrangler emulator after changing the key. Remove just the hotel setting when you no longer need it.
 
 The form also works without step 3 or 4. It explains that the key is missing and keeps the map usable. Never paste the key into chat, the browser console, screenshots, frontend code or a public repository. The [local Worker secret file](https://developers.cloudflare.com/workers/configuration/secrets/) is gitignored and excluded from both builds.
 
 ## What the results mean
 
-The form models one room for one to four adults, US guest nationality, USD and a stay of 1–28 nights. Check-in may be up to 365 days ahead, based on Chicago's calendar. These are local testing choices. A search sends just dates and adult count to the Worker. It adds the fixed downtown center and requests up to 150 results within 1 km, one offer per hotel, with metadata.
+The form models one room for one to four adults, US guest nationality, USD and a stay of 1–28 nights. Check-in may be up to 365 days ahead, based on Chicago's calendar. These are local testing choices. A search sends dates, adult count and the selected area name to the Worker. It looks up an approved center and requests up to 150 results within 1 km, one offer per hotel, with metadata. Walk landmarks retain the downtown sandbox center. The map always lists stays by straight-line distance and can include places beyond the search radius.
 
 Test totals are for the entire stay. The adapter reads the USD offer retail total and respects a higher suggested selling price when supplied. Fees may apply. Sandbox results do not establish real availability or a bookable price. Any returned guest rating and star classification are shown separately in the matched details. No production requests, booking, payment, images or amenity lookups are implemented.
 
-A quote appears only when a normalized hotel name and coordinates within 90 m identify a single map listing in both directions. Missing coordinates, spelling differences, duplicate IDs and ambiguous locations can leave listings unpriced. All listings remain available. Changing dates or occupancy cancels the pending display and clears test results. Changing the distance anchor reorders locally. Rates and search dates stay in memory for the current page. Bookmarks save only map IDs.
+A quote appears only when a normalized hotel name and coordinates within 90 m identify a single map listing in both directions. Missing coordinates, spelling differences, duplicate IDs and ambiguous locations can leave listings unpriced. All listings remain available. Changing dates or occupancy cancels the pending display and clears test results. Changing areas also clears test results. No new request goes out until you check rates. Rates and search dates stay in memory for the current page. Bookmarks save only map IDs.
 
 ## Limits and checks
 

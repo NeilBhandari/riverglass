@@ -23,6 +23,7 @@ import { choices, question, recap, rows, when } from './questions.ts'
 import { configured, hasBackend, privateReply, readWithAI } from './plannerAI.ts'
 import './planner.css'
 import { TripEditor, type MapControls } from './TripEditor.tsx'
+import { loadGuide } from './guide.ts'
 import { createPlan } from './itinerary.ts'
 import { blank, current, removeTrip, restorePins, type Journey } from './trips.ts'
 import { useAutosave } from './useAutosave.ts'
@@ -119,6 +120,10 @@ function Workspace({
   const [providers, setProviders] = useState<string[]>([])
   const [cloud, setCloud] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [guide, setGuide] = useState<boolean>()
+  useEffect(() => {
+    if (open) void loadGuide().then(setGuide)
+  }, [open])
   const last = turns[turns.length - 1],
     p = last.p
   const q = edit ?? (brief ? 'review' : last.q)
@@ -237,11 +242,21 @@ function Workspace({
         change = {
           ...result.change,
           ...change,
-          ...(result.change.interests ? { interests: result.change.interests } : {}),
+          ...(result.change.interests
+            ? {
+                interests: [...new Set([...(change.interests ?? []), ...result.change.interests])].slice(
+                  0,
+                  16,
+                ),
+              }
+            : {}),
         }
         origin = result.provider
-      } catch {
-        origin = 'AI unavailable · On device'
+      } catch (error) {
+        origin =
+          error instanceof Error && error.message === 'AI paused'
+            ? 'AI unavailable · Request limit · On device'
+            : 'AI unavailable · On device'
       } finally {
         pending.current = null
         setBusy(false)
@@ -467,7 +482,7 @@ function Workspace({
                         entered prices. These changes will autosave.
                       </p>
                     )}
-                    <button className="primary" disabled={busy} onClick={launch}>
+                    <button className="primary" disabled={busy || guide === undefined} onClick={launch}>
                       <Sparkles size={16} />
                       {shrink
                         ? 'Apply changes'

@@ -56,6 +56,17 @@ import './style.css'
 import type { Trace } from './routeTrack.ts'
 import type { TripLayer } from './dayRoute.ts'
 import { Planner } from './planner.tsx'
+import {
+  foodTypes,
+  loadGuide,
+  sectionOf,
+  sections,
+  within,
+  summary,
+  street,
+  type Section,
+} from './guide.ts'
+import { centers, areaNames } from '../shared/areas.ts'
 import { useStays } from './stays.tsx'
 
 const areas: Record<string, Point> = {
@@ -159,12 +170,11 @@ function nearbyPlaces(name: string) {
   }
   return places
 }
-const tabs = ['Explore', 'Hotels', 'Saved'] as const
+const tabs = ['Explore', 'Guide', 'Hotels', 'Saved'] as const
 type Tab = (typeof tabs)[number]
 const stopIndex = (item: Item) => stops.findIndex((b) => b.id === item.id)
 function Icon({ kind }: { kind: string }) {
-  const Type =
-    kind === 'hotel' ? BedDouble : ['restaurant', 'cafe'].includes(kind) ? Utensils : Building2
+  const Type = kind === 'hotel' ? BedDouble : foodTypes.has(kind) ? Utensils : Building2
   return <Type size={20} />
 }
 function logo() {
@@ -202,7 +212,7 @@ function App() {
     [persist, setPersist] = useState(true)
   const [playback, setPlayback] = useState<Playback>()
   const [last, setLast] = useState(0)
-  const stays = useStays()
+  const stays = useStays((point) => engine.current?.neighborhood(point))
   const [planning, setPlanning] = useState(false)
   const [library, setShelf] = useState<boolean | string>(false)
   function setLibrary(value: boolean) {
@@ -294,19 +304,39 @@ function App() {
   )
   const play = !!playback
   const search = query.trim() !== ''
-  const matches = useMemo(() => (query.trim() ? searchIds(query) : []), [query])
+  const [section, setSection] = useState<Section>('Food')
+  const [zone, setZone] = useState('')
+  const [ready, setReady] = useState<boolean>()
+  const browsing = tab === 'Guide' && !search
+  const needsGuide = !!citywide && (planning || !!detail || search || tab !== 'Explore')
+  useEffect(() => {
+    if (needsGuide) void loadGuide().then(setReady)
+  }, [needsGuide, tab])
+  const guide = useMemo(() => {
+    if (!browsing) return []
+    const matches = city.places
+      .map((p) => getItem(p.id))
+      .filter((x) => sectionOf(x) === section && (!zone || within(x, zone)))
+    const center = centers[zone]
+    return center
+      ? matches.sort((a, b) => distance(center, a.point) - distance(center, b.point))
+      : matches.sort((a, b) => a.name.localeCompare(b.name))
+  }, [section, zone, browsing, ready])
+  const matches = useMemo(() => (query.trim() ? searchIds(query) : []), [query, ready])
   const [pageSize, setPageSize] = useState(48)
   const featured = tab === 'Explore' && !search
   const nearby = useMemo(() => (area ? nearbyPlaces(area) : []), [area])
   const list = search
     ? matches.slice(0, pageSize).map(getItem)
-    : tab === 'Hotels'
-      ? stays.listings
-      : tab === 'Saved'
-        ? saved.map(getItem)
-        : area
-          ? nearby
-          : walkItems
+    : browsing
+      ? guide.slice(0, pageSize)
+      : tab === 'Hotels'
+        ? stays.listings
+        : tab === 'Saved'
+          ? saved.map(getItem)
+          : area
+            ? nearby
+            : walkItems
   function adjust(next: number, animate = false) {
     const clock = daylight.current
     gsap.killTweensOf(clock)
@@ -354,6 +384,7 @@ function App() {
     engine.current?.home()
   }
   function changeTab(t: Tab) {
+    setPageSize(48)
     setArea('')
     setQuery('')
     setTab(t)
@@ -462,6 +493,9 @@ function App() {
     saved,
     play,
     playback?.stop,
+    zone,
+    section,
+    ready,
     stays.anchor,
     stays.quotes,
     stays.priceFirst,
@@ -505,7 +539,13 @@ function App() {
           )}
           <span className="text">
             <b>{item.name}</b>
-            <span>{tab === 'Hotels' && !search ? stays.subtitle(item) : describe(item)}</span>
+            <span>
+              {tab === 'Hotels' && !search
+                ? stays.subtitle(item)
+                : item.place && !featured
+                  ? summary(item)
+                  : describe(item)}
+            </span>
           </span>
         </button>
         {bookmark(item)}
@@ -536,12 +576,14 @@ function App() {
           {bookmark(item)}
         </div>
         {index >= 0 && <img alt={item.name} className={'hero img' + index} src={pictures[index]} />}
-        <small>{index >= 0 ? 'Walk stop ' + (index + 1) + ' of 4' : item.kind}</small>
+        <small>
+          {index >= 0 ? 'Walk stop ' + (index + 1) + ' of 4' : item.place ? summary(item) : item.kind}
+        </small>
         <h2>{item.name}</h2>
-        {b?.address && (
+        {street(item) && (
           <p className="address">
             <MapPin size={15} />
-            {b.address}
+            {street(item)}
           </p>
         )}
         {!b &&
@@ -551,6 +593,18 @@ function App() {
             <p>Map point only. No unique building match.</p>
           ))}
         {item.kind === 'hotel' && stays.details(item)}
+        {tripLayer && (
+          <button
+            className="next"
+            onClick={() => {
+              setPlanning(true)
+              setDetail(undefined)
+              locate(item)
+            }}
+          >
+            Use in my trip
+          </button>
+        )}
         {item.place?.site && (
           <a className="link" href={item.place.site} {...external}>
             Visit website <ArrowUpRight size={15} />
@@ -720,9 +774,10 @@ function App() {
                       )}
                     </div>
                     {!search && (
-                      <nav>
+                      <nav className={citywide ? 'with-guide' : ''}>
                         {tabs.map((t, i) => {
-                          const Symbol = [Compass, BedDouble, Bookmark][i]
+                          if (!citywide && t === 'Guide') return null
+                          const Symbol = [Compass, Utensils, BedDouble, Bookmark][i]
                           return (
                             <button key={t} aria-pressed={t === tab} onClick={() => changeTab(t)}>
                               <Symbol size={17} />
@@ -800,26 +855,78 @@ function App() {
                       ) : (
                         <div className="intro">
                           <h2>
-                            {search
-                              ? 'Search results'
-                              : tab === 'Hotels'
-                                ? 'Chicago hotels'
-                                : 'Saved places'}
+                            {browsing
+                              ? 'Chicago guide'
+                              : search
+                                ? 'Search results'
+                                : tab === 'Hotels'
+                                  ? 'Chicago hotels'
+                                  : 'Saved places'}
                           </h2>
                           <p>
-                            {search
-                              ? matches.length + ' matches'
-                              : tab === 'Hotels'
-                                ? list.length + ' map listings · Straight-line distances'
-                                : saved.length
-                                  ? 'Stored in this browser.'
-                                  : 'Use the bookmark on a place to save it here.'}
+                            {browsing
+                              ? ready === false
+                                ? 'Area details unavailable. Showing map listings.'
+                                : ready === undefined
+                                  ? 'Loading guide…'
+                                  : list.length
+                                    ? guide.length +
+                                      ' places' +
+                                      (zone ? ' · Nearest to center first' : ' · Across Chicago')
+                                    : 'No matches here. Try another area or category.'
+                              : search
+                                ? matches.length + ' matches'
+                                : tab === 'Hotels'
+                                  ? list.length + ' map listings · Straight-line distances'
+                                  : saved.length
+                                    ? 'Stored in this browser.'
+                                    : 'Use the bookmark on a place to save it here.'}
                           </p>
+                          {browsing && (
+                            <div className="stays">
+                              <label className="near">
+                                <MapPin size={16} />
+                                Area
+                                <select
+                                  aria-label="Guide area"
+                                  value={zone}
+                                  disabled={!ready}
+                                  onChange={(e) => {
+                                    const a = e.target.value
+                                    setZone(a)
+                                    setPageSize(48)
+                                    if (a) engine.current?.neighborhood(centers[a])
+                                    else engine.current?.home()
+                                  }}
+                                >
+                                  <option value="">All Chicago</option>
+                                  {areaNames.map((a) => (
+                                    <option key={a}>{a}</option>
+                                  ))}
+                                </select>
+                              </label>
+                              <div className="guide-filters">
+                                {sections.map((s) => (
+                                  <button
+                                    key={s}
+                                    aria-pressed={section === s}
+                                    onClick={() => {
+                                      setSection(s)
+                                      setPageSize(48)
+                                    }}
+                                  >
+                                    {s}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                           {!search && tab === 'Hotels' && stays.controls}
                         </div>
                       )}
                       <div className="rows">{(search ? list.slice(0, pageSize) : list).map(row)}</div>
-                      {search && matches.length > pageSize && (
+                      {((search && matches.length > pageSize) ||
+                        (browsing && guide.length > pageSize)) && (
                         <button className="next" onClick={() => setPageSize((n) => n + 48)}>
                           Show more places
                         </button>

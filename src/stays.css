@@ -140,3 +140,48 @@
     font-size: 12px;
   }
 }
+
+nav.with-guide button {
+  gap: 4px;
+  padding-inline: 4px;
+  font-size: 13px;
+}
+.guide-filters {
+  display: flex;
+  gap: 4px;
+  margin-top: 10px;
+}
+.guide-filters button {
+  flex: auto;
+  justify-content: center;
+  border: 1px solid var(--line);
+  padding: 9px 4px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.guide-filters button[aria-pressed='true'] {
+  background: var(--blue);
+  color: white;
+  border-color: var(--blue);
+}
+.finder .near {
+  margin: 0 0 10px;
+}
+@media (max-width: 420px) {
+  nav.with-guide button svg {
+    display: none;
+  }
+  nav.with-guide button {
+    padding-inline: 2px;
+    min-height: 42px;
+  }
+  .guide-filters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .finder .options {
+    flex-wrap: wrap;
+  }
+}

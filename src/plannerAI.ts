@@ -28,6 +28,7 @@ async function request(body: object, signal: AbortSignal) {
     body: JSON.stringify(body),
     signal,
   })
+  if (res.status === 429) throw Error('AI paused')
   if (!res.ok) throw Error('Unavailable')
   return res.json()
 }

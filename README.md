@@ -41,9 +41,17 @@ Hosting is separate from this repository. The [deployment guide](DEPLOY.md) cove
 
 **Cloudflare site build.** The planned home is `neilbhandari.net/riverglass`. See the [domain build and verification steps](DEPLOY.md). This repository does not publish the portfolio.
 
+## Neighborhood guide and themes
+
+Select **Explore map → Guide** to browse 4,328 food and drink listings, 1,723 sights, 223 stays and 197 experiences. The directory draws from the same Chicago OpenStreetMap extract as the map. It includes all 77 community areas and 21 additional neighborhood or district shortcuts. The shortcuts use a 1.35 km radius. Check current hours, programming, food requirements and access with each venue.
+
+The [guide importer](scripts/city_guide.py) adds category, cuisine, address and community information where available. The [publisher](scripts/city_publish.py) filters duplicates and connects new records to the main pedestrian network within 65 m. The compressed details file is about 92 KB and loads on demand. Route jumps use the saved path independently of this file.
+
+Use the [planner](PLANNER.md) to build a trip around a theme or change one stop. Try “Three days with Mexican food in Pilsen and jazz” and “Replace lunch on day 2 with a Mexican restaurant in Pilsen.” The optional cloud model reads the request. The app finds mapped places, proposes a schedule locally and previews edits before applying them.
+
 ## Hotel sandbox
 
-Choose **Explore map** and then **Hotels** to rank 176 citywide map listings (151 in the central edition) by straight-line distance from any of the four stops. The standalone file stays offline. For the local Worker, follow the [sandbox setup and test results](SANDBOX.md). After `npm ci`, use `npm run sandbox` to start the local edition at [127.0.0.1 on port 8787](http://127.0.0.1:8787/). Sandbox rates require your own sandbox key in the private Worker file. The production credential format is blocked.
+Choose **Explore map** and then **Hotels** to rank 223 citywide map listings (151 in the central edition) by straight-line distance from a selected area center or a walk landmark. The standalone file stays offline. For the local Worker, follow the [sandbox setup and test results](SANDBOX.md). After `npm ci`, use `npm run sandbox` to start the local edition at [127.0.0.1 on port 8787](http://127.0.0.1:8787/). Sandbox rates require your own sandbox key in the private Worker file. The production credential format is blocked.
 
 ## Build and test
 
@@ -71,6 +79,7 @@ npm run test:neighborhoods
 npm run test:performance
 npm run test:citywide
 npm run test:library
+npm run test:guide
 ```
 
 The build includes all runtime dependencies, fonts, photos and data. Opening an external link leaves the viewer. For persistent saves, use the same local server address each time.
@@ -117,7 +126,7 @@ The central model includes streets for about 120 m beyond the building district.
 
 ## Citywide data and route performance
 
-The local sandbox, Vite development server and domain build include all 77 Chicago community areas. The central 68 km² scene remains the detailed base. The outer map adds 763,138 building shapes, for 813,808 total, and 2,964 additional destinations. Counts include the preserved central district. They describe the extract, not the number of verified addresses or businesses. Select an outer building to see its record. Search and routing cover the destination directory, not every residence.
+The local sandbox, Vite development server and domain build include all 77 Chicago community areas. The central 68 km² scene remains the detailed base. The outer map adds 763,138 building shapes, for 813,808 total, and 4,806 additional directory records. Counts include the preserved central district. They describe the extract, not the number of verified addresses or businesses. Select an outer building to see its record. Search and routing cover the destination directory, not every residence.
 
 The [city importer](scripts/city_extract.py) follows [Chicago’s mapped boundary](https://www.openstreetmap.org/relation/122604) and keeps streets just beyond it for connecting trips. [Community area boundaries](https://data.cityofchicago.org/Facilities-Geographic-Boundaries/Boundaries-Community-Areas/igwz-8jzy) are provided by the City of Chicago. The [area check](scripts/city_areas.py) verifies building, walking and road coverage in every area. The city overlay batches four 600 m squares into one 1.2 km section. It adds 700 files including water sections. The [renderer](src/cityLayer.ts) loads at most six regional sections on touch screens and eight on desktop, independently of the existing downtown cache. Each section shares a building mesh. A low-resolution overview is loaded on demand when zooming out.
 
@@ -134,6 +143,7 @@ python scripts/city_extract.py ../Chicago-region.osm.pbf ../metro
 python scripts/city_tiles.py ../metro
 python scripts/city_network.py ../metro
 python scripts/city_areas.py ../metro ../community.geojson
+python scripts/city_guide.py ../Chicago-region.osm.pbf ../metro ../community.geojson
 python scripts/city_publish.py ../metro ../google_transit.zip
 python scripts/city_background.py ../metro ../Chicago-region.osm.pbf
 ```

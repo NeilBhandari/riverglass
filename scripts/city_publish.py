@@ -1,7 +1,7 @@
 """Join city destinations to real network endpoints and emit static assets."""
 
 from pathlib import Path
-import hashlib, json, gzip, sys, io, csv, zipfile
+import hashlib, json, gzip, sys, io, csv, zipfile, re
 import numpy as np
 from scipy.spatial import cKDTree
 from scipy.sparse import csr_matrix
@@ -82,6 +82,19 @@ _, labels = connected_components(
 ids = np.flatnonzero(labels == np.bincount(labels).argmax())
 main = cKDTree(metric(xy[ids] / 1e7))
 catalog = {}
+extra, guide = read(out / "guide.json")
+base_places = read(data / "chicago.json")["places"]
+original = {p[0] for p in places} | {p["id"] for p in base_places}
+places.extend(extra)
+seen = {}
+
+
+def name_key(label):
+    return re.sub(r"[^a-z0-9]", "", label.lower())
+
+
+for place in base_places:
+    seen.setdefault(name_key(place["name"]), []).append(metric(place["point"]))
 # Community labels represent areas. Use a mapped street point nearby when
 # the label falls inside a block. Individual venues keep the 65 m limit.
 areas_path = out / "communities.json"
@@ -115,6 +128,18 @@ for id, name, kind, pt, site, ring in places:
     ):
         pt = (xy[i] / 1e7).tolist()
         near = 0
+    previous = seen.setdefault(name_key(name), [])
+    point = metric(pt)
+    if id not in original:
+        # Only new records on the main connected pedestrian component.
+        # Skip co-located duplicates and avoid filling the index with chains.
+        if near > 65 or any(np.linalg.norm(point - other) < 90 for other in previous):
+            continue
+        if kind in ("fast_food", "bakery", "coffee", "ice_cream") and len(previous) >= 4:
+            continue
+        if kind in ("motel", "hostel", "guest_house"):
+            kind = "hotel"
+    previous.append(point)
     if near > 65:
         near, i = tree.query(metric(pt))
     catalog[id] = [id, name, kind, round(pt[0], 6), round(pt[1], 6)]
@@ -208,6 +233,16 @@ manifest["access"] = emit(
 
 manifest["stations"] = len(rail["stations"])
 manifest["places"] = places
+# The directory carries only names and map pins. Open this resource on demand.
+indexed = dict.fromkeys([p["id"] for p in base_places] + list(catalog))
+details = {id: guide[id] for id in indexed if id in guide and guide[id][0]}
+manifest["guide"] = emit("guide", pack(details))
+manifest["guideStart"] = next(i for i,p in enumerate(places) if p[0] not in original)
+print("New walkable places", len(places)-manifest["guideStart"], "details",len(details))
+if (data / "citywide.json").exists():
+    previous_manifest = read(data / "citywide.json")
+    if previous_manifest["pbf"] == manifest["pbf"]:
+        manifest["backdrop"] = previous_manifest["backdrop"]
 manifest["main"] = len(old)
 manifest["walkNodes"] = len(xy)
 manifest["roadNodes"] = len(motor["pts"])

@@ -16,6 +16,7 @@ import {
   type Plan,
   type Activity,
 } from './itinerary.ts'
+import { matching, summary, preferences, street, foodTypes, treats } from './guide.ts'
 import { routedIds } from './pedestrian.ts'
 
 export type Choices = { sourceDay?: number; index?: number; second?: number; id?: string }
@@ -76,9 +77,13 @@ function findPlace(
   const used = new Set(Object.values(p.days).flatMap((d) => d.stops.map((a) => clean(nameOf(a)))))
   const list = (hotel ? hotels : mapped).filter((i) => hotel || i.id !== stops[index]?.id)
   const exact = list.filter((i) => clean(i.name) === q)
+  const { area, food, themes } = preferences(q)
+  const explicit = area || (!hotel && (food || themes.length))
   const matches = exact.length
     ? exact
-    : list.filter((i) => (cat ? category(i) === cat : q.length >= 3 && clean(i.name).includes(q)))
+    : explicit
+      ? matching(q, list, hotel)
+      : list.filter((i) => (cat ? category(i) === cat : q.length >= 3 && clean(i.name).includes(q)))
   const score = (i: Item) =>
     (used.has(clean(i.name)) ? 10000 : 0) + (nearby ? distance(getItem(nearby).point, i.point) : 0)
   matches.sort((a, b) => score(a) - score(b))
@@ -95,7 +100,11 @@ function findPlace(
     hotel ? 'Which hotel should I use?' : 'Which place would you like?',
     matches.slice(0, 8).map((i) => ({
       label: i.name,
-      detail: [i.building?.address || category(i), used.has(clean(i.name)) ? 'Already in trip' : '']
+      detail: [
+        i.place ? summary(i) : category(i),
+        street(i),
+        used.has(clean(i.name)) ? 'Already in trip' : '',
+      ]
         .filter(Boolean)
         .join(' · '),
       pick: { id: i.id },
@@ -123,7 +132,13 @@ function target(
       : exact.length
         ? exact
         : all.filter(({ name, stop }) =>
-            cat ? stop.id && category(getItem(stop.id)) === cat : q.length >= 3 && name.includes(q),
+            cat
+              ? stop.id &&
+                (category(getItem(stop.id)) === cat ||
+                  (cat === 'Restaurant' &&
+                    foodTypes.has(getItem(stop.id).kind) &&
+                    !treats.has(getItem(stop.id).kind)))
+              : q.length >= 3 && name.includes(q),
           )
   if (matches.length === 1) return matches[0].i
   const options = matches.length ? matches : all
