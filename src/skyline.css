@@ -96,6 +96,7 @@
 .sky-pager {
   pointer-events: auto;
 }
+.sky-brand,
 .sky-name,
 .sky-actions,
 .skyline button,
@@ -106,20 +107,71 @@
   align-items: center;
   justify-content: center;
 }
-.sky-name,
+.sky-brand,
 .sky-actions,
 .sky-views,
 .sky-caption,
 .timebar {
   position: absolute;
 }
-.sky-name,
+.sky-brand,
 .sky-actions {
   top: clamp(24px, 4vh, 46px);
   height: 44px;
 }
-.sky-name {
+.sky-brand {
   left: var(--pad);
+  gap: 18px;
+}
+.portfolio-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 38px;
+  height: 38px;
+  border-radius: 24px;
+  pointer-events: auto;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.sky-brand .portfolio-link {
+  height: 42px;
+  padding: 0 16px 0 13px;
+  color: white;
+  background: #10294480;
+  box-shadow: inset 0 0 0 1px #ffffff55;
+  backdrop-filter: blur(16px);
+}
+.sky-brand .portfolio-link:hover {
+  background: #102944bd;
+}
+header .portfolio-link {
+  color: var(--ink);
+  background: var(--mist);
+  margin-right: 10px;
+}
+header .portfolio-link:hover {
+  color: var(--blue);
+}
+header .portfolio-link span {
+  display: none;
+}
+.portfolio-link:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .portfolio-link, .portfolio-link svg {
+    transition: background-color 180ms, color 180ms, transform 180ms;
+  }
+  .portfolio-link:hover svg {
+    transform: translateX(-2px);
+  }
+}
+.sky-name {
   font-size: 24px;
   font-weight: 760;
   letter-spacing: -1.1px;
@@ -380,12 +432,22 @@ button.location:hover {
     background: linear-gradient(#050f2220, transparent 22%, transparent 55%, #041529b5 92%);
   }
 }
+@media (max-width: 760px) {
+  .sky-brand .portfolio-link {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 8px);
+    height: 36px;
+    padding: 0 13px 0 10px;
+    font-size: 13px;
+  }
+}
 @media (max-width: 520px) {
   .skyline {
     --pad: 17px;
     --baseline: 34px;
   }
-  .sky-name,
+  .sky-brand,
   .sky-actions {
     top: max(20px, calc(env(safe-area-inset-top, 0px) + 6px));
     height: 39px;
@@ -481,7 +543,7 @@ button.location:hover {
     --pad: 16px;
     --baseline: 25px;
   }
-  .sky-name,
+  .sky-brand,
   .sky-actions {
     top: 10px;
   }

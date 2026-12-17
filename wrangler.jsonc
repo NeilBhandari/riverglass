@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "riverglass-trip-planner",
+  "main": "./worker/site.ts",
+  "compatibility_date": "2026-01-15",
+  "compatibility_flags": ["fetch_redirect_error"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  "observability": { "enabled": false },
+  "routes": [
+    { "pattern": "https://neilbhandari.net/riverglass*", "zone_name": "neilbhandari.net" },
+    { "pattern": "https://neilbhandari.net/Riverglass*", "zone_name": "neilbhandari.net" }
+  ],
+  // Build with npm run build:domain. Static files bypass the planner and its quota.
+  "assets": {
+    "directory": "./dist-domain",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none",
+    "run_worker_first": false
+  },
+  "vars": { "SITE_ORIGIN": "https://neilbhandari.net" },
+  // Keep the public planner's counter and limits across code and asset releases.
+  "ratelimits": [
+    { "name": "PLANNER_RATE", "namespace_id": "71524681", "simple": { "limit": 10, "period": 60 } }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "TRIP_BUDGET", "class_name": "TripBudget" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TripBudget"] }]
+}

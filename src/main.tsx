@@ -45,7 +45,7 @@ import {
   X,
 } from 'lucide-react'
 import { gsap } from 'gsap'
-import { Skyline, Presets } from './skyline.tsx'
+import { Skyline, Presets, PortfolioLink } from './skyline.tsx'
 import { view, pin, type Marker, type Playback } from './viewer.ts'
 import { type Building, type Point, crown } from './geo.ts'
 import { city, stops, placesByBuilding } from './district.ts'
@@ -798,6 +798,7 @@ function App() {
                 aria-label="Travel guide"
               >
                 <header>
+                  <PortfolioLink />
                   <button className="brand" onClick={reset}>
                     {logo()}Riverglass
                   </button>

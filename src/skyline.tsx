@@ -1,7 +1,17 @@
 import { type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Map, Info, RotateCcw, Sun, Sunset, Moon } from 'lucide-react'
 import { viewpoints } from './viewer.ts'
+import { siteOrigin } from '../shared/origin.ts'
 import './skyline.css'
+
+export function PortfolioLink() {
+  return (
+    <a className="portfolio-link" href={siteOrigin + '/'} aria-label="Back to portfolio" title="Back to portfolio">
+      <ArrowLeft size={17} aria-hidden="true" />
+      <span>Portfolio</span>
+    </a>
+  )
+}
 
 type LightProps = { hour: number; adjust: (hour: number, animate?: boolean) => void }
 const names = ['Day', 'Sunset', 'Night']
@@ -88,7 +98,10 @@ export function Skyline({ plan, logo, index, go, about, hour, adjust }: Props) {
   const length = viewpoints.length
   return (
     <section className="skyline" aria-label="Chicago skyline">
-      <div className="sky-name">{logo}Riverglass</div>
+      <div className="sky-brand">
+        <PortfolioLink />
+        <div className="sky-name">{logo}Riverglass</div>
+      </div>
       <div className="sky-actions">
         <button
           className="sky-about"
