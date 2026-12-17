@@ -57,10 +57,12 @@ import { TimeOptions } from './TimeOptions.tsx'
 import { Spending, Review } from './TripReview.tsx'
 import { TripLeg } from './TripLeg.tsx'
 import { useWalking } from './walkClient.ts'
+import { TripStory } from './TripStory.tsx'
 import { RoutePlayer } from './RoutePlayer.tsx'
 import { routeTrack, type Jump, type Trace } from './routeTrack.ts'
 import type { TripLayer } from './dayRoute.ts'
 import './itinerary.css'
+import type { Proposal } from './conversation.ts'
 import { TripAssistant, type EditSession } from './TripAssistant.tsx'
 import { wordLimit } from '../shared/profile.ts'
 
@@ -72,8 +74,12 @@ export type MapControls = {
   overview: () => void
 }
 type Props = {
+  explain: boolean
   guideReady?: boolean
   providers: string[]
+  cloud: boolean
+  setCloud: (value: boolean) => void
+  planRequest: (text: string, fresh: boolean, proposal?: Proposal) => boolean
   plan: Plan
   open: boolean
   day: number
@@ -97,7 +103,11 @@ function spanText(from: number, until: number) {
 }
 export function TripEditor({
   guideReady,
+  explain,
   providers,
+  cloud,
+  setCloud,
+  planRequest,
   plan,
   day,
   changeDay,
@@ -112,8 +122,8 @@ export function TripEditor({
   minimize,
   map,
 }: Props) {
+  const [explaining, setExplaining] = useState(explain)
   const [reviewing, setReviewing] = useState(false)
-  const [cloud, setCloud] = useState(false)
   const [request, setRequest] = useState<EditSession>()
   const assistant = request?.source === plan && request.day === day ? request : undefined
   const usingCloud = cloud && providers.length > 0
@@ -216,7 +226,13 @@ export function TripEditor({
     if (!form && tab === 'Itinerary' && activeStop >= 0)
       scroll.current?.querySelectorAll('.visit')[activeStop]?.scrollIntoView({ block: 'nearest' })
   }, [target, form, tab, activeStop])
+  function explainTrip() {
+    section('Itinerary')
+    setExplaining(true)
+    if (scroll.current) scroll.current.scrollTop = 0
+  }
   function closeForm() {
+    setExplaining(false)
     setReviewing(false)
     setRequest(undefined)
     setForm(undefined)
@@ -281,7 +297,14 @@ export function TripEditor({
   function reply() {
     const text = draft.trim()
     if (!text) return
+    setRequest(undefined)
     setDraft('')
+    if (
+      /^(?:please )?(?:explain|summarize|break down|walk me through)(?: my| the| this| our)?(?: trip| itinerary| plan| day| it)?[.!?]?$/i.test(
+        text,
+      )
+    )
+      return explainTrip()
     const match = text.match(/^(?:(?:go to|show me|show|jump to)\s+)?day\s*(\d+)[.!]?$/i)
     if (match) return visit(+match[1])
     if (/^next day$/i.test(text)) return visit(day + 1)
@@ -299,7 +322,7 @@ export function TripEditor({
     if (/^(?:my |show )?(hotels?|stays?|lodging)$/i.test(text) && showStays) return section('Stays')
     if (/^(add |find )?(a |another )?hotel\b/i.test(text) && !/\bnights?\b/i.test(text))
       return anotherStay(undefined, text.replace(/^(add |find )?(a |another )?hotel\s*/i, ''))
-    if (/^(?:find|show me)\s+/i.test(text))
+    if (!usingCloud && /^(?:find|show me)\s+/i.test(text))
       return editStop(undefined, undefined, text.replace(/^(?:find|show me)\s+(?:an? )?/i, ''))
     askTrip(text)
   }
@@ -352,11 +375,65 @@ export function TripEditor({
     'aria-label': 'Chicago itinerary',
     style: { '--accent': color } as CSSProperties,
   }
+  const composer = (
+    <>
+      {providers.length > 0 && (
+        <div className="cloud-setting edit-cloud">
+          <button aria-pressed={usingCloud} onClick={() => setCloud(!cloud)}>
+            <Cloud size={14} />
+            {usingCloud ? 'AI on' : 'Use AI'}
+          </button>
+          <span>
+            {usingCloud
+              ? 'Requests, interests and public stops go to '
+              : 'Plan and explain public stops with '}
+            {providers.join(' or ')}.
+          </span>
+        </div>
+      )}
+      <form
+        className="composer edit-composer"
+        onSubmit={(e) => {
+          e.preventDefault()
+          reply()
+        }}
+      >
+        <button
+          type="button"
+          aria-label="See example trip edits"
+          title="Try an edit"
+          onClick={() => askTrip('')}
+        >
+          <Sparkles size={17} />
+        </button>
+        <input
+          ref={input}
+          aria-label="Quick trip actions"
+          placeholder={
+            activeStop >= 0
+              ? 'Ask about stop ' + (activeStop + 1) + '…'
+              : 'Edit this trip or plan a new one…'
+          }
+          maxLength={wordLimit}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+        <button disabled={!draft.trim()} aria-label="Send trip request">
+          <ArrowUp size={18} />
+        </button>
+      </form>
+    </>
+  )
   if (assistant && open)
     return (
       <section {...panel}>
         <TripAssistant
+          key={assistant.text}
           session={assistant}
+          onExplain={explainTrip}
+          onPlan={(fresh, proposal) => {
+            if (!planRequest(assistant.text, fresh, proposal)) returnToInput(assistant.text)
+          }}
           onClose={() => setRequest(undefined)}
           onDraft={returnToInput}
           onApply={(result) => {
@@ -369,6 +446,7 @@ export function TripEditor({
             minimize()
           }}
         />
+        <div className="trip-bottom">{composer}</div>
       </section>
     )
   return (
@@ -564,14 +642,36 @@ export function TripEditor({
                   <button
                     type="button"
                     className="time-toggle"
+                    aria-expanded={explaining}
+                    onClick={() => (explaining ? setExplaining(false) : explainTrip())}
+                  >
+                    Explain trip
+                  </button>
+                  <button
+                    type="button"
+                    className="time-toggle"
                     aria-expanded={reviewing}
                     disabled={walks.loading}
-                    onClick={() => setReviewing(!reviewing)}
+                    onClick={() => {
+                      setExplaining(false)
+                      setReviewing(!reviewing)
+                    }}
                   >
                     <Sparkles size={14} />
                     Review trip
                   </button>
                 </div>
+                {explaining && open && guideReady !== undefined && (
+                  <TripStory
+                    plan={plan}
+                    ai={usingCloud}
+                    close={() => setExplaining(false)}
+                    focus={(n, id) => {
+                      visit(n)
+                      locate(getItem(id))
+                    }}
+                  />
+                )}
                 {reviewing && open && !walks.loading && (
                   <Review
                     key={day}
@@ -604,7 +704,7 @@ export function TripEditor({
                               ? 'I kept the breaks short. '
                               : 'Here’s a first pass at your day. '
                         : 'I’ve left this day open. Pick a place on the map or add your own.'}
-                    {!walks.loading && themeNote(p, plan.days[day])}
+                    {!walks.loading && themeNote(p, plan.days[day], day)}
                     {!walks.loading && today.minutes > 0 && (
                       <b>
                         ~{today.minutes} min {today.mixed ? 'travel' : 'walking'}
@@ -922,53 +1022,7 @@ export function TripEditor({
             </button>
           </div>
         ) : null}
-        {!form && !jump && (
-          <>
-            {providers.length > 0 && (
-              <div className="cloud-setting edit-cloud">
-                <button aria-pressed={usingCloud} onClick={() => setCloud(!cloud)}>
-                  <Cloud size={14} />
-                  {usingCloud ? 'AI on' : 'Use AI'}
-                </button>
-                <span>
-                  {usingCloud ? 'Sends your request to ' : 'Interpret requests with '}
-                  {providers.join(' or ')}.
-                </span>
-              </div>
-            )}
-            <form
-              className="composer edit-composer"
-              onSubmit={(e) => {
-                e.preventDefault()
-                reply()
-              }}
-            >
-              <button
-                type="button"
-                aria-label="See example trip edits"
-                title="Try an edit"
-                onClick={() => askTrip('')}
-              >
-                <Sparkles size={17} />
-              </button>
-              <input
-                ref={input}
-                aria-label="Quick trip actions"
-                placeholder={
-                  activeStop >= 0
-                    ? 'Ask about stop ' + (activeStop + 1) + '…'
-                    : 'Ask to change your trip…'
-                }
-                maxLength={wordLimit}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-              />
-              <button disabled={!draft.trim()} aria-label="Send trip request">
-                <ArrowUp size={18} />
-              </button>
-            </form>
-          </>
-        )}
+        {!form && !jump && composer}
       </div>
     </section>
   )

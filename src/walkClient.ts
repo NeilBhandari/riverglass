@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer } from 'react'
-import { citywide, cityPlaces, guideAdditions, cityUrl, cityFiles } from './cityData.ts'
+import { citywide, cityPlaces, guideAdditions, cityUrl, cityFiles, extraPlaces } from './cityData.ts'
 import WalkingWorker from './walking.worker.ts?worker&inline'
 import type { Mode, Pair, Walk, WalkIndex } from './walkEngine.ts'
 
@@ -122,6 +122,16 @@ function subscribe(key: string, pair: Pair, listen: (r: Result) => void) {
     tasks.set(task.id, task)
     waiting.set(key, task)
     try {
+      // Send only selected directory pins to the routing worker, once.
+      if (index.regional?.pins)
+        for (const id of [pair[0], pair[1]]) {
+          if (regionalIds.has(id)) continue
+          const place = extraPlaces.get(id)
+          if (!place) continue
+          regionalIds.add(id)
+          index.regional.pins.push([id, place.point])
+          worker?.postMessage({ pin: [id, place.point] })
+        }
       worker ??= connect()
       worker.postMessage({ id: task.id, pair })
     } catch {
@@ -165,8 +175,8 @@ export function walkingLeg(
   if (!from || !to) return
   if (from === to) return { minutes: 0, meters: 0, points: [] }
   if (
-    (!Object.hasOwn(index.anchors, from) && !regionalIds.has(from)) ||
-    (!Object.hasOwn(index.anchors, to) && !regionalIds.has(to))
+    (!Object.hasOwn(index.anchors, from) && !regionalIds.has(from) && !extraPlaces.has(from)) ||
+    (!Object.hasOwn(index.anchors, to) && !regionalIds.has(to) && !extraPlaces.has(to))
   )
     return
   const pair: Pair = mode === 'train' ? [from, to, mode, date, departure] : [from, to, mode]

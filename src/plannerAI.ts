@@ -1,3 +1,5 @@
+import { validStory, type Story, type StoryRequest } from '../shared/story.ts'
+import type { Proposal } from './conversation.ts'
 import { reviewAdvice, type ReviewRequest, type ReviewAdvice } from '../shared/review.ts'
 import { validEditRequest, validIntent, type Intent } from '../shared/edits.ts'
 import { askPath, sensitive, validTrip, type Trip, type Topic } from '../shared/profile.ts'
@@ -17,8 +19,10 @@ const endpoint =
         : ''
 export const hasBackend = !!endpoint
 const provider = (s: unknown) => s === 'Groq' || s === 'Cloudflare'
+let nextRequest = 0
 async function request(body: object, signal: AbortSignal) {
   if (!hasBackend) throw Error('Offline')
+  if (!('status' in body)) nextRequest = Date.now() + 6300
   const res = await fetch(endpoint, {
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
@@ -54,7 +58,7 @@ export async function readWithAI(
 ): Promise<{ provider: string; change: Trip }> {
   const res = await request(
     { text, topic, today },
-    AbortSignal.any([signal, AbortSignal.timeout(14500)]),
+    AbortSignal.any([signal, AbortSignal.timeout(32000)]),
   )
   if (
     !provider(res?.provider) ||
@@ -70,18 +74,40 @@ export async function reviewWithAI(
   body: ReviewRequest,
   signal: AbortSignal,
 ): Promise<{ provider: string; review: ReviewAdvice }> {
-  const res = await request(body, AbortSignal.any([signal, AbortSignal.timeout(14500)]))
+  const res = await request(body, AbortSignal.any([signal, AbortSignal.timeout(32000)]))
   if (!provider(res?.provider) || !reviewAdvice(res.review, body)) throw Error('Invalid review')
   return res
 }
 
+export async function explainWithAI(
+  body: StoryRequest,
+  signal: AbortSignal,
+): Promise<{ story: Story; provider: string }> {
+  // Wait out the same free-tier cooldown as the request that made the plan.
+  while (Date.now() < nextRequest) {
+    await new Promise<void>((resolve) =>
+      window.setTimeout(resolve, Math.min(6500, nextRequest - Date.now())),
+    )
+    signal.throwIfAborted()
+  }
+  const reply = await request(body, AbortSignal.any([signal, AbortSignal.timeout(32000)]))
+  if (!provider(reply?.provider) || !validStory(reply.story, body)) throw Error('Invalid explanation')
+  return reply
+}
 export async function readEdit(
   text: string,
   signal: AbortSignal,
-): Promise<{ intent: Intent; provider: string }> {
+): Promise<{ intent: Intent; provider: string } | Proposal | { explain: true; provider: string }> {
   const body = { edit: true, text }
   if (!validEditRequest(body)) throw Error('Local only')
-  const reply = await request(body, AbortSignal.any([signal, AbortSignal.timeout(14500)]))
+  const reply = await request(body, AbortSignal.any([signal, AbortSignal.timeout(32000)]))
+  if (provider(reply?.provider) && reply.explain === true) return reply
+  if (
+    provider(reply?.provider) &&
+    (reply.scope === 'new' || reply.scope === 'brief') &&
+    validTrip(reply.change)
+  )
+    return reply
   if (!provider(reply?.provider) || !validIntent(reply.intent, text)) throw Error('Invalid edit')
   return reply
 }

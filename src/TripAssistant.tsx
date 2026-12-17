@@ -1,5 +1,5 @@
 import { useWalking } from './walkClient.ts'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import {
   TriangleAlert,
   ArrowDown,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { type Intent, validEditRequest } from '../shared/edits.ts'
 import { loadGuide, preferences } from './guide.ts'
+import { localScope, type Proposal } from './conversation.ts'
 import { readEdit } from './plannerAI.ts'
 import type { Plan } from './itinerary.ts'
 import { localIntent, multipleEdits, priceRequest } from './editLanguage.ts'
@@ -24,24 +25,15 @@ type Props = {
   session: EditSession
   onClose: () => void
   onDraft: (s: string) => void
+  onExplain: () => void
+  onPlan: (fresh: boolean, proposal?: Proposal) => void
   onApply: (p: Preview) => void
   onMinimize: () => void
 }
-type Answer = { intent?: Intent; origin: string; error?: string }
+type Answer = { explain?: boolean; proposal?: Proposal; intent?: Intent; origin: string; error?: string }
 async function interpret(session: EditSession, signal: AbortSignal): Promise<Answer> {
   const { text, cloud } = session
   const local = 'On device'
-  if (multipleEdits(text) || /\b(?:don't|do not|never|except)\b/i.test(text))
-    return {
-      origin: local,
-      error: 'Let’s do one change at a time. Which stop would you like to edit first?',
-    }
-  if (priceRequest(text))
-    return {
-      origin: local,
-      error:
-        'I don’t have verified prices to compare. You can enter an estimate like “Set stop 2 to $12 per person”.',
-    }
   let origin = local
   const parsed = localIntent(text)
   if (!parsed || ['replace', 'add', 'hotel'].includes(parsed.action)) await loadGuide()
@@ -49,7 +41,14 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
   const criteria = preferences(parsed?.value ?? '')
   if (cloud && validEditRequest({ edit: true, text })) {
     try {
-      const { intent, provider } = await readEdit(text, signal)
+      const reply = await readEdit(text, signal)
+      if ('explain' in reply) return { origin: reply.provider, explain: true }
+      if ('scope' in reply) {
+        // A direct request for a new itinerary can't silently change the current brief.
+        const proposal = localScope(text) === 'new' ? { ...reply, scope: 'new' as const } : reply
+        return { origin: reply.provider, proposal }
+      }
+      const { intent, provider } = reply
       // An explicit day, time or action understood locally cannot disappear in transit.
       if (
         intent.action !== 'clarify' &&
@@ -87,6 +86,19 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
           : 'On device · AI unavailable'
     }
   } else if (cloud) origin = 'Kept on device'
+  const scope = localScope(text)
+  if (scope) return { origin, proposal: { scope, provider: origin, change: {} } }
+  if (multipleEdits(text) || /\b(?:don't|do not|never|except)\b/i.test(text))
+    return {
+      origin: local,
+      error: 'Let’s do one change at a time. Which stop would you like to edit first?',
+    }
+  if (priceRequest(text))
+    return {
+      origin: local,
+      error:
+        'I don’t have verified prices to compare. You can enter an estimate like “Set stop 2 to $12 per person”.',
+    }
   return { origin, intent: parsed }
 }
 function decide(session: EditSession, answer: Answer, choices: Choices): Decision {
@@ -95,9 +107,7 @@ function decide(session: EditSession, answer: Answer, choices: Choices): Decisio
     return {
       kind: 'question',
       options: [],
-      message:
-        error ??
-        'I’m not sure which part to change. Try naming one stop and a new time, like “Move stop 2 to 4 pm”.',
+      message: error ?? 'Should I use this to start a new trip or update your current trip?',
     }
   const { source, day, selected } = session
   const pick = { ...choices }
@@ -113,16 +123,29 @@ function decide(session: EditSession, answer: Answer, choices: Choices): Decisio
   return resolveEdit(source, day, intent, pick)
 }
 
-export function TripAssistant({ session, onClose, onDraft, onApply, onMinimize }: Props) {
+export function TripAssistant({
+  session,
+  onPlan,
+  onExplain,
+  onClose,
+  onDraft,
+  onApply,
+  onMinimize,
+}: Props) {
   const { source, day, text } = session
   const [result, setResult] = useState<Answer>()
   const [picks, setPicks] = useState<Choices[]>([{}])
   const scroll = useRef<HTMLDivElement>(null)
+  const explain = useEffectEvent(onExplain)
+  const propose = useEffectEvent((p: Proposal) => onPlan(p.scope === 'new', p))
   useEffect(() => {
     if (!text) return
     const controller = new AbortController()
     interpret(session, controller.signal).then((answer) => {
-      if (!controller.signal.aborted) setResult(answer)
+      if (controller.signal.aborted) return
+      if (answer.explain) explain()
+      else if (answer.proposal) propose(answer.proposal)
+      else setResult(answer)
     })
     return () => controller.abort()
   }, [session, text])
@@ -144,6 +167,8 @@ export function TripAssistant({ session, onClose, onDraft, onApply, onMinimize }
     ...(count > 1
       ? ['Swap stops 1 and 2', 'Make day ' + day + ' less busy', 'Reduce walking on day ' + day]
       : []),
+    'Plan me a new trip',
+    'Make this trip 3 days',
     'Add a café on day ' + day + ' at 3 pm',
     ...(source.profile.days! > 1 ? ['Stay at The Langham for night 1'] : []),
   ]
@@ -164,8 +189,10 @@ export function TripAssistant({ session, onClose, onDraft, onApply, onMinimize }
       <div className="trip-scroll assistant-body" ref={scroll} tabIndex={-1} aria-live="polite">
         {!text ? (
           <>
-            <h2>What would you like to change?</h2>
-            <p>Pick an example or write your own. I’ll show you the change before applying it.</p>
+            <h2>What would you like to plan?</h2>
+            <p>
+              Start a separate trip, adjust your plans or edit a stop. I’ll keep your current trip saved.
+            </p>
             <div className="edit-options">
               {examples.map((s) => (
                 <button key={s} onClick={() => onDraft(s)}>
@@ -177,7 +204,7 @@ export function TripAssistant({ session, onClose, onDraft, onApply, onMinimize }
             <p className="trip-small">
               I use the day you’re viewing unless you name another.{' '}
               {session.cloud
-                ? 'Only your request goes to AI. Your saved trip stays here.'
+                ? 'I send your request to AI. Explanations also use interests and public stops.'
                 : 'These examples work on this device.'}
             </p>
           </>
@@ -204,6 +231,18 @@ export function TripAssistant({ session, onClose, onDraft, onApply, onMinimize }
               <>
                 <h2>{decision.message}</h2>
                 <div className="edit-options">
+                  {!result?.intent && !result?.error && (
+                    <>
+                      <button onClick={() => onPlan(true)}>
+                        Start a new trip
+                        <ChevronRight size={16} />
+                      </button>
+                      <button onClick={() => onPlan(false)}>
+                        Update this trip
+                        <ChevronRight size={16} />
+                      </button>
+                    </>
+                  )}
                   {decision.options.map(({ label, detail, pick }, i) => (
                     <button
                       key={i}

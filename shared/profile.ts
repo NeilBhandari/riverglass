@@ -41,7 +41,26 @@ export const topics = [
   'review',
 ] as const
 export type Topic = (typeof topics)[number]
+export const periods = [
+  'early',
+  'middle',
+  'late',
+  'last',
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+] as const
+export type Period = (typeof periods)[number] | number
+export function validPeriod(v: unknown): v is Period {
+  return (typeof v === 'number' && Number.isSafeInteger(v) && v > 0) || periods.some((x) => x === v)
+}
+export type Wish = { who?: string; theme: string; searches?: string[]; when?: Period }
 export type Trip = {
+  wishes?: Wish[]
   timing?: Timing
   days?: number
   start?: string
@@ -93,6 +112,29 @@ export function validTrip(value: unknown): value is Trip {
         break
       case 'start':
         if (typeof v !== 'string' || (v !== 'Flexible' && !calendarDate(v))) return false
+        break
+      case 'wishes':
+        if (
+          !Array.isArray(v) ||
+          !v.length ||
+          v.length > 8 ||
+          !v.every(
+            (w) =>
+              w &&
+              typeof w === 'object' &&
+              !Array.isArray(w) &&
+              Object.keys(w).every((k) => ['who', 'theme', 'searches', 'when'].includes(k)) &&
+              (!('who' in w) || validSearch(w.who)) &&
+              (!('when' in w) || validPeriod(w.when)) &&
+              validSearch(w.theme) &&
+              (!('searches' in w) ||
+                (Array.isArray(w.searches) &&
+                  w.searches.length > 0 &&
+                  w.searches.length <= 6 &&
+                  w.searches.every(validSearch))),
+          )
+        )
+          return false
         break
       case 'theme':
         if (!validSearch(v)) return false

@@ -1,4 +1,5 @@
 import { paces, transport, walks, type Trip, type Topic } from '../shared/profile.ts'
+import { windowLabel } from './conversation.ts'
 import { endDate } from './preferences.ts'
 export const nights = (p: Trip) => (p.days ?? 0) > 1
 export const lodgingNeeded = (p: Trip) => nights(p) && p.lodging === undefined
@@ -204,7 +205,17 @@ export function rows(p: Trip) {
   if (p.travelers) out.push(['travelers', 'Group', party(p.travelers)])
   if (p.budget) out.push(['budget', 'Total', money(p)])
   if (p.budget !== 'Flexible' && covers(p)) out.push(['scope', 'Includes', covers(p)])
-  if (p.interests) out.push(['interests', 'Interests', p.interests.join(' · ')])
+  if (p.interests)
+    out.push([
+      'interests',
+      'Interests',
+      p.interests
+        .map((x) => {
+          const when = p.wishes?.find((w) => w.theme === x)?.when
+          return x + (when ? ' (' + windowLabel(when) + ')' : '')
+        })
+        .join(' · '),
+    ])
   if (p.pace) out.push(['pace', 'Pace', p.pace])
   if (p.transport || p.walking)
     out.push(['travel', 'Getting around', [p.transport, p.walking].filter(Boolean).join(' · ')])

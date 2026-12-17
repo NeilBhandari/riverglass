@@ -17,6 +17,8 @@ import {
   type Activity,
 } from './itinerary.ts'
 import { matching, summary, preferences, street, foodTypes, treats } from './guide.ts'
+import { extraPlaces } from './cityData.ts'
+import { themeMatcher } from './theme.ts'
 import { routedIds } from './pedestrian.ts'
 
 export type Choices = { sourceDay?: number; index?: number; second?: number; id?: string }
@@ -75,7 +77,9 @@ function findPlace(
   const stops = p.days[n]?.stops ?? []
   const nearby = stops[index - 1]?.id ?? stops[index + 1]?.id ?? stayOn(p, n)?.id ?? stayOn(p, n - 1)?.id
   const used = new Set(Object.values(p.days).flatMap((d) => d.stops.map((a) => clean(nameOf(a)))))
-  const list = (hotel ? hotels : mapped).filter((i) => hotel || i.id !== stops[index]?.id)
+  const list = (hotel ? hotels : [...mapped, ...Array.from(extraPlaces.keys(), getItem)]).filter(
+    (i) => hotel || i.id !== stops[index]?.id,
+  )
   const exact = list.filter((i) => clean(i.name) === q)
   const { area, food, themes } = preferences(q)
   const explicit = area || (!hotel && (food || themes.length))
@@ -84,6 +88,10 @@ function findPlace(
     : explicit
       ? matching(q, list, hotel)
       : list.filter((i) => (cat ? category(i) === cat : q.length >= 3 && clean(i.name).includes(q)))
+  if (!matches.length && !hotel && !explicit && !cat && q.length >= 3) {
+    const related = themeMatcher({ ...p.profile, theme: q, searches: undefined })
+    matches.push(...list.filter((i) => related(i) > 0))
+  }
   const score = (i: Item) =>
     (used.has(clean(i.name)) ? 10000 : 0) + (nearby ? distance(getItem(nearby).point, i.point) : 0)
   matches.sort((a, b) => score(a) - score(b))

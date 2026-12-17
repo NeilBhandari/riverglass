@@ -1,7 +1,7 @@
 import { additions } from './venues.ts'
 import type { Trip } from '../shared/profile.ts'
 import type { Item } from './discovery.ts'
-import { areaOf, cuisine, fold, typeOf, foodTypes } from './guide.ts'
+import { areaOf, features, fold, typeOf, foodTypes } from './guide.ts'
 
 // Curated evidence supplements OSM categories. Provider search ideas are never
 // shown as facts, used as external links or accepted as map coordinates.
@@ -53,6 +53,12 @@ const evidence: Record<string, Fact> = {
 for (const item of additions) evidence[item.id] = { ...item, label: item.name }
 export function eligible(i: Item, p: Trip, weekday?: number) {
   const info = fact(i)
+  if (
+    p.interests?.includes('Family fun') &&
+    (['nightclub', 'pub', 'bar', 'jazz', 'blues'].includes(typeOf(i)) ||
+      /\b(?:bar|tavern|pub|nightclub)\b/i.test(i.name))
+  )
+    return false
   if (!info) return true
   if (info.minAge && p.interests?.includes('Family fun')) return false
   if (info.maxGroup && (p.travelers ?? 1) > info.maxGroup) return false
@@ -76,6 +82,7 @@ const generic = new Set([
   'hotel',
   'market',
   'shop',
+  'store',
   'bar',
   'landmark',
   'building',
@@ -109,12 +116,34 @@ const synonyms: Record<string, string> = {
 function normalizeTerm(w: string) {
   return Object.hasOwn(synonyms, w) ? synonyms[w] : w
 }
+function tokenize(item: Item, kind: string, known?: Fact) {
+  const name = terms(item.name)
+  const direct = terms(known?.keywords ?? '')
+  const related = terms(known?.related ?? '')
+  const full = new Set([...name, ...direct, ...related, ...words(kind + ' ' + features(item))])
+  return { name, direct, related, full, kind, kindTerms: words(kind), features: features(item) }
+}
+const indexed = new WeakMap<object, ReturnType<typeof tokenize>>()
+function tokens(item: Item, kind: string, known?: Fact) {
+  const key = item.place ?? item
+  let data = indexed.get(key)
+  if (!data || data.kind !== kind || data.features !== features(item)) {
+    data = tokenize(item, kind, known)
+    indexed.set(key, data)
+  }
+  return data
+}
 export function themeMatcher(p: Trip) {
   const theme = fold(p.theme ?? '')
   const core = words(theme)
   const animalTheme = animal.test(theme)
   const avoid = fold(p.avoid ?? '')
   const hints = (p.searches ?? []).map(words).filter((q) => q.length && q.some((w) => !generic.has(w)))
+  const distinctive = core.filter((w) => !generic.has(w))
+  const shops = hints
+    .filter((h) => h.at(-1) === 'store' || h.at(-1) === 'shop')
+    .map((h) => h.slice(0, -1))
+    .filter((h) => h.length)
   const avoidWords = terms(avoid)
   // Match whole words against the local record, never a model-supplied venue.
   return (item: Item) => {
@@ -134,10 +163,7 @@ export function themeMatcher(p: Trip) {
       return 0
     // A tiger in a restaurant's name isn't evidence of an animal experience.
     if (animalTheme && !known && foodTypes.has(item.kind)) return 0
-    const name = terms(item.name)
-    const direct = terms(known?.keywords ?? '')
-    const related = terms(known?.related ?? '')
-    const full = terms([item.name, kind, cuisine(item), known?.keywords, known?.related].join(' '))
+    const { name, direct, related, full, kindTerms } = tokens(item, kind, known)
     if (avoidWords.size && [...avoidWords].some((w) => full.has(w))) return 0
     if (
       animalTheme &&
@@ -148,11 +174,21 @@ export function themeMatcher(p: Trip) {
     )
       return 1
     const concept = hints.find((q) => contains(full, q))
+    const exactType =
+      !!core.length && kindTerms.length === core.length && core.every((w) => kindTerms.includes(w))
+    if (exactType) return 6
+    if (foodTypes.has(item.kind) && !known && !concept && core.length === 1 && generic.has(core[0]))
+      return 0
+    if (contains(name, distinctive) && distinctive.length < core.length) return 5
+    if (shops.some((h) => h.every((w) => kindTerms.includes(w)))) return 4
     const directMatch = contains(name, core) || contains(direct, core)
     if (directMatch) return 5 + Number(!!concept)
     if (contains(related, core)) return concept ? 4 : 3
     if (contains(full, core)) return 4
-    if (concept) return 3
+    if (concept)
+      return hints.some((h) => h.length === kindTerms.length && h.every((w) => kindTerms.includes(w)))
+        ? 3.5
+        : 3
     return 0
   }
 }

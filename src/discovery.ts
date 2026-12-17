@@ -1,6 +1,6 @@
 import { type Point, type Building, type Place, title } from './geo.ts'
 import { guideText } from './guide.ts'
-import { saveCityBuildings } from './cityData.ts'
+import { extraPlaces, saveCityBuildings } from './cityData.ts'
 import { buildings, city, neighborhoods, placeLinks, stops, local } from './district.ts'
 export type Item = {
   id: string
@@ -34,6 +34,8 @@ for (const { place, building } of placeLinks) {
 export function getItem(id: string): Item {
   const known = items.get(id)
   if (known) return known
+  const place = extraPlaces.get(id)
+  if (place) return { id, place, name: place.name, kind: place.type, point: place.point }
   const b = buildings.get(id)
   return (b && structure(b))!
 }
@@ -101,6 +103,12 @@ export function searchIds(filter: string, activityCategory?: (item: Item) => str
     const list = name === q ? exact : name.startsWith(q) ? prefix : rest
     list.push(id)
   }
+  if (q)
+    for (const [id, item] of extraPlaces) {
+      const name = normalize(item.name)
+      if (name.includes(q) || guideText(id).includes(q))
+        (name === q ? exact : name.startsWith(q) ? prefix : rest).push(id)
+    }
   return [...exact, ...prefix, ...rest]
 }
 export const results = (filter: string) => searchIds(filter).map(getItem)

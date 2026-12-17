@@ -1,3 +1,4 @@
+import { storyRequest } from '../shared/story.ts'
 import { reviewRequest } from '../shared/review.ts'
 import { validEditRequest } from '../shared/edits.ts'
 import { askPath, validRequest, sensitive } from '../shared/profile.ts'
@@ -106,6 +107,7 @@ export default {
         return cors(await status(data, env), origin)
       }
       if (
+        !storyRequest(data) &&
         !reviewRequest(data) &&
         !validEditRequest(data) &&
         (!validRequest(data) || sensitive(data.text))

@@ -1,5 +1,5 @@
 import { validTrip, type Trip } from '../shared/profile.ts'
-import { cityBuilding, keepBuilding } from './cityData.ts'
+import { cityBuilding, keepBuilding, extraPlaces } from './cityData.ts'
 import { getItem } from './discovery.ts'
 import { validPlan, type Plan } from './itinerary.ts'
 import type { Point } from './geo.ts'
@@ -58,7 +58,7 @@ function validPin(p: Pin) {
     p &&
     keys(p, 'id name address kind height center') &&
     typeof p.id === 'string' &&
-    /^(way|relation)\/\d{1,19}$/.test(p.id) &&
+    /^(way|relation|poi\/(node|way))\/\d{1,19}$/.test(p.id) &&
     [p.name, p.address, p.kind].every(
       (s) => typeof s === 'string' && s.length < 512 && !/[<>]/.test(s),
     ) &&
@@ -85,6 +85,11 @@ function withPins(item: Journey) {
   if (!item.plan) return item
   const pins: Pin[] = []
   for (const id of placeIds(item.plan)) {
+    const place = extraPlaces.get(id)
+    if (place) {
+      pins.push({ id, name: place.name, center: place.point, kind: place.type, address: '', height: 0 })
+      continue
+    }
     const b = cityBuilding(id) ?? item.pins?.find((pin) => pin.id === id)
     if (b)
       pins.push({
@@ -100,6 +105,10 @@ function withPins(item: Journey) {
 }
 export function restorePins(item: Journey) {
   for (const p of item.pins ?? []) {
+    if (p.id.startsWith('poi/') && !getItem(p.id)) {
+      extraPlaces.set(p.id, { id: p.id, name: p.name, point: p.center, type: p.kind, site: '' })
+      continue
+    }
     if (!getItem(p.id))
       keepBuilding({ ...p, anchor: p.center, base: 0, levels: null, parts: [], rings: [] })
   }

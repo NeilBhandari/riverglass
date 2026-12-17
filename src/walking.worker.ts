@@ -1,6 +1,9 @@
 import { walkEngine, type Pair, type WalkIndex } from './walkEngine.ts'
 
+import type { Point } from './geo.ts'
+let pins: [string, Point][] | undefined
 type Request =
+  | { pin: [string, Point] }
   | { index: WalkIndex }
   | { id: number; pair: Pair }
   | { cancel: number }
@@ -50,7 +53,10 @@ async function pump() {
   }
 }
 self.onmessage = ({ data }: { data: Request }) => {
-  if ('index' in data) engine = walkEngine(data.index, read)
+  if ('index' in data) {
+    pins = data.index.regional?.pins
+    engine = walkEngine(data.index, read)
+  } else if ('pin' in data) pins?.push(data.pin)
   else if ('read' in data) pending.get(data.read)?.(data.bytes)
   else if ('cancel' in data) {
     queue.delete(data.cancel)

@@ -61,6 +61,42 @@
   line-height: 1.46;
   margin: 6px 0;
 }
+.trip-story .story-lead {
+  font-size: 14px;
+  color: inherit;
+}
+.story-stop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  line-height: 1.45;
+  font-size: 13px;
+  gap: 6px;
+}
+.story-stop b,
+.story-stop small,
+.story-stop span {
+  display: block;
+}
+.story-stop small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.story-stop svg,
+.story-stop b {
+  flex-shrink: 0;
+  color: var(--blue);
+}
+.story-stop span span {
+  margin-top: 4px;
+}
+.story-stop:hover b {
+  text-decoration: underline;
+}
 .plan-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

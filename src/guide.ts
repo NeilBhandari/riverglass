@@ -1,11 +1,11 @@
 import { gunzipSync, strFromU8 } from 'fflate'
-import { citywide, readCity } from './cityData.ts'
+import { citywide, readCity, extraPlaces } from './cityData.ts'
 import { byId } from './venues.ts'
 import type { Item } from './discovery.ts'
 import areas from './data/areas.json' with { type: 'json' }
 import { neighborhoods } from '../shared/areas.ts'
 
-type Detail = [string, string, string, string, string?]
+type Detail = [string, string, string, string, string?, string?, string?, string?]
 declare const __CENTRAL_HOURS__: Record<string, string> | null
 const central = typeof __CENTRAL_HOURS__ === 'undefined' ? null : __CENTRAL_HOURS__
 export const rawHours = (id: string) => records[id]?.[4] ?? central?.[id]
@@ -24,12 +24,24 @@ export function installGuide(raw: Uint8Array) {
     !Object.values(table).every(
       (row) =>
         Array.isArray(row) &&
-        (row.length === 4 || row.length === 5) &&
+        (row.length === 4 || row.length === 5 || row.length === 8) &&
         row.every((s) => typeof s === 'string'),
     )
   )
     throw Error('Invalid guide')
   records = table
+  for (const [id, row] of Object.entries(records)) {
+    if (row.length !== 8) continue
+    const x = Number(row[6]),
+      y = Number(row[7])
+    if (
+      !/^poi\/(node|way)\/\d+$/.test(id) ||
+      !row[5] ||
+      !(x > -88.1 && x < -87.4 && y > 41.5 && y < 42.1)
+    )
+      throw Error('Invalid place')
+    extraPlaces.set(id, { id, name: row[5], type: row[1], point: [x, y], site: '' })
+  }
   keywords = new Map(
     Object.entries(records).map(([id, fields]) => [
       id,
@@ -59,7 +71,8 @@ export function loadGuide() {
 export const note = (i: Item) => records[i.id]
 export const areaOf = (i: Item) => note(i)?.[0] || byId.get(i.id)?.area || ''
 export const typeOf = (i: Item) => note(i)?.[1] || i.kind
-export const cuisine = (i: Item) => note(i)?.[2] || ''
+export const cuisine = (i: Item) => (i.id.startsWith('poi/') ? '' : note(i)?.[2] || '')
+export const features = (i: Item) => note(i)?.[2] || ''
 export const street = (i: Item) => note(i)?.[3] || byId.get(i.id)?.address || i.building?.address || ''
 export const foodTypes = new Set([
   'cafe',

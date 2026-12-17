@@ -50,6 +50,18 @@ test('new destinations use nearby streets, local walking tiles and real station 
   assert.ok(f.files.includes(index.walk))
   assert.deepEqual(await f.run(cafe, shop, 'walk'), walk)
 })
+test('pins added after a route can use the loaded rail, street and walking networks', async () => {
+  const pins = [[additions[0].id, additions[0].point]]
+  const f = fixture(pins)
+  const origin = 'way/210326664'
+  await f.run(origin, pins[0][0], 'walk')
+  await f.run(origin, pins[0][0], 'train')
+  pins.push([additions[1].id, additions[1].point])
+  for (const mode of ['walk', 'bike', 'drive', 'train']) {
+    const result = await f.run(pins[0][0], pins[1][0], mode)
+    assert.ok(result?.meters > 5000, mode)
+  }
+})
 test('a coordinate too far from a street cannot invent a route', async () => {
   const f = fixture([['visit/lake', [-87.55, 41.94]]])
   for (const mode of ['walk', 'drive', 'bike', 'train'])

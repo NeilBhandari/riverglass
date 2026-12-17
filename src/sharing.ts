@@ -1,4 +1,5 @@
 import type { Trip } from '../shared/profile.ts'
+import { note } from './guide.ts'
 import { getItem } from './discovery.ts'
 import { labels, schedule, type Plan } from './itinerary.ts'
 import { routedIds } from './pedestrian.ts'
@@ -14,7 +15,12 @@ const limit = 6000
 let allowed: Set<string> | undefined
 function publicStop(id: string) {
   allowed ??= new Set(routedIds)
-  return typeof id === 'string' && allowed.has(id) && getItem(id)?.kind !== 'hotel' && !!getItem(id)
+  return (
+    typeof id === 'string' &&
+    (allowed.has(id) || (id.startsWith('poi/') && !!getItem(id) && !!note(getItem(id)))) &&
+    getItem(id)?.kind !== 'hotel' &&
+    !!getItem(id)
+  )
 }
 function expand(count: number, rows: Row[]) {
   const profile: Trip = {

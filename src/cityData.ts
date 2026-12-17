@@ -35,8 +35,12 @@ export const cityPlaces: Place[] =
   })) ?? []
 export const guideAdditions = citywide ? additions : []
 const outerIds = new Set([...cityPlaces, ...guideAdditions].map((p) => p.id))
+// The extended directory is read with the guide, after the map starts.
+export const extraPlaces = new Map<string, Place>()
 export const regionalPair = (from?: string, to?: string) =>
-  !!from && !!to && (outerIds.has(from) || outerIds.has(to))
+  !!from &&
+  !!to &&
+  (outerIds.has(from) || outerIds.has(to) || extraPlaces.has(from) || extraPlaces.has(to))
 export const cityFiles = (globalThis as { riverglassCity?: Record<string, string> }).riverglassCity
 export const cityUrl = (file: string) => '/riverglass-city/' + file
 export async function readCity(file: string, signal: AbortSignal) {

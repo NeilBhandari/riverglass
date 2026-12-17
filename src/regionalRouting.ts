@@ -252,10 +252,18 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
     return foot.search(endpoint(foot, u), endpoint(foot, v), 'walk')
   }
   let rail: ReturnType<typeof railRouter> | undefined
+  let stationData: Rail | undefined
+  let indexed = pins.length,
+    accessCount = 0,
+    railCount = 0
   return async function route(
     [from, to, mode = 'walk', date = '', departure = 540]: Pair,
     signal: AbortSignal,
   ) {
+    while (indexed < pins.length) {
+      pos.set(pins[indexed][0], base + indexed)
+      indexed++
+    }
     const a = pos.get(from),
       b = pos.get(to)
     if (a === undefined || b === undefined) return
@@ -265,11 +273,14 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
       const node = (i: number) => (i < base ? table[i] : motor!.nearest(pins[i - base][1], mode))
       return motor.search(node(a), node(b), mode)
     }
-    if (mode === 'train' && !rail) {
-      const data = JSON.parse(strFromU8(gunzipSync(await read(index.rail, signal)))) as Rail
-      // Initial lower bounds only. The timetable solver verifies every access
-      // and exit walk against real streets before accepting a train.
-      pins.forEach(([, [x, y]], i) => {
+    if (mode === 'train') {
+      const data = (stationData ??= JSON.parse(
+        strFromU8(gunzipSync(await read(index.rail, signal))),
+      ) as Rail)
+      // Initial lower bounds only. Verify access and exit on real streets.
+      while (railCount < indexed) {
+        const i = railCount++
+        const [x, y] = pins[i][1]
         const nearby: [number, number][] = []
         data.stations.forEach(([, lon, lat], id) => {
           const d = Math.hypot((x - lon) * 83000, (y - lat) * 111100)
@@ -277,18 +288,20 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
           if (seconds <= 1140) nearby.push([id, seconds])
         })
         for (const table of data.access) table[base + i] = nearby
-      })
-      rail = railRouter(data, shortWalk)
+      }
+      rail ??= railRouter(data, shortWalk)
     }
     if (!access) {
       access = JSON.parse(strFromU8(gunzipSync(await read(index.access, signal)))) as Access
       ;[...access.anchors, ...access.stations].forEach((id, i) => positions.set(id, i))
-      // Append after the station rows to preserve all packed anchor indices.
-      for (const [i, [, [lon, lat]]] of pins.entries()) {
-        positions.set(pinBase + i, access.points.length)
-        access.anchors[base + i] = pinBase + i
-        access.points.push([(lon + 87.62595) * 83000, (lat - 41.88895) * 111100])
-      }
+    }
+    // Append after the station rows to preserve all packed anchor indices.
+    while (accessCount < indexed) {
+      const i = accessCount++
+      const [lon, lat] = pins[i][1]
+      positions.set(pinBase + i, access.points.length)
+      access.anchors[base + i] = pinBase + i
+      access.points.push([(lon + 87.62595) * 83000, (lat - 41.88895) * 111100])
     }
     const u = access.anchors[a],
       v = access.anchors[b]

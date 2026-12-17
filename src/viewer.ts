@@ -673,12 +673,24 @@ export function view(
       }
     })
     const radius = mobile() ? 15 : 17
+    // Include the map toolbar in marker placement. Read its bounds once
+    // before moving pins, including after viewport and bottom sheet changes.
+    const dock =
+      itinerary && mobile() && positions.length
+        ? document.querySelector('aside')?.getBoundingClientRect()
+        : undefined
     metrics.markers = positions.map(({ x, y, z }, index) => {
       const el = document.getElementById('marker-' + pins[index].key)
       if (el) {
         let dx = 0,
           dy = 0
         const collides = (half: number) =>
+          (!!dock &&
+            dock.width > 0 &&
+            x + dx + half + 4 > dock.left &&
+            x + dx - half < dock.right &&
+            y + dy > dock.top &&
+            y + dy - 2 * radius < dock.bottom) ||
           used.some(
             ([a, b, r]) =>
               Math.abs(x + dx - a) < r + half + 5 && Math.abs(y + dy - b) < (mobile() ? 34 : 41),

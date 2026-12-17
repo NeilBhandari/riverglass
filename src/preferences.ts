@@ -2,6 +2,7 @@ import { parse } from 'chrono-node/en'
 import { chicagoDate, after } from '../shared/stay.ts'
 import { validSearch, sensitive, validTrip, type Trip, type Topic } from '../shared/profile.ts'
 import { preferences, display } from './guide.ts'
+import { timingPhrase } from './conversation.ts'
 import { classify } from './interests.ts'
 
 const numbers = [
@@ -52,6 +53,16 @@ export function mergeTrip(p: Trip, change: Trip, replaceInterests = false): Trip
     out.interests = [
       ...new Set([...(p.interests ?? []).filter((x) => x !== 'Open to ideas'), ...change.interests]),
     ].slice(0, 16)
+  if (p.wishes) {
+    const kept = p.wishes.filter(
+      (w) =>
+        (!replaceInterests || out.interests?.includes(w.theme)) &&
+        !change.wishes?.some((x) => x.who === w.who && x.theme === w.theme),
+    )
+    const wishes = [...(change.wishes ?? []), ...kept].slice(0, 8)
+    if (wishes.length) out.wishes = wishes
+    else delete out.wishes
+  }
   if (change.theme && !change.searches && p.theme !== change.theme) delete out.searches
   if (
     replaceInterests &&
@@ -337,7 +348,42 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
       if (!tags.some((t) => t.toLowerCase() === topic.toLowerCase())) tags.unshift(topic)
     }
   }
-  if (tags.length) p.interests = tags.slice(0, 16)
+  // Capture parallel statements generically for the offline planner. Keep
+  // their timing next to each interest rather than guessing an itinerary.
+  if (['intro', 'review', 'interests'].includes(q) && !sensitive(positive)) {
+    const segments = positive.split(
+      /[.!?;,]|\s+(?:and|while|but)\s+(?=(?:my |our |i |on |later |then |the |day ))/i,
+    )
+    const wishes: NonNullable<Trip['wishes']> = []
+    for (const clause of segments) {
+      const when = timingPhrase(clause)
+      const match = clause.match(
+        /\b(?:(?:my|our)\s+([\p{L}]+)|I|we)\s+(?:really\s+)?(?:loves?|likes?|enjoys?|prefers?|wants?|(?:is|am|are) into)\s+(?:to (?:see|visit|try) )?(.+)/iu,
+      )
+      if (!match || (!match[1] && !when)) continue
+      const theme = match[2]
+        .split(/\s+(?:on (?:the )?(?:\w+ day|day \d+)|later in |early in |for \d+ days?)\b/i)[0]
+        .trim()
+      if (validSearch(theme) && wishes.length < 8)
+        wishes.push({ theme, ...(match[1] ? { who: match[1] } : {}), ...(when ? { when } : {}) })
+    }
+    if (wishes.length) {
+      p.wishes = wishes
+      delete p.theme
+      tags.unshift(...wishes.map((w) => w.theme))
+      const roles = new Set(wishes.map((w) => w.who).filter(Boolean))
+      if (/\b(?:children|kids|child|family|daughter|son)\b/i.test(positive)) tags.push('Family fun')
+      if (
+        !p.travelers &&
+        !prior.travelers &&
+        roles.size > 1 &&
+        /\bmy\b/i.test(positive) &&
+        !/\bour\b/i.test(positive)
+      )
+        p.travelers = roles.size + 1
+    }
+  }
+  if (tags.length) p.interests = [...new Set(tags)].slice(0, 16)
   if (
     /\b(?:multiple|different|several|[2-9]) (?:hotels|neighbou?rhoods)|split (?:my |our |the )?stay\b/.test(
       s,

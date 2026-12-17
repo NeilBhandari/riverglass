@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowUp,
   Sparkles,
@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { chicagoDate } from '../shared/stay.ts'
 import { interests, validTrip, wordLimit, type Trip, type Topic } from '../shared/profile.ts'
+import { combinePreferences, localScope, type Proposal } from './conversation.ts'
 import { interpret, mergeTrip, nextTopic } from './preferences.ts'
 import { choices, question, recap, rows, when } from './questions.ts'
 import { configured, hasBackend, privateReply, readWithAI } from './plannerAI.ts'
@@ -26,11 +27,12 @@ import { TimeOptions } from './TimeOptions.tsx'
 import { timingFor } from '../shared/timing.ts'
 import { TripEditor, type MapControls } from './TripEditor.tsx'
 import { loadGuide } from './guide.ts'
-import { createPlan, themePreview } from './itinerary.ts'
+import { createPlan, themePreview, groupPreview } from './itinerary.ts'
 import { blank, current, removeTrip, restorePins, type Journey } from './trips.ts'
 import { useAutosave } from './useAutosave.ts'
 import { TripLibrary } from './TripLibrary.tsx'
 
+type RequestStart = { proposal?: Proposal; text: string; cloud: boolean; providers: string[] }
 type Turn = { p: Trip; q: Topic; answer?: string; summary?: string; origin?: string }
 function initial() {
   try {
@@ -81,12 +83,15 @@ function preparing(p: Trip, q: Topic) {
 }
 export function Planner(props: Props) {
   const [loaded, setLoaded] = useState(initial)
+  const [start, setStart] = useState<RequestStart>()
   return (
     <Workspace
       {...props}
       key={loaded.id + ':' + loaded.updated}
       loaded={loaded}
-      load={(item) => {
+      start={start}
+      load={(item, request) => {
+        setStart(request)
         props.setLibrary(false)
         setLoaded(item)
         props.map.locate()
@@ -105,7 +110,12 @@ function Workspace({
   setLibrary,
   loaded,
   load,
-}: Props & { loaded: Journey; load: (item: Journey) => void }) {
+  start,
+}: Props & {
+  loaded: Journey
+  start?: RequestStart
+  load: (item: Journey, request?: RequestStart) => void
+}) {
   const [turns, setTurns] = useState(() => opening(loaded))
   const [plan, setPlan] = useState(loaded.plan)
   const [show, setShow] = useState(
@@ -115,12 +125,12 @@ function Workspace({
   const [shrink, setShrink] = useState(false)
   const [edit, setEdit] = useState<Topic>()
   const [brief, setBrief] = useState(false)
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useState(start?.text ?? '')
   const [tags, setTags] = useState<string[]>([])
   const [notice, setNotice] = useState('')
   const [confirm, setConfirm] = useState(false)
-  const [providers, setProviders] = useState<string[]>([])
-  const [cloud, setCloud] = useState(false)
+  const [providers, setProviders] = useState<string[]>(start?.providers ?? [])
+  const [cloud, setCloud] = useState(start?.cloud ?? false)
   const [busy, setBusy] = useState(false)
   const [guide, setGuide] = useState<boolean>()
   useEffect(() => {
@@ -142,6 +152,28 @@ function Workspace({
     autosave.flush()
     setLibrary(true)
   }
+  function newTrip(text: string, proposal?: Proposal) {
+    if (!autosave.flush()) return false
+    const item = blank()
+    const themes = proposal?.change.wishes?.map((w) => w.theme) ?? proposal?.change.interests
+    item.title = themes?.length
+      ? (themes[0][0].toUpperCase() + themes[0].slice(1) + (themes.length > 1 ? ' & more' : '')).slice(
+          0,
+          90,
+        )
+      : 'Chicago getaway'
+    load(item, { text, proposal, cloud: cloud && q !== 'notes', providers })
+    return true
+  }
+  const begin = useEffectEvent(() => {
+    if (start?.text) void submit(start.text, true, start.proposal)
+  })
+  useEffect(() => {
+    if (!start) return
+    // Skip React's discarded initial mount without sending a second AI request.
+    const timer = window.setTimeout(begin, 0)
+    return () => window.clearTimeout(timer)
+  }, [start])
   const active = turns.length > 1 || !!turns[0].summary
   useEffect(() => {
     onProgress(complete ? 'My trip' : active ? 'Resume trip' : 'Plan my trip')
@@ -164,7 +196,7 @@ function Workspace({
     const box = chat.current
     if (!box || !open) return
     box.scrollTop = review || q === 'intro' || q === 'interests' ? 0 : box.scrollHeight
-    if (q === 'interests') {
+    if (q === 'interests' || (last.p.wishes && last.summary && !review)) {
       const question = box.querySelector<HTMLElement>('.current-question')
       if (question) box.scrollTop = Math.max(0, question.offsetTop - 12)
     }
@@ -202,30 +234,36 @@ function Workspace({
       return
     }
     const summary =
-      idea !== undefined
-        ? idea
-          ? 'I’d suggest ' + idea + '.'
-          : 'I couldn’t verify a direct match in my Chicago guide. Let’s try related activities.'
-        : typed
-          ? recap(updated, change)
-          : answer === 'Weekend for two'
-            ? 'A weekend together sounds lovely.'
-            : answer === 'Solo day trip'
-              ? 'Let’s make the most of your day.'
-              : answer === 'Guide me'
-                ? 'Let’s start with the basics.'
-                : ''
+      typed && change.wishes
+        ? groupPreview(updated)
+        : idea !== undefined
+          ? idea
+            ? 'I’d suggest ' + idea + '.'
+            : 'I couldn’t verify a direct match in my Chicago guide. Let’s try related activities.'
+          : typed
+            ? recap(updated, change)
+            : answer === 'Weekend for two'
+              ? 'A weekend together sounds lovely.'
+              : answer === 'Solo day trip'
+                ? 'Let’s make the most of your day.'
+                : answer === 'Guide me'
+                  ? 'Let’s start with the basics.'
+                  : ''
     setTurns((history) => [...history.slice(-49), { p: updated, q: next, answer, summary, origin }])
     clearUI()
   }
-  async function submit() {
-    const value = draft.trim()
+  async function submit(input = draft, fromEditor = false, proposal?: Proposal) {
+    const value = input.trim()
     if (!value || busy) return
     if (/[<>]/.test(value)) {
       setNotice('Please use plain text without angle brackets.')
       return
     }
     setNotice('')
+    if (!fromEditor && q !== 'intro' && localScope(value) === 'new') {
+      newTrip(value)
+      return
+    }
     const today = chicagoDate()
     const local = interpret(value, q, base, today)
     if (local.warning) {
@@ -234,7 +272,10 @@ function Workspace({
     }
     let change = local.change
     let origin = ''
-    if (cloud && providers.length && privateReply(value, q)) origin = 'Kept on device'
+    if (proposal) {
+      change = combinePreferences(change, proposal.change)
+      origin = proposal.provider
+    } else if (cloud && providers.length && privateReply(value, q)) origin = 'Kept on device'
     else if (
       cloud &&
       providers.length &&
@@ -249,23 +290,7 @@ function Workspace({
       setBusy(true)
       try {
         const result = await readWithAI(value, q, today, controller.signal)
-        // Keep unambiguous local numbers and dates, supplement nuanced language with the model.
-        change = {
-          ...result.change,
-          ...change,
-          ...(result.change.interests
-            ? {
-                interests: [...new Set([...(change.interests ?? []), ...result.change.interests])].slice(
-                  0,
-                  16,
-                ),
-              }
-            : {}),
-        }
-        if (change.theme && change.interests)
-          change.interests = change.interests.filter(
-            (t) => t.toLowerCase() !== change.theme!.toLowerCase() || t === change.theme,
-          )
+        change = combinePreferences(change, result.change)
         origin = Object.keys(result.change).length ? result.provider : 'On device'
       } catch (error) {
         origin =
@@ -279,6 +304,14 @@ function Workspace({
       if (controller.signal.aborted) return
     }
     if (!Object.keys(change).length) {
+      if (q === 'intro' && (start || localScope(value) === 'new')) {
+        setTurns((old) => [
+          ...old,
+          { p, q: 'days', answer: value, origin, summary: 'Let’s plan a new Chicago trip.' },
+        ])
+        clearUI()
+        return
+      }
       if (q === 'intro') {
         // Keep the idea in this conversation. Don't write unparsed text to the trip.
         setTurns((history) => [
@@ -298,7 +331,7 @@ function Workspace({
       return
     }
     if (q === 'hotel' && p.days) delete change.days
-    if (change.theme && guide === undefined) await loadGuide()
+    if ((change.theme || change.wishes) && guide === undefined) await loadGuide()
     update(value, change, origin, true)
   }
   function startEdit(topic: Topic) {
@@ -345,7 +378,11 @@ function Workspace({
     if (library) autosave.flush()
   }, [library, autosave.flush])
   const shelf =
-    library && open ? (
+    library && open && location.hash.startsWith('#trip=') && guide === undefined ? (
+      <section className="planner panel-bg" role="status">
+        Opening shared trip…
+      </section>
+    ) : library && open ? (
       <TripLibrary
         key={location.hash}
         active={autosave.current()}
@@ -366,10 +403,23 @@ function Workspace({
       <>
         {shelf}
         <TripEditor
+          explain={cloud && !!providers.length && plan !== loaded.plan}
           guideReady={guide}
           library={openLibrary}
           error={autosave.error}
           providers={providers}
+          cloud={cloud}
+          setCloud={setCloud}
+          planRequest={(text, fresh, proposal) => {
+            if (fresh) return newTrip(text, proposal)
+            clearUI()
+            map.locate()
+            setShow(false)
+            setBrief(true)
+            setDraft(text)
+            void submit(text, true, proposal)
+            return true
+          }}
           open={open && !library}
           plan={plan}
           day={day}
@@ -395,6 +445,9 @@ function Workspace({
       </>
     )
   if (shelf) return shelf
+  const suggestedDays =
+    p.days ??
+    Math.max(1, ...(p.wishes ?? []).map((w) => (typeof w.when === 'number' ? w.when : w.when ? 3 : 1)))
   const here = question(q, base)
   const tagList = [...new Set([...interests, ...(p.theme ? [p.theme] : []), ...tags])]
   const mode = cloud && providers.length && q !== 'notes' ? 'Cloud AI' : 'On device'
@@ -533,6 +586,7 @@ function Workspace({
                     )}
                   </div>
                 )}
+                {last.p.wishes && last.summary && <p>{last.summary}</p>}
                 {last.origin && <span className="msg-origin">{last.origin}</span>}
                 {rows(p).map(([topic, label, text]) => (
                   <button
@@ -616,6 +670,9 @@ function Workspace({
                   </button>
                 )}
                 <div className="current-question" key={turns.length + q} aria-live="polite">
+                  {start && turns.length <= 2 && !edit && (
+                    <div className="msg-origin">New trip · Previous trip saved in My trips</div>
+                  )}
                   {!edit && last.summary && <div className="readback">{last.summary}</div>}
                   {q === 'intro' ? (
                     <>
@@ -630,6 +687,47 @@ function Workspace({
                   )}
                 </div>
                 <div className="options">
+                  {p.interests?.length &&
+                    (q === 'days' || q === 'start' || q === 'budget' || q === 'travelers') &&
+                    !edit &&
+                    !plan && (
+                      <button
+                        className="solid"
+                        disabled={busy || guide === undefined}
+                        onClick={() => {
+                          const profile = mergeTrip(
+                            {
+                              travelers: 1,
+                              days: suggestedDays,
+                              start: 'Flexible',
+                              budget: 'Flexible',
+                              pace: 'Balanced',
+                              walking: 'Flexible',
+                              transport: 'Flexible',
+                              notes: 'None',
+                              hotel: 'Flexible',
+                            },
+                            p,
+                          )
+                          const next = nextTopic(profile)
+                          if (next !== 'review') return update('Use a flexible schedule', profile)
+                          setTurns((h) => [
+                            ...h,
+                            { p: profile, q: next, answer: 'Use a flexible schedule' },
+                          ])
+                          setPlan({ ...createPlan(profile), title: loaded.title })
+                          map.overview()
+                          setShow(true)
+                        }}
+                      >
+                        {p.days
+                          ? 'Draft my itinerary'
+                          : suggestedDays === 1
+                            ? 'Draft a flexible day'
+                            : 'Draft ' + suggestedDays + ' days'}
+                        {!p.travelers ? ' for one' : ''}
+                      </button>
+                    )}
                   {q === 'start' && (
                     <label className="date-chip">
                       <CalendarDays size={15} />
@@ -695,7 +793,9 @@ function Workspace({
                   {cloud ? 'AI on' : 'Use AI'}
                 </button>
                 <span>
-                  {cloud ? 'Detailed replies may go to ' : 'Process detailed replies with '}
+                  {cloud
+                    ? 'Replies, interests and public stops go to '
+                    : 'Plan and explain public stops with '}
                   {providers.join(' or ')}.
                 </span>
               </div>

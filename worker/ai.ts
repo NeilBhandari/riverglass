@@ -1,3 +1,6 @@
+import { storyRequest, storyPrompt, storySchema, validStory } from '../shared/story.ts'
+import categories from './categories.json' with { type: 'json' }
+import { chicagoDate } from '../shared/stay.ts'
 import { reviewRequest, reviewAdvice, reviewPrompt, reviewSchema } from '../shared/review.ts'
 import { editPrompt, editSchema, providerIntent, validEditRequest } from '../shared/edits.ts'
 import {
@@ -9,8 +12,11 @@ import {
   sensitive,
   validTrip,
   validSearch,
+  validPeriod,
+  periods,
   validRequest,
   type Trip,
+  type Wish,
 } from '../shared/profile.ts'
 
 export type AIEnv = {
@@ -52,6 +58,8 @@ const fields = [
   'lodging',
   'interests',
   'theme',
+  'who',
+  'when',
   'search',
   'pace',
   'transport',
@@ -63,8 +71,23 @@ const fields = [
 const schema = {
   type: 'object',
   additionalProperties: false,
-  required: ['fields'],
+  required: ['fields', 'wishes'],
   properties: {
+    wishes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['theme', 'who', 'when', 'category', 'terms'],
+        properties: {
+          theme: { type: 'string' },
+          who: { type: 'string' },
+          when: { type: 'string' },
+          category: { type: 'string' },
+          terms: { type: 'array', items: { type: 'string' } },
+        },
+      },
+    },
     fields: {
       type: 'array',
       items: {
@@ -72,7 +95,10 @@ const schema = {
         additionalProperties: false,
         required: ['name', 'value'],
         properties: {
-          name: { type: 'string', enum: fields },
+          name: {
+            type: 'string',
+            enum: fields.filter((k) => !['who', 'when', 'theme', 'search'].includes(k)),
+          },
           value: { type: 'string' },
         },
       },
@@ -93,11 +119,37 @@ const instruction = [
     '), walking (' +
     walks.join(', ') +
     ').',
-  'When the user describes a theme or a special interest, even without dates, give a theme field quoting their short original phrase verbatim. Think of specific activities someone who likes that theme would enjoy in Chicago. Include 2 to 6 separate search fields with short, concrete English phrases for our local place directory. Start with the most direct experience, then related exhibits, specialties or activities. Respect exclusions. No invented place names, hours, availability, URLs or personal data.',
-  'For example, for a trip for rail enthusiasts: {"fields":[{"name":"theme","value":"rail enthusiasts"},{"name":"search","value":"railroad museum"},{"name":"search","value":"model trains"},{"name":"search","value":"railway station"}]}. Use the actual user theme. Do not infer dates, travelers or family status from a theme. Return {"fields":[]} only if you need clarification.',
+  'Put every distinct experience or special interest into wishes, even without dates. Use theme = a short exact quote of only that interest. who = the exact relationship word if given (never names), otherwise empty. Separate each person’s interests.',
+  'Pick category from this directory: ' + categories.join(', ') + '.',
+  'For each wish choose the most relevant category exactly from the directory, or none. Think creatively about which type of place would fit. Also give 2-3 concrete search terms for the directory. Include a direct noun, then synonyms or related activities. No invented venues, URLs, availability or personal information.',
+  'when = any unless the person specifies timing for this wish. Use a day number as a string for an ordinal, last for departure day, or early, middle, late for a general part of the trip. Use the English weekday for a weekday request. Later in the week means late. A requested day number is NOT trip duration. Keep each request in its own time window.',
+  'Count the speaker and each clearly implied companion as travelers. For a family with children include Family fun. Never guess ages.',
   'Use one interests entry per category, for example {"fields":[{"name":"interests","value":"Architecture"},{"name":"interests","value":"Food"}]}. Copy each category exactly. Choose only from ' +
     interests.join(', ') +
     '. Never include interests the user dislikes.',
+].join(' ')
+// Use one inference to decide scope and extract its details. Keep the provider
+// independent of saved journeys, geographic data and on-device notes.
+const assistantSchema = {
+  ...editSchema,
+  required: [...editSchema.required, 'fields', 'wishes'],
+  properties: {
+    ...editSchema.properties,
+    action: {
+      type: 'string',
+      enum: [...editSchema.properties.action.enum, 'new_trip', 'update_trip', 'explain_trip'],
+    },
+    ...schema.properties,
+  },
+}
+const assistantPrompt = [
+  'You are inside a Chicago itinerary editor. First infer the user’s goal from the whole message. Return a single JSON object conforming to the schema.',
+  'Use action explain_trip when the user wants to hear the reasoning, summary or breakdown of the itinerary. Leave other properties blank or empty arrays for explanations.',
+  'Use action new_trip for planning a separate trip or starting over, even if details are incomplete. Use update_trip for a change to the overall trip including length, group, spending limit, interests, dates or pace. A request to plan a trip is new_trip even if it contains many days or specific activities. Use update_trip for multi-day changes only when the user is revising the existing plan. Use fields and wishes for these actions. For these actions set target, value, day, to, time to empty strings and populate fields using the following extraction rules.',
+  instruction,
+  'For changes to individual stops, days or stays use the following edit rules instead and return empty fields and wishes.',
+  editPrompt,
+  'Do not use clarify just because the user wants a new trip, multiple interests or several trip-wide preferences. Never confuse a targeted change with a new trip.',
 ].join(' ')
 // Normalize the labels, never the user's own quotes. Only allow known categories through.
 const canonical = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -142,6 +194,21 @@ function addInterests(value: string, tags: Set<string>) {
       if (tag) tags.add(tag)
     }
 }
+function extraction(raw: { fields?: unknown; wishes?: unknown }) {
+  if (!Array.isArray(raw.wishes)) return raw
+  if (!Array.isArray(raw.fields) || raw.wishes.length > 8) return null
+  const out = [...raw.fields]
+  for (const w of raw.wishes) {
+    if (!w || typeof w.theme !== 'string' || !Array.isArray(w.terms)) return null
+    out.push({ name: 'theme', value: w.theme })
+    if (w.who) out.push({ name: 'who', value: w.who })
+    if (w.when && w.when !== 'any') out.push({ name: 'when', value: w.when })
+    for (const term of w.terms.slice(0, 3)) if (term) out.push({ name: 'search', value: term })
+    if (typeof w.category === 'string' && w.category && w.category !== 'none' && validSearch(w.category))
+      out.push({ name: 'search', value: w.category })
+  }
+  return { fields: out }
+}
 export function decode(raw: unknown, text: string, today: string): Trip | null {
   if (
     !raw ||
@@ -149,13 +216,13 @@ export function decode(raw: unknown, text: string, today: string): Trip | null {
     Object.keys(raw).length !== 1 ||
     !('fields' in raw) ||
     !Array.isArray(raw.fields) ||
-    raw.fields.length > 26
+    raw.fields.length > 78
   )
     return null
   const result: Record<string, unknown> = Object.create(null)
   const tags = new Set<string>()
-  const queries = new Set<string>()
-  let theme: string | undefined
+  const ideas: Wish[] = []
+  let active: Wish | undefined
   for (const item of raw.fields) {
     if (!item || typeof item !== 'object' || Object.keys(item).length !== 2) return null
     const { name, value } = item
@@ -167,12 +234,32 @@ export function decode(raw: unknown, text: string, today: string): Trip | null {
       value.length > 120
     )
       return null
-    if (name === 'theme' || name === 'search') {
+    if (name === 'when') {
+      const normalized = value.toLowerCase().trim()
+      const match = normalized.match(/^(?:day\s*)?(\d+)$/)
+      const when = match
+        ? Number(match[1])
+        : /\blater\b/.test(normalized)
+          ? 'late'
+          : /\b(?:last|final)\b/.test(normalized)
+            ? 'last'
+            : periods.find((p) => p.toLowerCase() === normalized)
+      if (active && validPeriod(when)) active.when = when
+    } else if (name === 'theme' || name === 'search' || name === 'who') {
       const phrase = value.trim()
-      if (!validSearch(phrase)) continue
-      if (name === 'search') {
-        if (queries.size < 6) queries.add(canonical(phrase))
-      } else if (!theme && canonical(text).includes(canonical(phrase))) theme = phrase
+      if (name === 'theme') {
+        active = undefined
+        if (!validSearch(phrase) || !canonical(text).includes(canonical(phrase))) continue
+        if (ideas.length >= 8) continue
+        active = { theme: phrase }
+        ideas.push(active)
+      } else if (name === 'who') {
+        if (active && validSearch(phrase) && canonical(text).includes(canonical(phrase)))
+          active.who = phrase
+      } else if (active && validSearch(phrase)) {
+        const hints = (active.searches ??= [])
+        if (hints.length < 6 && !hints.includes(canonical(phrase))) hints.push(canonical(phrase))
+      }
     } else if (name === 'interests') {
       if (
         /[<>]/.test(value) ||
@@ -209,12 +296,13 @@ export function decode(raw: unknown, text: string, today: string): Trip | null {
       result[name] = value
     }
   }
-  if (theme) {
-    result.theme = theme
-    if (queries.size) result.searches = [...queries]
-    tags.add(theme)
-  }
-  if (tags.size) result.interests = [...tags]
+  const wishes = ideas.filter(
+    (w, i) => ideas.findIndex((v) => v.theme === w.theme && v.who === w.who && v.when === w.when) === i,
+  )
+  if (wishes.length === 1 && !wishes[0].who && !wishes[0].when) Object.assign(result, wishes[0])
+  else if (wishes.length) result.wishes = wishes
+  if (tags.size || wishes.length)
+    result.interests = [...new Set([...wishes.map((w) => w.theme), ...tags])].slice(0, 16)
   return validTrip(result) ? { ...result } : null
 }
 
@@ -236,8 +324,14 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
       body.status === true
     )
       return reply(200, { providers: adapters.map((p) => p.name) })
-    if (!reviewRequest(body) && !validEditRequest(body) && (!validRequest(body) || sensitive(body.text)))
+    if (
+      !storyRequest(body) &&
+      !reviewRequest(body) &&
+      !validEditRequest(body) &&
+      (!validRequest(body) || sensitive(body.text))
+    )
       return reply(400, { error: 'input' })
+    const explaining = 'explain' in body
     const editing = 'edit' in body
     const reviewing = 'review' in body
     if (!adapters.length) return reply(503, { error: 'offline' })
@@ -257,36 +351,50 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
           const upstream = await send(url, {
             method: 'POST',
             redirect: 'error',
-            signal: AbortSignal.timeout(6500),
+            signal: AbortSignal.timeout(groq ? 9500 : 20000),
             headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
             body: JSON.stringify({
               model,
               messages: [
                 {
                   role: 'system',
-                  content: reviewing ? reviewPrompt : editing ? editPrompt : instruction,
+                  content: explaining
+                    ? storyPrompt
+                    : reviewing
+                      ? reviewPrompt
+                      : editing
+                        ? assistantPrompt + ' Today in Chicago is ' + chicagoDate() + '.'
+                        : instruction,
                 },
                 { role: 'user', content: JSON.stringify(body) },
               ],
               ...(groq
-                ? { max_completion_tokens: 1024, reasoning_effort: 'low' }
-                : { max_tokens: 1024, temperature: 0 }),
+                ? { max_completion_tokens: reviewing ? 1024 : 1800, reasoning_effort: 'low' }
+                : { max_tokens: reviewing ? 1024 : 3200, reasoning_effort: 'low', temperature: 0 }),
               response_format: {
                 type: 'json_schema',
                 json_schema: {
-                  name: reviewing ? 'trip_review' : editing ? 'itinerary_edit' : 'preferences',
+                  name: explaining
+                    ? 'trip_explanation'
+                    : reviewing
+                      ? 'trip_review'
+                      : editing
+                        ? 'itinerary_edit'
+                        : 'preferences',
                   strict: true,
-                  schema: reviewing
-                    ? {
-                        ...reviewSchema,
-                        properties: {
-                          ...reviewSchema.properties,
-                          focus: { type: 'string', enum: body.flags },
-                        },
-                      }
-                    : editing
-                      ? editSchema
-                      : schema,
+                  schema: explaining
+                    ? storySchema
+                    : reviewing
+                      ? {
+                          ...reviewSchema,
+                          properties: {
+                            ...reviewSchema.properties,
+                            focus: { type: 'string', enum: body.flags },
+                          },
+                        }
+                      : editing
+                        ? assistantSchema
+                        : schema,
                 },
               },
             }),
@@ -303,7 +411,10 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
             const content = response?.choices?.[0]?.message?.content
             if (typeof content === 'string' && content.length <= 4096) {
               const raw = JSON.parse(content)
-              if (reviewing) {
+              if (explaining) {
+                if (validStory(raw, body) && !content.includes(token))
+                  return reply(200, { story: raw, provider: name })
+              } else if (reviewing) {
                 if (raw && typeof raw === 'object' && body.flags.includes(raw.focus)) {
                   // A valid priority is useful even when speculative wording fails validation.
                   const review =
@@ -313,10 +424,29 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
                   return reply(200, { review, provider: name })
                 }
               } else if (editing) {
-                const intent = providerIntent(raw, body.text)
-                if (intent) return reply(200, { intent, provider: name })
+                if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+                  const { fields: details = [], wishes = [], ...edit } = raw
+                  if (edit.action === 'explain_trip')
+                    return reply(200, { explain: true, provider: name })
+                  if (edit.action === 'new_trip' || edit.action === 'update_trip') {
+                    const change = decode(
+                      extraction({ fields: details, wishes }),
+                      body.text,
+                      chicagoDate(),
+                    )
+                    if (change)
+                      return reply(200, {
+                        scope: edit.action === 'new_trip' ? 'new' : 'brief',
+                        change,
+                        provider: name,
+                      })
+                  } else {
+                    const intent = providerIntent(edit, body.text)
+                    if (intent) return reply(200, { intent, provider: name })
+                  }
+                }
               } else {
-                const change = decode(raw, body.text, body.today)
+                const change = decode(extraction(raw), body.text, body.today)
                 if (change) {
                   if (Object.keys(change).length) return reply(200, { change, provider: name })
                   // An empty extraction is a clarification, not a provider outage.
