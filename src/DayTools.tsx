@@ -255,7 +255,9 @@ function localMinute() {
   return Number(h) * 60 + Number(m)
 }
 
-export function DayTools(props: Props & { otherOpen: boolean; onOpen: () => void }) {
+export function DayTools(
+  props: Props & { otherOpen: boolean; onOpen: () => void; onTravel: () => void },
+) {
   const { plan, day, today } = props
   const [tab, setTab] = useState<'Weather' | 'Meals'>()
   const [search, setSearch] = useState<{ key: string; slots: Slot[] }>()
@@ -304,6 +306,9 @@ export function DayTools(props: Props & { otherOpen: boolean; onOpen: () => void
   return (
     <>
       <div className="day-tools" ref={controls}>
+        <button className="go-open" onClick={props.onTravel}>
+          Travel mode
+        </button>
         {(['Weather', 'Meals'] as const).map((label) => (
           <button key={label} aria-expanded={tab === label} onClick={() => toggle(label)}>
             {label === 'Weather' ? <CloudSun size={16} /> : <Utensils size={15} />}

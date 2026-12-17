@@ -48,7 +48,7 @@ const interior = new Set([
 ])
 export const outside = (item: Item) =>
   exterior.has(typeOf(item)) ||
-  /\b(rooftop|riverwalk|skyline walk|pier park|patio|beach|outdoor|trail|plaza)\b/i.test(
+  /\b(zoo|rooftop|riverwalk|skyline walk|pier park|patio|beach|outdoor|trail|plaza)\b/i.test(
     item.name + ' ' + (fact(item)?.label ?? ''),
   )
 export const inside = (item: Item) =>
@@ -91,7 +91,8 @@ export function betterTime(
     next = today.stops[index + 1],
     buffer = today.timing.buffer
   const from =
-    (prev ? prev.time + prev.stop.duration + buffer : today.timing.start) + (row.leg?.minutes ?? 0)
+    (prev ? prev.time + prev.stop.duration + (prev.stop.waitAfter ?? 0) + buffer : today.timing.start) +
+    (row.leg?.minutes ?? 0)
   const until = next
     ? next.time - buffer - (next.leg?.minutes ?? 0)
     : cutoff(today.timing) - (today.back?.minutes ?? 0)
@@ -141,7 +142,9 @@ export function meals(today: Today) {
         after = stops[i]
       const first = Math.max(
         w.from,
-        before ? before.time + before.stop.duration + timing.buffer : timing.start,
+        before
+          ? before.time + before.stop.duration + (before.stop.waitAfter ?? 0) + timing.buffer
+          : timing.start,
       )
       const last = Math.min(end, after ? after.time - timing.buffer : end) - w.duration
       if (last >= first)
@@ -245,7 +248,9 @@ export async function findIdeas(
         const prev = today.stops[index - 1],
           next = today.stops[index]
         const speed = p.transport === 'Walk' ? 65 : 85
-        const first = prev ? prev.time + prev.stop.duration + today.timing.buffer : today.timing.start
+        const first = prev
+          ? prev.time + prev.stop.duration + (prev.stop.waitAfter ?? 0) + today.timing.buffer
+          : today.timing.start
         const last = next ? next.time - today.timing.buffer : cutoff(today.timing)
         const window = windows.find((w) => w.name === meal)!
         const start = Math.max(

@@ -45,6 +45,7 @@ import { coreIds, routedIds, walkingLeg, trainUnavailable } from './pedestrian.t
 
 export type PlaceRef = { id?: string; custom?: string }
 export type Activity = PlaceRef & {
+  waitAfter?: number
   locked?: boolean
   duration: number
   time?: number
@@ -164,6 +165,7 @@ export function validPlan(value: unknown, pins?: Map<string, string>): value is 
           refOK(a, false, pins) &&
           (a.locked === undefined || (a.locked === true && a.time !== undefined)) &&
           dayOK(a.duration, 1440) &&
+          (a.waitAfter === undefined || dayOK(a.waitAfter, 1439)) &&
           rateOK(a.price) &&
           (a.perPerson === undefined || typeof a.perPerson === 'boolean') &&
           (a.time === undefined || (Number.isInteger(a.time) && a.time >= 0 && a.time < 1440)),
@@ -1036,7 +1038,12 @@ export function plannedSlot(
   return slotFor(stop, ready, target, dow, deadline, p.profile)
 }
 
-export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walkingLeg) {
+export function schedule(
+  p: Plan,
+  day: number,
+  lookup: typeof walkingLeg = walkingLeg,
+  adjust?: (i: number, ready: number, at: number) => number | undefined,
+) {
   const date = p.profile.start && p.profile.start !== 'Flexible' ? after(p.profile.start, day - 1) : ''
   const connections: (Connection | undefined)[] = []
   const occurrences = new Map<string, number>()
@@ -1169,7 +1176,10 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
     const leg = travel(stop)
     const earliest = next + (leg?.minutes ?? 0)
     const ready = Math.ceil((earliest + (i ? timing.buffer : 0)) / 5) * 5
-    const slot = plannedSlot(p, day, stop, i, ready, dow, timing)
+    let slot = plannedSlot(p, day, stop, i, ready, dow, timing)
+    const adjusted = adjust?.(i, ready, slot.time)
+    if (adjusted !== undefined && adjusted !== slot.time && !stop.locked)
+      slot = plannedSlot(p, day, { ...stop, time: adjusted }, i, ready, dow, timing)
     const time = slot.time
     const warnings: string[] = []
     if ((i || start) && time < earliest) warnings.push('Too close to the previous stop')
@@ -1183,7 +1193,8 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
       if (seen.has(key)) warnings.push('Repeated stop')
       seen.add(key)
     }
-    next = Math.max(i ? next : 0, time + stop.duration)
+    next = Math.max(i ? next : 0, time + stop.duration + (stop.waitAfter ?? 0))
+    if (stop.waitAfter && next > deadline) warnings.push('Delay exceeds your finish window')
     if (time < first) warnings.push('Before your day starts')
     if (time + stop.duration > deadline) warnings.push('Past your finish window')
     if (stop.id && seasonalMismatch(getItem(stop.id), p.profile, day, ''))

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { SheetGrip } from './SheetGrip.tsx'
+import { TravelDefaults } from './TravelDefaults.tsx'
 import {
   ArrowUp,
   Sparkles,
@@ -700,6 +701,9 @@ function Workspace({
                         Start with the kind of trip you want. I’ll ask about dates, budget and the other
                         details as we go.
                       </p>
+                      {!busy && !start && (
+                        <TravelDefaults apply={(prefs) => update('Use saved preferences', prefs)} />
+                      )}
                     </>
                   ) : (
                     <div className="asked">{here}</div>

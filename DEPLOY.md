@@ -4,6 +4,19 @@ Riverglass currently runs locally. The repository has no publishing job. When a 
 
 ## Before publishing
 
+Run these checks locally before changing hosting. They exercise the mobile travel controls, the offline map with networking disabled, the domain package and the Worker build.
+
+```sh
+npm run build:sandbox
+npm run test:field
+npm run build:domain
+npm run check:launch
+npm run check:worker
+npm run test:domain
+```
+
+The launch check validates local asset hashes and the CTA service calendar for today in Chicago. For an independent comparison, run `npm run check:launch -- --feed path/to/google_transit.zip` with a freshly downloaded CTA archive. Add `--date YYYY-MM-DD` to test a future launch date. If the feed differs, review it and refresh the timetable before publishing. These checks make no deployment. Test on a physical iPhone and Android device before release, including opening a downloaded itinerary in a browser, reduced motion, screen reader navigation, touch targets and route jumps over a slow connection.
+
 Refresh the [CTA timetable](https://www.transitchicago.com/developers/gtfs/) using the [README](README.md) instructions and check the service dates. Publish the new HTML with all four matching asset directories. Keep the four hashed JPEGs in `riverglass-overview/` alongside the compressed sections and serve the photos as `image/jpeg`. Transport comparisons run on the device and use only static assets.
 
 ## Planned address on Cloudflare Free

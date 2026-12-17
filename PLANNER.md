@@ -1,5 +1,29 @@
 # The Chicago trip planner
 
+## Check every planned day
+
+**Review trip** starts with the current day's loaded routes and a quick review of the other planned times. **Check whole trip** calculates each scheduled day with the same routing engine as the itinerary. It also checks a change of hotels on a day with no visits. Open days and unassigned nights are counted separately. You can cancel the check or retry a day after a failed download. The report lists days with issues first. Travel totals cover known legs only. Unknown opening hours, sample timetables and missing connections need independent confirmation.
+
+With AI enabled, **Ask AI to review** can use the completed check. It adds counts of checked days and flagged days, walking minutes and issue categories to the existing anonymous summary. The report's stop names, hotel names and day-by-day text stay on the device. Typed assistant requests are separate and follow the AI setting.
+
+**Remember my preferences** saves selected interest categories, pace and routing preferences on this browser. Start a new brief with **Use saved preferences**, or remove them with **Forget preferences**. This optional setting excludes free text, dates, people, addresses and bookings.
+
+## Replan while traveling
+
+In **Travel mode**, choose your last completed visit or use **Mark visited**. This is manual progress for the current view. Riverglass does not track your location. **Running late** adds time before departure from that stop or delays the start of the day. Change **Resume after** if necessary. The preview checks later connections at the new departure times and shows how much time you have before locked visits. For questions about bookings it also checks explicitly timed visits at their existing times.
+
+**Skip next stop** and **Find a nearby swap** affect the next unlocked stop only if it is next in the itinerary. **Move indoors** looks for replacements for remaining outdoor visits. **Walk less** compares the remaining legs with scheduled transit and requires a reduction in total walking. Check the preview before applying. If the app cannot verify the routes or fit the updated visits, it leaves the plan alone. **Undo** restores the prior plan. Lock important reservations in the editor. Changes in Riverglass never change a booking with a venue.
+
+## Take an offline copy
+
+Prepare the trip from **Review trip** or a single day from **Travel mode**, then download the HTML file. Open it in a browser that permits local JavaScript. Select a day, tap visits or transfers to jump, drag the map, and use **Fit day** to reset. The file contains names of stops and hotels, including custom stops. Treat it as private. It omits your brief and provider credentials.
+
+The reader uses a 2D overview, saved paths and a limited set of street sections near stops and transfers. It warns when street detail is incomplete. Very large trips may need separate day downloads. It opens only the selected day's route data. Prepare a fresh copy after any edits. Live updates, replanning and the 3D editor require the main app.
+
+## Visitor details
+
+Selected venues have additional hours, prices or visiting rules from the [Smart Museum](https://smartmuseum.uchicago.edu/visit/directions/), [National Hellenic Museum](https://nationalhellenicmuseum.org/visit/), [Driehaus Museum](https://driehausmuseum.org/visit/plan-your-visit), [Nature Museum](https://naturemuseum.org/plan-your-visit), [Garfield Park Conservatory](https://garfieldconservatory.org/visit/), [Green Mill](https://greenmilljazz.com/faqs/) and [The Catcade](https://www.thecatcade.org/visitourcatcafe). [Handlebar](https://www.handlebarchicago.com/) and [Beatrix Fulton Market](https://www.beatrixrestaurants.com/beatrix/fulton-market/menus/) have menu references for dietary choices. Confirm admission, holiday hours, access, ingredients and availability with the venue.
+
 ## Follow the day
 
 Use **Preview day** to start at the first mapped leg. The player compresses each leg to 6–22 seconds at 1×. Every point on the path stays available when you skip ahead. These are preview speeds, independent of the travel estimates. Select a leg to cross a gap manually. The camera follows the path until you pan the map. Select **Recenter** to resume following. Reduced motion turns off camera turns and the moving highlights.

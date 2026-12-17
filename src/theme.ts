@@ -13,13 +13,14 @@ const evidence: Record<string, Fact> = {
   'way/210326664': {
     label: 'The Catcade',
     entry: 'Tickets',
-    booking: 'Reserve ahead. Everyone must be at least 12.',
+    booking: 'Reserve ahead. Ages 12+. Bring at least one adult per two minors.',
+    admissionUSD: 20,
     keywords: 'cat cafe cat rescue lounge kittens adoption felines arcade',
     preview: 'a cat café and rescue for ages 12+',
-    duration: 55,
+    duration: 60,
     earliest: 11 * 60,
     detail: 'Cat café and rescue · Ages 12+ · Reservations recommended',
-    site: 'https://www.thecatcade.org/',
+    site: 'https://www.thecatcade.org/visitourcatcafe',
     minAge: 12,
   },
   'node/11167197705': {

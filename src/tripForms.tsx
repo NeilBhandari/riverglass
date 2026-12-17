@@ -371,6 +371,9 @@ export function EditPlace({ plan, day, view, back, target, commit, focus, schedu
     const [hours, mins] = start.split(':').map(Number)
     const stop: Activity = {
       ...place,
+      ...(activity?.waitAfter && +date === day && activity.id === place.id
+        ? { waitAfter: activity.waitAfter }
+        : {}),
       duration: +minutes,
       time: start ? hours * 60 + mins : undefined,
       price: amount(price),

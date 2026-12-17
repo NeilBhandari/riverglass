@@ -1,4 +1,5 @@
 import { useWalking } from './walkClient.ts'
+import { readAdjustment, type Adjustment } from './replan.ts'
 import { previewRouting, routingEdit, type Routing } from './routePreferences.ts'
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import {
@@ -38,12 +39,14 @@ type Props = {
   onClose: () => void
   onDraft: (s: string) => void
   onExplain: () => void
+  onAdjust: (change: Adjustment) => void
   onPlan: (fresh: boolean, proposal?: Proposal) => void
   onApply: (p: Preview) => void
   onPreview: (p?: Preview) => void
   onMinimize: () => void
 }
 type Answer = {
+  adjustment?: Adjustment
   routing?: Routing
   operations?: Operation[]
   searches?: string[]
@@ -64,6 +67,9 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
     return { origin: local, proposal: { scope, provider: local, change: {} } }
   const pieces = splitEdits(text)
   const multiple = pieces.length > 1 && scope !== 'new'
+  const adjustment =
+    !multiple && scope !== 'new' ? readAdjustment(text, session.source, session.day) : undefined
+  if (adjustment && !cloud) return { origin, adjustment }
   const missing =
     'I couldn’t resolve every change. Nothing has been applied. Include a stop and a day for each change.'
   if (multiple && pieces.length > editLimit)
@@ -81,6 +87,17 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
         return { origin: provider, proposal: { scope: 'new', change, provider } }
       }
       const reply = await readEdit(text, signal)
+      if (!multiple) {
+        const recognized =
+          'intent' in reply && reply.intent.action === 'replan'
+            ? readAdjustment(text, session.source, session.day, reply.intent)
+            : undefined
+        if (recognized || adjustment)
+          return {
+            origin: recognized ? reply.provider + ' + on device' : local,
+            adjustment: recognized ?? adjustment,
+          }
+      }
       if ('scope' in reply && reply.scope === 'brief') {
         const routeOnly = Object.keys(reply.change).every((k) =>
           ['routeBy', 'maxWalk', 'noDrive', 'transport', 'walking'].includes(k),
@@ -165,6 +182,7 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
           : 'On device · AI unavailable'
     }
   } else if (cloud) origin = 'Kept on device'
+  if (adjustment) return { origin, adjustment }
   if (routing) return { origin, routing }
   if (multiple) {
     const operations = readOperations(text)
@@ -201,6 +219,7 @@ export function TripAssistant({
   session,
   onPlan,
   onExplain,
+  onAdjust,
   onClose,
   onDraft,
   onApply,
@@ -213,13 +232,15 @@ export function TripAssistant({
   const [picks, setPicks] = useState<Answers[]>([{}])
   const scroll = useRef<HTMLDivElement>(null)
   const explain = useEffectEvent(onExplain)
+  const adjust = useEffectEvent(onAdjust)
   const propose = useEffectEvent((p: Proposal) => onPlan(p.scope === 'new', p))
   useEffect(() => {
     if (!text) return
     const controller = new AbortController()
     interpret(session, controller.signal).then((answer) => {
       if (controller.signal.aborted) return
-      if (answer.explain) explain()
+      if (answer.adjustment) adjust({ ...answer.adjustment, provider: answer.origin, prompt: text })
+      else if (answer.explain) explain()
       else if (answer.proposal) propose(answer.proposal)
       else setResult(answer)
     })
@@ -257,6 +278,7 @@ export function TripAssistant({
           'Swap stops 1 and 2',
           'Make day ' + day + ' less busy',
           'Reduce walking on day ' + day,
+          'We’re running 30 minutes late after stop 1',
         ]
       : []),
     'Plan me a new trip',

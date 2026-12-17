@@ -68,6 +68,7 @@ import { citywide } from './cityData.ts'
 import { setRouting } from './routePreferences.ts'
 import { TripStory } from './TripStory.tsx'
 import { SheetGrip } from './SheetGrip.tsx'
+import { TravelMode, type Progress } from './TravelMode.tsx'
 import { routeAdvice } from './routeAdvice.ts'
 import { RoutePlayer } from './RoutePlayer.tsx'
 import { routeTrack, type Jump, type Trace } from './routeTrack.ts'
@@ -135,6 +136,7 @@ export function TripEditor({
 }: Props) {
   const [explaining, setExplaining] = useState(explain)
   const [reviewing, setReviewing] = useState(false)
+  const [progress, setProgress] = useState<Progress>()
   const pendingPreview = useRef<Preview | undefined>(undefined)
   const rememberPreview = useCallback((preview?: Preview) => {
     pendingPreview.current = preview
@@ -245,15 +247,16 @@ export function TripEditor({
     if (scroll.current) scroll.current.scrollTop = 0
   }, [form, tab, day, jump])
   useEffect(() => {
-    if (!form && tab === 'Itinerary' && activeStop >= 0)
+    if (!progress && !form && tab === 'Itinerary' && activeStop >= 0)
       scroll.current?.querySelectorAll('.visit')[activeStop]?.scrollIntoView({ block: 'nearest' })
-  }, [target, form, tab, activeStop])
+  }, [target, form, tab, activeStop, progress])
   function explainTrip() {
     section('Itinerary')
     setExplaining(true)
     if (scroll.current) scroll.current.scrollTop = 0
   }
   function closeForm() {
+    setProgress(undefined)
     setExplaining(false)
     setReviewing(false)
     setRequest(undefined)
@@ -469,6 +472,10 @@ export function TripEditor({
         <TripAssistant
           key={assistant.text}
           session={assistant}
+          onAdjust={(change) => {
+            section('Itinerary')
+            setProgress({ done: change.after ?? progress?.done ?? 0, change })
+          }}
           onExplain={explainTrip}
           onPlan={(fresh, proposal) => {
             if (!planRequest(assistant.text, fresh, proposal)) returnToInput(assistant.text)
@@ -518,6 +525,7 @@ export function TripEditor({
             title="Undo trip change"
             onClick={() => {
               const prev = undo.at(-1)!
+              setProgress(undefined)
               setReviewing(false)
               change(prev.plan)
               changeDay(prev.day)
@@ -663,6 +671,32 @@ export function TripEditor({
                   overview()
                 }}
               />
+            ) : progress ? (
+              walks.loading ? (
+                <p role="status">Loading your next leg…</p>
+              ) : (
+                <TravelMode
+                  plan={plan}
+                  day={day}
+                  today={today}
+                  progress={progress}
+                  leg={track[slots.get(progress.done) ?? -1]}
+                  update={(s) => {
+                    setProgress(s)
+                    if (scroll.current) scroll.current.scrollTop = 0
+                  }}
+                  jump={(fraction) => {
+                    const index = slots.get(progress.done)
+                    if (index !== undefined) seek({ index, fraction })
+                  }}
+                  show={(id) => locate(getItem(id))}
+                  commit={(next, message) => {
+                    commit(next, message)
+                    setProgress({ done: progress.done })
+                    if (scroll.current) scroll.current.scrollTop = 0
+                  }}
+                />
+              )
             ) : (
               <>
                 <div className="day-controls">
@@ -726,6 +760,12 @@ export function TripEditor({
                 {open && !walks.loading && guideReady !== undefined && (
                   <DayTools
                     key={day}
+                    onTravel={() => {
+                      setExplaining(false)
+                      setReviewing(false)
+                      setProgress({ done: 0 })
+                      if (scroll.current) scroll.current.scrollTop = 0
+                    }}
                     plan={plan}
                     day={day}
                     today={today}
@@ -906,140 +946,146 @@ export function TripEditor({
                 )}
               </>
             )}
-            {today.late && !walks.loading && (
-              <p className="trip-warn">
-                This day runs past your finish window. Move a stop or adjust your schedule.
-              </p>
-            )}
-            {today.longWalk && (
-              <p className="trip-warn">
-                One leg includes over {p.maxWalk ?? 10} minutes of walking. Compare the options below.
-              </p>
-            )}
-            {(today.conflict || today.stops.some((s) => s.warnings.length > 0)) && (
-              <p className="trip-warn">
-                {today.conflict
-                  ? 'You’d reach your hotel after midnight.'
-                  : 'Check the marked stops for conflicts.'}
-              </p>
-            )}
-            {today.start && stayButton(today.start, 'Start at')}
-            <div className="timeline">
-              {today.stops.map(({ stop, time, warnings, hours }, i) => {
-                const name = nameOf(stop)
-                return (
-                  <div
-                    className="visit"
-                    key={i}
-                    data-active={!!target && target.id === stop.id}
-                    onDragOver={(e) => {
-                      if (dragging.current !== null) e.preventDefault()
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault()
-                      const source = dragging.current
-                      if (source !== null && source !== i && !today.stops[source]?.stop.locked)
-                        commit(moveStop(plan, day, source, day, i), 'Order updated.')
-                      dragging.current = null
-                    }}
-                  >
-                    {(i > 0 || today.start) && legOptions(i)}
-                    <div className="visit-body">
-                      <span className="num">{i + 1}</span>
-                      <button
-                        className="visit-label"
-                        aria-label={'Locate stop ' + (i + 1) + ' ' + name}
-                        onClick={() => (stop.id ? locate(getItem(stop.id)) : editStop(i))}
-                      >
-                        <em>
-                          {stop.locked ? 'Locked · ' : ''}
-                          {clock(time)} · {stop.duration} min
-                          {stop.price !== undefined
-                            ? ' · ' + cash(stop.price, plan) + (stop.perPerson ? ' each' : '')
-                            : ''}
-                        </em>
-                        <strong>{name}</strong>
-                        <span>
-                          {stopDetail(stop)}
-                          {stop.id ? '' : ' · Off map'}
-                        </span>
-                        {hours && <span className="hours-line">{hours}</span>}
-                        {warnings.map((x) => (
-                          <span className="trip-warn" key={x}>
-                            {x}
-                          </span>
-                        ))}
-                      </button>
-                      <button
-                        className="icon"
-                        onClick={() => editStop(i)}
-                        aria-label={'Edit stop ' + (i + 1)}
-                        title="Edit or move stop"
-                      >
-                        <Pencil size={15} />
-                      </button>
-                      <span
-                        className="handle"
-                        title="Drag to reorder"
-                        draggable={!stop.locked}
-                        hidden={!!stop.locked}
-                        onDragStart={(e) => {
-                          dragging.current = i
-                          e.dataTransfer.effectAllowed = 'move'
-                          e.dataTransfer.setData('text/plain', String(i))
-                        }}
-                        onDragEnd={() => (dragging.current = null)}
-                      >
-                        <GripVertical size={16} />
-                      </span>
-                    </div>
-                    {activeStop === i && stop.id && (
-                      <VisitCard
-                        key={stop.id}
-                        item={getItem(stop.id)}
-                        plan={plan}
-                        day={day}
-                        edit={() => editStop(i)}
-                      />
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-            {today.end && (
+            {!progress && (
               <>
-                {(today.stops.length > 0 || (today.start && today.start !== today.end)) &&
-                  legOptions(today.stops.length)}
-                {stayButton(today.end, today.end === today.start ? 'Return to' : 'Stay tonight')}
+                {today.late && !walks.loading && (
+                  <p className="trip-warn">
+                    This day runs past your finish window. Move a stop or adjust your schedule.
+                  </p>
+                )}
+                {today.longWalk && (
+                  <p className="trip-warn">
+                    One leg includes over {p.maxWalk ?? 10} minutes of walking. Compare the options
+                    below.
+                  </p>
+                )}
+                {(today.conflict || today.stops.some((s) => s.warnings.length > 0)) && (
+                  <p className="trip-warn">
+                    {today.conflict
+                      ? 'You’d reach your hotel after midnight.'
+                      : 'Check the marked stops for conflicts.'}
+                  </p>
+                )}
+                {today.start && stayButton(today.start, 'Start at')}
+                <div className="timeline">
+                  {today.stops.map(({ stop, time, warnings, hours }, i) => {
+                    const name = nameOf(stop)
+                    return (
+                      <div
+                        className="visit"
+                        key={i}
+                        data-active={!!target && target.id === stop.id}
+                        onDragOver={(e) => {
+                          if (dragging.current !== null) e.preventDefault()
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault()
+                          const source = dragging.current
+                          if (source !== null && source !== i && !today.stops[source]?.stop.locked)
+                            commit(moveStop(plan, day, source, day, i), 'Order updated.')
+                          dragging.current = null
+                        }}
+                      >
+                        {(i > 0 || today.start) && legOptions(i)}
+                        <div className="visit-body">
+                          <span className="num">{i + 1}</span>
+                          <button
+                            className="visit-label"
+                            aria-label={'Locate stop ' + (i + 1) + ' ' + name}
+                            onClick={() => (stop.id ? locate(getItem(stop.id)) : editStop(i))}
+                          >
+                            <em>
+                              {stop.locked ? 'Locked · ' : ''}
+                              {clock(time)} · {stop.duration} min
+                              {stop.waitAfter ? ' · ' + stop.waitAfter + ' min delay after' : ''}
+                              {stop.price !== undefined
+                                ? ' · ' + cash(stop.price, plan) + (stop.perPerson ? ' each' : '')
+                                : ''}
+                            </em>
+                            <strong>{name}</strong>
+                            <span>
+                              {stopDetail(stop)}
+                              {stop.id ? '' : ' · Off map'}
+                            </span>
+                            {hours && <span className="hours-line">{hours}</span>}
+                            {warnings.map((x) => (
+                              <span className="trip-warn" key={x}>
+                                {x}
+                              </span>
+                            ))}
+                          </button>
+                          <button
+                            className="icon"
+                            onClick={() => editStop(i)}
+                            aria-label={'Edit stop ' + (i + 1)}
+                            title="Edit or move stop"
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <span
+                            className="handle"
+                            title="Drag to reorder"
+                            draggable={!stop.locked}
+                            hidden={!!stop.locked}
+                            onDragStart={(e) => {
+                              dragging.current = i
+                              e.dataTransfer.effectAllowed = 'move'
+                              e.dataTransfer.setData('text/plain', String(i))
+                            }}
+                            onDragEnd={() => (dragging.current = null)}
+                          >
+                            <GripVertical size={16} />
+                          </span>
+                        </div>
+                        {activeStop === i && stop.id && (
+                          <VisitCard
+                            key={stop.id}
+                            item={getItem(stop.id)}
+                            plan={plan}
+                            day={day}
+                            edit={() => editStop(i)}
+                          />
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+                {today.end && (
+                  <>
+                    {(today.stops.length > 0 || (today.start && today.start !== today.end)) &&
+                      legOptions(today.stops.length)}
+                    {stayButton(today.end, today.end === today.start ? 'Return to' : 'Stay tonight')}
+                  </>
+                )}
+                {day < count && !today.end && (
+                  <button
+                    className="text-action"
+                    onClick={() =>
+                      stayEditor(
+                        day,
+                        uncovered.find((g) => g.from <= day && day < g.until)?.until ?? day + 1,
+                      )
+                    }
+                  >
+                    <BedDouble size={16} />
+                    Add tonight’s stay
+                  </button>
+                )}
+                <button className="next" onClick={() => editStop()}>
+                  <Plus size={16} />
+                  Add a stop
+                </button>
+                <p className="trip-small">
+                  Suggested times only. Check hours, access and any dietary needs. Walks are approximate
+                  and may include stairs. Drive and bike times use typical speeds. Train times use a
+                  saved schedule. Check live conditions before leaving.
+                </p>
+                {manualNotes.length > 0 && <p>For you to check · {manualNotes.join(' · ')}</p>}
+                <button className="text-action" onClick={brief}>
+                  Edit dates & preferences
+                </button>
               </>
             )}
-            {day < count && !today.end && (
-              <button
-                className="text-action"
-                onClick={() =>
-                  stayEditor(
-                    day,
-                    uncovered.find((g) => g.from <= day && day < g.until)?.until ?? day + 1,
-                  )
-                }
-              >
-                <BedDouble size={16} />
-                Add tonight’s stay
-              </button>
-            )}
-            <button className="next" onClick={() => editStop()}>
-              <Plus size={16} />
-              Add a stop
-            </button>
-            <p className="trip-small">
-              Suggested times only. Check hours, access and any dietary needs. Walks are approximate and
-              may include stairs. Drive and bike times use typical speeds. Train times use a saved
-              schedule. Check live conditions before leaving.
-            </p>
-            {manualNotes.length > 0 && <p>For you to check · {manualNotes.join(' · ')}</p>}
-            <button className="text-action" onClick={brief}>
-              Edit dates & preferences
-            </button>
           </>
         ) : tab === 'Stays' ? (
           <>

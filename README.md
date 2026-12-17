@@ -4,6 +4,14 @@ Explore Chicago in 3D, change the light from noon to night and plan a trip as yo
 
 ![The Loop from Millennium Park at sunset](qa/Downtown.png)
 
+## Check the trip and adjust as you go
+
+Open **Review trip → Check whole trip** to find tight connections, late arrivals, long walks and problems with listed hours. The planner checks one scheduled day at a time, including moves between hotels. Open any flagged day to fix it.
+
+Lock reservations before leaving. In **Travel mode**, choose the last stop you finished. Tap **Follow this leg** to jump to the route or preview a delay, a skipped visit, less walking, an indoor plan or a nearby replacement. You can also type “We’re running 30 minutes late after stop 1. Will we make our reservation?” Review the timing and apply or discard the change.
+
+While connected, use **Prepare offline trip** in the review or **Prepare offline day** in Travel mode. Download the private HTML file and open it in a browser for an interactive 2D map, scheduled transfers and itinerary without a connection. Use **My trips** for editable backups.
+
 ## Weather, meals and trains
 
 Open a day in **Itinerary** and tap **Weather**. For dates in range, the app checks an hourly forecast for central Chicago. Look for a different time or tap **Indoor alternatives** to compare nearby places. You can also use the indoor search with flexible dates or no connection. Select **Meals** to find a breakfast, lunch or dinner window and check reservation advice. Preview changes before applying them. Use **Undo** to restore the previous day.

@@ -1,0 +1,200 @@
+.travel-mode,
+.check-trip {
+  font-size: 13px;
+  line-height: 1.46;
+  overflow-wrap: anywhere;
+}
+.travel-mode .go-head,
+.go-head b,
+.go-head button,
+.go-stats,
+.travel-mode .solid-action,
+.travel-mode .small-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.go-head,
+.go-stats {
+  justify-content: space-between;
+}
+.go-head b {
+  font-size: 15px;
+}
+.go-head button,
+.go-head svg {
+  color: var(--blue);
+}
+.travel-mode h3 {
+  font-size: 18px;
+  line-height: 1.22;
+  letter-spacing: -0.025em;
+  margin: 5px 0;
+}
+.travel-mode p,
+.check-trip p {
+  margin: 6px 0;
+}
+.travel-mode label {
+  display: block;
+  color: var(--muted);
+  margin: 9px 0;
+}
+.travel-mode select,
+.travel-mode input {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--card);
+  color: var(--ink);
+  padding: 9px;
+  min-height: 40px;
+  font-size: 16px;
+  max-width: 100%;
+  width: 100%;
+  margin: 5px 0;
+}
+.go-next,
+.go-stats,
+.go-quote {
+  border-radius: 14px;
+  padding: 12px;
+  background: var(--wash);
+  margin: 10px 0 14px;
+}
+.go-next small {
+  color: var(--blue);
+  font-weight: 660;
+  font-size: 12px;
+}
+.go-next .small-action {
+  display: inline-flex;
+  margin-right: 12px;
+}
+.go-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin: 8px 0;
+}
+.go-options button,
+.check-trip .check-action {
+  background: var(--wash);
+  color: var(--blue);
+  min-height: 42px;
+  text-align: left;
+  padding: 9px;
+  border-radius: 11px;
+  font-weight: 610;
+  font-size: 13px;
+}
+.go-options button:hover,
+.check-trip .check-action:hover,
+.go-open:hover {
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.go-stats span {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.go-stats b {
+  color: var(--ink);
+}
+.travel-mode .solid-action {
+  margin: 10px 0 4px;
+  min-height: 40px;
+}
+.travel-mode .small-action,
+.check-trip .small-action,
+.go-head button {
+  min-height: 36px;
+}
+.day-tools .go-open {
+  color: var(--blue);
+}
+.check-trip {
+  border-block: 1px solid var(--line);
+  margin: 12px 0;
+  padding: 12px 0;
+}
+.check-trip .check-action {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+}
+.check-trip progress {
+  width: 100%;
+  height: 7px;
+  accent-color: var(--blue);
+}
+.check-trip summary {
+  padding: 9px 0;
+  cursor: pointer;
+  font-weight: 620;
+}
+.check-trip .small-action {
+  margin-right: 10px;
+}
+.check-trip li {
+  margin: 5px 0;
+}
+.check-trip ul {
+  padding-left: 16px;
+}
+.check-trip a {
+  font-weight: 630;
+  color: var(--blue);
+}
+@media (max-width: 420px) {
+  .day-tools button {
+    padding: 3px 1px;
+    gap: 3px;
+    font-size: 12px;
+  }
+}
+.saved-style {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 8px 0;
+}
+.saved-style summary {
+  cursor: pointer;
+  font-weight: 620;
+  color: var(--blue);
+  padding: 8px 0;
+}
+.saved-style button {
+  min-height: 38px;
+  margin-right: 10px;
+}
+.travel-mode .go-preview {
+  margin-top: 10px;
+}
+.travel-mode a {
+  color: var(--blue);
+}
+@media (max-width: 900px) and (min-height: 546px) {
+  .planning:has(.itinerary:not([hidden]) > .sheet-grip[data-size='split']):has(
+      .itinerary:not([hidden]) .travel-mode
+    ) {
+    --sheet: min(66dvh, calc(100dvh - 233px));
+  }
+  .itinerary:has(.travel-mode) .trip-tabs {
+    display: none;
+  }
+  .itinerary:has(.travel-mode) .trip-scroll {
+    padding-top: 4px;
+  }
+  .itinerary:has(.travel-mode) .day-nav {
+    padding-bottom: 1px;
+  }
+}
+@media (max-height: 750px) {
+  .planning:has(.travel-mode) aside .compass,
+  .planning:has(.travel-mode) aside > button:last-child {
+    display: none;
+  }
+}

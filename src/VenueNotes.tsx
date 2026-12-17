@@ -30,12 +30,18 @@ export function VenueNotes({ item }: { item: Item }) {
       {access && <div>Access refers to the venue. Confirm the entrance and route separately.</div>}
       {food && <div>Ask about ingredients and cross-contact before ordering.</div>}
       <div className="venue-source">
+        {info.menu && (
+          <a href={info.menu} target="_blank" rel="noopener noreferrer">
+            Venue menu ↗
+          </a>
+        )}
         {info.url && (
           <a href={info.url} target="_blank" rel="noopener noreferrer">
             {info.source} ↗
           </a>
         )}
         {!!info.tags.length &&
+          !info.menu &&
           (!info.source || (info.source === 'Chicago Park District' && item.kind !== 'fieldhouse')) && (
             <span>Features from OpenStreetMap</span>
           )}

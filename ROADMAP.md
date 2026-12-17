@@ -54,6 +54,7 @@ The Wicker Park to Chinatown test covers 8.75 km on foot, checks both directions
 - [x] Extend the citywide demo to Norridge with a village jump, 3D buildings, directory listings and connections to the regional street network.
 - [x] **6j. Phase 19.** Combine bus and train trips with street walks, rank routes, support walking limits and conversational preferences, compare multi-day fares and passes, improve station approaches and add five sourced venue records. Verify direct transfer jumps on hosted and offline mobile layouts.
 - [x] **6k. Phase 20.** Visualize walking and transit sections, jump to transfers and play connected days. Add Chicago landmark details, lighting, adaptive mobile rendering, a resizable planner, a more compact timeline and route tradeoffs in the trip breakdown. Verify in desktop and touch browsers.
-- [ ] **6l. Publish and verify.** Connect the approved site, deploy and verify against the real HTTPS origin.
+- [x] **6l. Phase 21.** Check every planned day, preview the remaining schedule after disruptions, follow legs in Travel mode and download private offline maps. Expand visitor details and add optional saved preferences, route evidence for AI reviews and a local release check.
+- [ ] **6m. Publish and verify.** Check the phone experience on physical devices. Connect the approved site, deploy and verify against the real HTTPS origin.
 - [ ] **7. Live inventory.** Require suitable provider terms and authorized credentials before connecting. Keep those services off by default.
 - [ ] **8. Portfolio.** Add approved profile content, complete accessibility and device QA and obtain approval before publishing. The repository runs automated checks. Hosting is a separate step.

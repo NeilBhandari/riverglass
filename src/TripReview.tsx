@@ -5,6 +5,9 @@ import { reviewPlan, type Finding } from './review.ts'
 import { reviewWithAI } from './plannerAI.ts'
 import { conflictCount } from './suggestions.ts'
 import { useWalking } from './walkClient.ts'
+import { TripCheck } from './TripCheck.tsx'
+import { TravelDefaults } from './TravelDefaults.tsx'
+import { type DayReport, reportForAI } from './tripCheck.ts'
 
 type Base = { plan: Plan; day: number; commit: (p: Plan, message: string) => void }
 export function Spending({ plan, day, commit }: Base) {
@@ -191,6 +194,18 @@ type ReviewProps = Base & {
 }
 export function Review({ plan, day, today, ai, focus, commit, close }: ReviewProps) {
   const { tips, data, order, repair } = useMemo(() => reviewPlan(plan, day, today), [plan, day, today])
+  const [checked, setChecked] = useState<{ plan: Plan; rows: DayReport[] }>()
+  const reports = checked?.plan === plan ? checked.rows : undefined
+  const completed = useCallback(
+    (rows?: DayReport[]) => {
+      setChecked(rows ? { plan, rows } : undefined)
+      show(undefined)
+      pending.current?.abort()
+      wait(false)
+      fail('')
+    },
+    [plan],
+  )
   const [answer, show] = useState<Awaited<ReturnType<typeof reviewWithAI>>>()
   const [busy, wait] = useState(false),
     [error, fail] = useState('')
@@ -203,7 +218,7 @@ export function Review({ plan, day, today, ai, focus, commit, close }: ReviewPro
     wait(true)
     fail('')
     try {
-      const result = await reviewWithAI(data, controller.signal)
+      const result = await reviewWithAI(reports ? reportForAI(data, reports) : data, controller.signal)
       if (!controller.signal.aborted) show(result)
     } catch (e) {
       if (!controller.signal.aborted)
@@ -230,15 +245,24 @@ export function Review({ plan, day, today, ai, focus, commit, close }: ReviewPro
       </div>
     )
   const priority = answer?.review.focus
-  const findings = priority
-    ? tips.slice().sort((a, b) => Number(b.key === priority) - Number(a.key === priority))
+  const applicable = reports?.some((r) => r.issues.length)
+    ? tips.filter((t) => t.key !== 'balanced')
     : tips
+  const findings = priority
+    ? applicable.slice().sort((a, b) => Number(b.key === priority) - Number(a.key === priority))
+    : applicable
   return (
     <div className="plan-box review-list">
       <strong>Trip review</strong>
+      <TripCheck
+        plan={plan}
+        visit={(n) => focus({ day: n, key: 'reorder', text: '' })}
+        completed={completed}
+      />
+      <TravelDefaults profile={plan.profile} />
       <p>
-        Day {day} uses loaded routes. Other days use planned times without travel. Check holiday hours
-        before visiting.
+        The quick review below uses loaded routes on day {day} and planned times on other days. Check
+        holiday hours before visiting.
       </p>
       {plan.profile.diet && (
         <p>
@@ -279,7 +303,10 @@ export function Review({ plan, day, today, ai, focus, commit, close }: ReviewPro
           <button className="solid-action" disabled={busy} onClick={ask}>
             {busy ? 'Reviewing…' : 'Ask AI to review'}
           </button>
-          <p>Only counts, pace, travel and break minutes, and issue types go to Groq or Cloudflare.</p>
+          <p>
+            Only counts, pace, travel and break minutes, and issue types go to Groq or Cloudflare.{' '}
+            {reports && 'Includes your whole-trip route check.'}
+          </p>
         </>
       ) : (
         <p>On-device review. Enable AI below for a second opinion.</p>

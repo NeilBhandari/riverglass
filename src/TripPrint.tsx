@@ -45,6 +45,7 @@ export function TripPrint({ plan }: { plan: Plan }) {
                     {nameOf(stop)}
                   </strong>
                   {' · ' + stop.duration + ' min'}
+                  {stop.waitAfter && ' · ' + stop.waitAfter + ' min delay after'}
                   {stop.price !== undefined &&
                     ' · ' + cash(stop.price, plan) + (stop.perPerson ? ' per person' : '')}
                 </p>

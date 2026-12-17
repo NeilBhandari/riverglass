@@ -1,14 +1,40 @@
 import type { Item } from './discovery.ts'
 import type { Trip } from '../shared/profile.ts'
+import { visitor } from './visitor.ts'
 
 // Compact annotations travel with the lazy guide. External links are constructed
 // from known sources and numeric IDs, never arbitrary text in imported trips.
 export const extraId = /^poi\/(node|way|library|park|fieldhouse|landmark|mural)\/\d{1,19}$/
 export const civicId = /^poi\/(library|park|fieldhouse|landmark|mural)\//
-export type Info = { tags: string[]; search: string; source?: string; url?: string; tip?: string }
-let notes = new Map<string, Info>()
+export type Info = {
+  tags: string[]
+  search: string
+  source?: string
+  url?: string
+  tip?: string
+  menu?: string
+}
+const menus = new Map([
+  ['node/3575120598', ['Vegan', 'Vegetarian']],
+  ['node/5441383176', ['Vegan', 'Vegetarian', 'Gluten-free']],
+])
+function includeMenus(base: Map<string, Info>) {
+  for (const [id, labels] of menus) {
+    const info = base.get(id)
+    const tags = [...new Set([...(info?.tags ?? []), ...labels])]
+    base.set(id, {
+      ...info,
+      tags,
+      search: [info?.search, ...labels].filter(Boolean).join(' '),
+      menu: visitor(id)?.site,
+      tip: 'Menu options only. Check ingredients directly.',
+    })
+  }
+  return base
+}
+let notes = includeMenus(new Map<string, Info>())
 export const replaceInfo = (next: Map<string, Info>) => {
-  notes = next
+  notes = includeMenus(next)
 }
 export const venueInfo = (id: string) => notes.get(id)
 export function decodeInfo(data: string): Info {

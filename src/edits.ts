@@ -137,7 +137,7 @@ function mealTime(p: Plan, n: number, meal: Meal, item: Item, duration: number, 
     let at = fit(open, from, duration, until)
     for (const s of fixedStops) {
       if (at === undefined || at + duration + timing.buffer <= s.time!) break
-      const after = s.time! + s.duration + timing.buffer
+      const after = s.time! + s.duration + (s.waitAfter ?? 0) + timing.buffer
       if (at < after) at = fit(open, after, duration, until)
     }
     return at
@@ -624,6 +624,8 @@ export function resolveEdit(
   searches?: string[],
 ): Decision {
   const { action, day, to, value, time } = intent
+  if (action === 'replan')
+    return ask('Open Travel mode and select where to resume before adjusting the day.')
   let n = parseDay(day, p.profile, current)
   // For a named place on a different day, ask before changing scope.
   const query = clean(intent.target)

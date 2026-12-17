@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Riverglass · Chicago offline</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:840px;background:#f5f7fc;color:#142647;font:15px/1.45 system-ui,sans-serif}
+header,main,footer{padding:14px 18px}header,nav{display:flex;align-items:center;justify-content:space-between;gap:7px}header b{font-size:20px;letter-spacing:-.7px}small,footer,p{color:#54637c;font-size:13px}button,select{min-height:42px;border:0;background:white;border-radius:12px;color:#184ec2;padding:7px 12px;font:600 14px system-ui;cursor:pointer;text-align:left;max-width:100%}
+#map{position:sticky;top:0;background:#dae7e7;z-index:2}canvas{display:block;width:100%;height:clamp(150px,36dvh,440px);touch-action:none}nav{position:absolute;bottom:8px;right:10px}section{border-radius:16px;background:white;padding:14px;margin:10px 0}section button{display:block;color:inherit;font-size:16px;padding:0}section p{margin:0}article{border-left:2px dotted #c1cee1;padding-left:12px;margin-left:12px}article button{margin:3px 6px 3px 0}h3{margin:0;font-size:14px}p{margin:5px 0}button[aria-pressed=true]{box-shadow:0 0 0 2px #2354cc}button:disabled{cursor:default}#key{position:absolute;left:5px;top:4px;border-radius:6px;background:#fffe;padding:3px 7px;font-size:11px}
+</style></head><body><header><b>Riverglass <small>Offline</small></b><select aria-label="Choose day" id="days"></select></header>
+<div id="map"><canvas aria-label="Saved route map"></canvas><small id="key">Chicago · © OpenStreetMap contributors</small><nav><button id="all">Fit day</button><button id="in" aria-label="Zoom in">+</button><button id="out" aria-label="Zoom out">−</button></nav></div>
+<main></main><footer>Personal itinerary · Saved estimates only. Check current service and hours. Map data © OpenStreetMap contributors (ODbL). Data provided by Chicago Transit Authority.</footer>

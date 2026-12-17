@@ -153,7 +153,7 @@ export function checkJourney(j: Journey) {
   return Object.values(p.days).every(
     (day) =>
       keys(day, 'stops edited modes timing') &&
-      day.stops.every((s) => keys(s, 'id custom duration time price perPerson locked')) &&
+      day.stops.every((s) => keys(s, 'id custom duration time price perPerson locked waitAfter')) &&
       Object.keys(day.modes ?? {}).every((k) => /^[a-zA-Z0-9_/-]+\|[a-zA-Z0-9_/-]+\|\d+$/.test(k)),
   )
 }

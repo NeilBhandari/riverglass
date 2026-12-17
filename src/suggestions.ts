@@ -148,7 +148,7 @@ export function repairDay(plan: Plan, n: number, view: Route) {
       const open = visitHours(stop.id, date, plan.profile) ?? [[0, 1440]]
       let last = -1
       for (const [a, b] of open) {
-        const t = Math.min(end, b) - stop.duration
+        const t = Math.min(end - (stop.waitAfter ?? 0), b) - stop.duration
         if (t >= a) last = Math.max(last, t)
       }
       latest[i] =
@@ -173,7 +173,7 @@ export function repairDay(plan: Plan, n: number, view: Route) {
         : (fit(open, Math.max(earliest, Math.min(time, latest[i])), stop.duration, ceiling) ??
           fit(open, earliest, stop.duration, ceiling))
       if (at === undefined || at < start || fit(open, at, stop.duration, limit) !== at) break
-      next = at + stop.duration
+      next = at + stop.duration + (stop.waitAfter ?? 0)
       if (time !== at) changes.push(nameOf(stop) + ' · ' + clock(time) + ' → ' + clock(at))
       // Preserve automatic timing wherever the ordinary scheduler can reproduce this slot.
       const automatic =
