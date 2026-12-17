@@ -1,7 +1,8 @@
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
-import { createPlan, setDay } from '../src/itinerary.ts'
+import { createPlan, schedule, setDay } from '../src/itinerary.ts'
+import { routeTrack } from '../src/routeTrack.ts'
 
 const plan = setDay(
   createPlan({
@@ -25,7 +26,11 @@ const plan = setDay(
   ),
 )
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-webgl'] })
+const browser = await chromium.launch({
+  channel: 'chrome',
+  headless: true,
+  args: ['--enable-webgl'],
+})
 async function check(width, height) {
   const page = await browser.newPage({
     viewport: { width, height },
@@ -44,7 +49,13 @@ async function check(width, height) {
   const dispatch = (type, points) =>
     input.send('Input.dispatchTouchEvent', {
       type,
-      touchPoints: points.map(([x, y], i) => ({ x, y, id: i, radiusX: 3, radiusY: 3 })),
+      touchPoints: points.map(([x, y], i) => ({
+        x,
+        y,
+        id: i,
+        radiusX: 3,
+        radiusY: 3,
+      })),
     })
   const btn = (name) => page.getByRole('button', { name, exact: true })
   const camera = () => page.evaluate(() => window.metrics.camera)
@@ -135,8 +146,14 @@ async function check(width, height) {
     await btn('My trip').tap()
     await btn('Follow route').tap()
     await btn('End').tap()
-    await page.waitForFunction(() => window.metrics.routePoint.length === 2)
+    // Follow route already sets a point. Wait for End to reach the actual destination.
+    const destination = routeTrack(schedule(plan, 1))[0].points.at(-1)
+    await page.waitForFunction(([x, z]) => {
+      const [px, pz] = window.metrics.routePoint
+      return Math.hypot(px - x, pz - z) < 0.5
+    }, destination)
     const landed = await camera()
+    assert.ok(moved(landed, { x: destination[0], z: destination[1] }) < 0.5, 'jump centers the stop')
     await drag()
     const manual = await camera()
     assert.ok(moved(landed, manual) > 10, 'pan with itinerary open')

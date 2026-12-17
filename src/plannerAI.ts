@@ -24,6 +24,23 @@ const endpoint =
         ? siteEndpoint
         : ''
 export const hasBackend = !!endpoint
+export async function fetchAlerts(signal: AbortSignal) {
+  if (!endpoint) throw Error('Offline')
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ctaAlerts: true }),
+    cache: 'no-store',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    redirect: 'error',
+    signal,
+  })
+  if (!response.ok) throw Error('No service information')
+  const data = await response.json()
+  if (!data?.asOf || !Array.isArray(data.notices) || !data.status) throw Error('No service information')
+  return data as import('../shared/alerts.ts').Bulletin
+}
 const provider = (s: unknown) => s === 'Groq' || s === 'Cloudflare'
 let nextRequest = 0
 async function request(body: object, signal: AbortSignal) {

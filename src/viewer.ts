@@ -105,7 +105,13 @@ export function view(
     route = pathModel(scene),
     daily = dayRoute(scene)
   const atmosphere = createAtmosphere(scene, fog, sky, sun)
+  let lastActivity = performance.now()
+  function wake() {
+    lastActivity = performance.now()
+  }
+  controls.addEventListener('change', wake)
   function timeOfDay(hour: number) {
+    wake()
     const { night, gold, reflection } = atmosphere.light(hour)
     sun.position.add(sun.target.position)
     model.lighting(night, gold, reflection, hour)
@@ -125,8 +131,10 @@ export function view(
   let tracked: Point | undefined,
     ahead: Point | undefined,
     following = false
-  let lastTrace = 0
+  let lastTrace = 0,
+    velocity = 0
   function trace(point?: Point, next?: Point, snap = false, cinematic = false, color = '#1658ed') {
+    wake()
     tracked = point
     ahead = next
     daily.accent.color.set(color)
@@ -139,6 +147,7 @@ export function view(
     if (skyline || active) return
     const goal = new T.Vector3(point[0], 14, point[1])
     if (snap) {
+      velocity = 0
       following = true
       overview = false
       selected = ''
@@ -161,11 +170,12 @@ export function view(
         const delta = Math.hypot(dx, dz) < 10 ? 0 : Math.atan2(dx, dz) - angle
         const turn = clamp(Math.atan2(Math.sin(delta), Math.cos(delta)), -0.85, 0.85)
         const ease = 1 - Math.exp(-t * 2)
+        velocity = T.MathUtils.lerp(velocity, turn, 1 - Math.exp(-t * 7))
         setCamera(
           goal,
           T.MathUtils.lerp(controls.getDistance(), mobile() ? 580 : 655, ease),
           T.MathUtils.lerp(controls.getPolarAngle(), 0.86, ease),
-          angle + turn * t * 0.65,
+          angle + velocity * t * 0.65,
         )
         lastTrace = now
       } else {
@@ -201,6 +211,7 @@ export function view(
     controls.update()
   }
   function move(target: T.Vector3, r: number, phi: number, theta: number, animate = true, fov = 37) {
+    wake()
     transition?.kill()
     navigated = false
     const startFov = camera.fov
@@ -247,6 +258,7 @@ export function view(
     })
   }
   function frame() {
+    wake()
     const width = host.clientWidth,
       h = host.clientHeight
     renderer.setSize(width, h)
@@ -451,6 +463,7 @@ export function view(
   }
   canvas.onpointerleave = unhover
   controls.addEventListener('start', () => {
+    wake()
     following = false
     transition?.kill()
   })
@@ -614,7 +627,13 @@ export function view(
     renderer.setPixelRatio(resolution())
   }
   function draw(time: number) {
-    adapt(time)
+    const idle = mobile() && !active && !transition?.isActive() && time - lastActivity > 3000
+    if (document.hidden || (idle && time - previousFrame < 65)) {
+      frameId = requestAnimationFrame(draw)
+      return
+    }
+    if (idle) previousFrame = time
+    else adapt(time)
     const d = controls.target.clone()
     if (!following) controls.target.clamp(minPivot, maxPivot)
     camera.position.sub(d.sub(controls.target))
@@ -765,6 +784,7 @@ export function view(
         const edge = !mobile() && !folded && !active ? 383 : 0
         // Reserve a spot for a nearby stop before fitting its neighbour's full name.
         const closePair =
+          !mobile() &&
           !el.classList.contains('other') &&
           positions.some(
             (p, i) => i > index && Math.abs(x - p.x) < half + radius + 5 && Math.abs(y - p.y) < 41,
@@ -784,9 +804,23 @@ export function view(
             [2, 0],
             [0, -2],
             [0, -3],
+            [0, 1],
+            [-1, 1],
+            [1, 1],
+            [-2, -1],
+            [2, -1],
+            [-2, -2],
+            [2, -2],
+            [0, 2],
           ]) {
             const left = x + u * step
-            if (y + v * step < 87 || left < edge + 18 || left > innerWidth - 24) continue
+            if (
+              y + v * step < 87 ||
+              y + v * step > host.clientHeight - 8 ||
+              left < edge + 18 ||
+              left > innerWidth - 24
+            )
+              continue
             dx = u * step
             dy = v * step
             if (!collides(radius)) break
@@ -872,6 +906,7 @@ export function view(
       frame()
     },
     dispose() {
+      controls.removeEventListener('change', wake)
       cancelAnimationFrame(frameId)
       tour?.kill()
       transition?.kill()

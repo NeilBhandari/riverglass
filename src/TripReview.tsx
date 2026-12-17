@@ -187,12 +187,13 @@ function Compare({
   )
 }
 type ReviewProps = Base & {
+  optimize: () => void
   today: ReturnType<typeof schedule>
   ai: boolean
   focus: (f: Finding) => void
   close: () => void
 }
-export function Review({ plan, day, today, ai, focus, commit, close }: ReviewProps) {
+export function Review({ plan, day, today, ai, focus, commit, close, optimize }: ReviewProps) {
   const { tips, data, order, repair } = useMemo(() => reviewPlan(plan, day, today), [plan, day, today])
   const [checked, setChecked] = useState<{ plan: Plan; rows: DayReport[] }>()
   const reports = checked?.plan === plan ? checked.rows : undefined
@@ -254,6 +255,9 @@ export function Review({ plan, day, today, ai, focus, commit, close }: ReviewPro
   return (
     <div className="plan-box review-list">
       <strong>Trip review</strong>
+      <button className="optimize-action" onClick={optimize}>
+        Optimize whole trip
+      </button>
       <TripCheck
         plan={plan}
         visit={(n) => focus({ day: n, key: 'reorder', text: '' })}

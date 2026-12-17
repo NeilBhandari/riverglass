@@ -14,7 +14,7 @@ export function inspectDay(plan: Plan, day: number, view: Today) {
     sample = false
   const { stops, connections, minutes, walkingMinutes, finish } = view
   for (const [i, s] of stops.entries()) {
-    if (!visitHours(s.stop.id, dow, plan.profile)) unknown++
+    if (!visitHours(s.stop.id, dow, plan.profile, false, day)) unknown++
     const name = nameOf(s.stop)
     const previous = stops[i - 1]
     const arrival =

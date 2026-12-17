@@ -1,5 +1,32 @@
 # The Chicago trip planner
 
+## Optimize across days
+
+**Review trip → Optimize whole trip** checks routes in date order, including hotel transfers. It tries stop reordering and schedule repairs, then compares moving a flexible visit to another planned day. It favors fewer conflicts, shorter journeys and less crowded days. It shows the schedule, travel and walking totals for changed days, along with remaining issues. **Keep original** exits without saving any changes. **Apply changes** saves the proposal as one change with one undo.
+
+The optimizer leaves hotels, locked appointments and explicit start times in place. It avoids moving meals or priced stops to another day and checks day-specific interests, calendar exceptions and travel windows. It skips days with manually chosen connections, recorded delays, unmapped visits or more than twelve stops. It checks the full route before accepting a candidate. It keeps a visit on each planned day. Opting into open days lets it consider adjacent free dates.
+
+To keep the phone responsive, the planner ranks nearby dates and checks a small number of promising moves per day. It tries one cross-day change per participating day in each pass. It can miss a better combination that needs several simultaneous changes. Run the check again after a manual adjustment. The route worker loads only the needed sections. Canceling releases outstanding route requests that are no longer in use.
+
+## Change several plans while running late
+
+Try “We're running an hour late. Move the museum to tomorrow, keep tonight’s rooftop dinner, and find something nearby for the kids.” In a combined delay request, tomorrow means the day after the selected itinerary day. Check **Resume after** before applying. Use stop numbers when there are multiple possible matches. The assistant checks the original stops, keeps requested appointments at their existing times and rechecks the affected days together. If it cannot fit the changes, it keeps your original plan.
+
+Nearby suggestions use the last completed stop or the next planned visit as their center. They search within 2.5 km as the crow flies and check travel on the mapped network. The assistant does not receive your phone location. Optional AI can extract multiple actions from one request. The local scheduler verifies the proposed changes.
+
+## Use the itinerary on the go
+
+- **Check CTA alerts** loads current line status and active notices when the website or local preview has its Worker. Two fixed, citywide requests feed the check. Matching uses the scheduled bus or rail line and boarding and exit station names on the device. The Worker can reuse a result for two minutes. Check the displayed Chicago timestamp and the direction of travel. Alerts can cover another part of a line, and station names or transfers may not match. The app keeps timetable estimates separate from current notices. Use the [official alerts page](https://www.transitchicago.com/alerts/) if the feed is unavailable. Data provided by Chicago Transit Authority. See the [Customer Alerts API](https://www.transitchicago.com/developers/alerts/) and [terms](https://www.transitchicago.com/developers/terms/).
+- **Location & reminders → Use my location** requests browser permission only after a tap. Riverglass matches the reading to the current path locally. Jump to the estimated position without asking for a new route. The estimate uses distance along the path, approximate walking speed and scheduled boardings. It can be unreliable in buildings, on overlapping routes and underground. The watch stops when closed, hidden or switched to another leg. Riverglass never saves or sends the coordinates.
+- **Remind me 5 min before leaving** is available on a dated trip while that leg is open. The reminder appears inside the app. Keep the page visible. No background notification service is used.
+- **Missed a connection?** lets you compare a later departure from the original starting point. If a nearby train station is available, select it to check an onward connection separately. Confirm the station and platform. A separate connection estimate leaves the original itinerary intact.
+
+## Read the opening-hours labels
+
+Visitor details distinguish venue hours, library schedules, community map hours and unconfirmed times. Selected holiday dates override the weekly schedule when planning a dated visit. The [Bucktown-Wicker Park calendar](https://www.chipublib.org/locations/15/) and [Greater Grand Crossing calendar](https://www.chipublib.org/locations/32/) inform the library exceptions through January 1, 2028. Check temporary closures on the branch website. Other exceptions come from the [Chicago Architecture Center](https://www.architecture.org/visit-the-center), [Chicago Cultural Center](https://chicago.gov/city/en/depts/dca/supp_info/ccc.html), [Chinese American Museum](https://ccamuseum.org/information-for-visitors/), [Museum of Illusions](https://moichicago.com/contact-us/), [Swedish American Museum](https://swedishamericanmuseum.org/node/) and [Money Museum](https://www.chicagofed.org/education/money-museum/index). Holiday coverage is partial. A date with no exception uses the regular schedule where available.
+
+Check exhibition dates at [The Renaissance Society](https://renaissancesociety.org/visit/) and [Museum of Contemporary Photography](https://www.mocp.org/visit/). [Urban Vegan](https://urbanveganchicago.com/) and [The Halal Guys on Wabash](https://thehalalguys.com/locations/172-n-wabash-ave-chicago/) have restaurant-specific details. Confirm access and dietary needs directly.
+
 ## Check every planned day
 
 **Review trip** starts with the current day's loaded routes and a quick review of the other planned times. **Check whole trip** calculates each scheduled day with the same routing engine as the itinerary. It also checks a change of hotels on a day with no visits. Open days and unassigned nights are counted separately. You can cancel the check or retry a day after a failed download. The report lists days with issues first. Travel totals cover known legs only. Unknown opening hours, sample timetables and missing connections need independent confirmation.
@@ -10,7 +37,7 @@ With AI enabled, **Ask AI to review** can use the completed check. It adds count
 
 ## Replan while traveling
 
-In **Travel mode**, choose your last completed visit or use **Mark visited**. This is manual progress for the current view. Riverglass does not track your location. **Running late** adds time before departure from that stop or delays the start of the day. Change **Resume after** if necessary. The preview checks later connections at the new departure times and shows how much time you have before locked visits. For questions about bookings it also checks explicitly timed visits at their existing times.
+In **Travel mode**, choose your last completed visit or use **Mark visited**. This is manual progress for the current view. Location matching stays off unless you explicitly enable it. **Running late** adds time before departure from that stop or delays the start of the day. Change **Resume after** if necessary. The preview checks later connections at the new departure times and shows how much time you have before locked visits. For questions about bookings it also checks explicitly timed visits at their existing times.
 
 **Skip next stop** and **Find a nearby swap** affect the next unlocked stop only if it is next in the itinerary. **Move indoors** looks for replacements for remaining outdoor visits. **Walk less** compares the remaining legs with scheduled transit and requires a reduction in total walking. Check the preview before applying. If the app cannot verify the routes or fit the updated visits, it leaves the plan alone. **Undo** restores the prior plan. Lock important reservations in the editor. Changes in Riverglass never change a booking with a venue.
 

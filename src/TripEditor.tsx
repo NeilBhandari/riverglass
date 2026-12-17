@@ -69,6 +69,7 @@ import { setRouting } from './routePreferences.ts'
 import { TripStory } from './TripStory.tsx'
 import { SheetGrip } from './SheetGrip.tsx'
 import { TravelMode, type Progress } from './TravelMode.tsx'
+import { OptimizeTrip, type RequestView } from './OptimizeTrip.tsx'
 import { routeAdvice } from './routeAdvice.ts'
 import { RoutePlayer } from './RoutePlayer.tsx'
 import { routeTrack, type Jump, type Trace } from './routeTrack.ts'
@@ -137,6 +138,7 @@ export function TripEditor({
   const [explaining, setExplaining] = useState(explain)
   const [reviewing, setReviewing] = useState(false)
   const [progress, setProgress] = useState<Progress>()
+  const [optimizer, compareTrip] = useState<RequestView>()
   const pendingPreview = useRef<Preview | undefined>(undefined)
   const rememberPreview = useCallback((preview?: Preview) => {
     pendingPreview.current = preview
@@ -256,6 +258,7 @@ export function TripEditor({
     if (scroll.current) scroll.current.scrollTop = 0
   }
   function closeForm() {
+    compareTrip(undefined)
     setProgress(undefined)
     setExplaining(false)
     setReviewing(false)
@@ -269,6 +272,13 @@ export function TripEditor({
     setTab(t)
     setMessage('')
     setDraft('')
+  }
+  function startOptimizer(input: Omit<RequestView, 'done'>) {
+    const done =
+      input.request.kind === 'coordinate' ? (input.request.delay.after ?? progress?.done ?? 0) : 0
+    section('Itinerary')
+    compareTrip({ ...input, done })
+    if (scroll.current) scroll.current.scrollTop = 0
   }
   function visit(n: number) {
     if (!Number.isSafeInteger(n) || n < 1 || n > count) {
@@ -472,6 +482,7 @@ export function TripEditor({
         <TripAssistant
           key={assistant.text}
           session={assistant}
+          onOptimize={startOptimizer}
           onAdjust={(change) => {
             section('Itinerary')
             setProgress({ done: change.after ?? progress?.done ?? 0, change })
@@ -525,6 +536,7 @@ export function TripEditor({
             title="Undo trip change"
             onClick={() => {
               const prev = undo.at(-1)!
+              compareTrip(undefined)
               setProgress(undefined)
               setReviewing(false)
               change(prev.plan)
@@ -671,11 +683,24 @@ export function TripEditor({
                   overview()
                 }}
               />
+            ) : optimizer ? (
+              <OptimizeTrip
+                plan={plan}
+                day={day}
+                view={optimizer}
+                apply={commit}
+                close={closeForm}
+                edit={() => {
+                  closeForm()
+                  returnToInput(optimizer.prompt ?? '')
+                }}
+              />
             ) : progress ? (
               walks.loading ? (
                 <p role="status">Loading your next leg…</p>
               ) : (
                 <TravelMode
+                  visible={open}
                   plan={plan}
                   day={day}
                   today={today}
@@ -852,6 +877,9 @@ export function TripEditor({
                 )}
                 {reviewing && open && !walks.loading && (
                   <Review
+                    optimize={() =>
+                      startOptimizer({ request: { kind: 'balance' }, origin: 'On device' })
+                    }
                     key={day}
                     plan={plan}
                     day={day}
@@ -946,7 +974,7 @@ export function TripEditor({
                 )}
               </>
             )}
-            {!progress && (
+            {!progress && !optimizer && (
               <>
                 {today.late && !walks.loading && (
                   <p className="trip-warn">

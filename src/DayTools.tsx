@@ -42,7 +42,7 @@ function Reservation({
   const info = fact(item)
   const site = info?.site || item.place?.site
   const dow = weekday(plan.profile.start, day)
-  const open = visitHours(item.id, dow, plan.profile, true)
+  const open = visitHours(item.id, dow, plan.profile, true, day)
   const group = plan.profile.travelers
   return (
     <>

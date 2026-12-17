@@ -222,7 +222,7 @@ export function revise(
       if (fixed(s)) return
       let target = old.time
       if (i >= done) {
-        const open = visitHours(s.id, dow, plan.profile)
+        const open = visitHours(s.id, dow, plan.profile, false, day)
         const floor = Math.max(ready, s.id ? (fact({ id: s.id })?.earliest ?? 0) : 0)
         const ideal = compact ? floor : Math.max(floor, target)
         target =

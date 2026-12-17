@@ -12,6 +12,7 @@ import {
   type Adjustment,
 } from './replan.ts'
 import { RouteRibbon } from './RouteRibbon.tsx'
+import { LiveLeg } from './LiveLeg.tsx'
 import type { Today } from './tripCheck.ts'
 import type { RouteLeg } from './routeTrack.ts'
 import './travelMode.css'
@@ -65,6 +66,7 @@ function OfflineDay({ plan, day, today }: Pick<Props, 'plan' | 'day' | 'today'>)
 
 export type Progress = { done: number; change?: Adjustment }
 type Props = {
+  visible: boolean
   plan: Plan
   day: number
   today: Today
@@ -332,6 +334,18 @@ export function TravelMode(props: Props) {
                 </p>
               ))}
               {ride?.service && <p>{ride.service} · Check live service.</p>}
+              {props.visible && leg && (
+                <LiveLeg
+                  key={day + '-' + done + '-' + departure}
+                  day={day}
+                  leg={leg}
+                  to={to.id}
+                  plan={props.plan}
+                  departure={departure}
+                  seek={jump}
+                  delay={(minutes) => update({ done, change: { kind: 'delay', minutes } })}
+                />
+              )}
               {next?.hours && <p>{next.hours}</p>}
               {next?.warnings.map((w) => (
                 <p className="trip-warn" key={w}>
@@ -375,7 +389,7 @@ export function TravelMode(props: Props) {
           <OfflineDay plan={props.plan} day={day} today={today} />
           <p>
             Private offline file includes stops and hotels. Set progress manually. Times are estimates.
-            No location tracking.
+            Location sharing is off by default.
           </p>
         </>
       )}

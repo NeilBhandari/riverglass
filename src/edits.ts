@@ -121,7 +121,7 @@ export function mealIn(text: string) {
   return text.toLowerCase().match(/\b(breakfast|brunch|lunch|dinner|supper)\b/)?.[1] as Meal | undefined
 }
 function mealTime(p: Plan, n: number, meal: Meal, item: Item, duration: number, fixed?: number) {
-  const open = visitHours(item.id, weekday(p.profile.start, n), p.profile, true)
+  const open = visitHours(item.id, weekday(p.profile.start, n), p.profile, true, n)
   if (fixed !== undefined) return fit(open, fixed, duration, fixed + duration)
   const [target, start, end] = meals[meal].map((h) => h * 60)
   const timing = dayTiming(p, n)
@@ -268,7 +268,8 @@ function findPlace(
     if (!meal && when !== undefined && matches.length) {
       const fitting = matches.filter(
         (i) =>
-          fit(visitHours(i.id, dow, p.profile), when, stops[index]?.duration ?? timeFor(i)) === when,
+          fit(visitHours(i.id, dow, p.profile, false, n), when, stops[index]?.duration ?? timeFor(i)) ===
+          when,
       )
       if (fitting.length) matches = fitting
       else return ask('Those visits don’t fit the listed hours at that time. Try another time or day.')
@@ -396,7 +397,7 @@ function stopMatch(q: string) {
         score(getItem(a.id)) >= 4 &&
         (!mealIn(q) || foodTypes.has(getItem(a.id).kind))))
 }
-function target(
+export function target(
   route: Route,
   raw: string,
   n: number,
@@ -624,6 +625,7 @@ export function resolveEdit(
   searches?: string[],
 ): Decision {
   const { action, day, to, value, time } = intent
+  if (action === 'optimize') return ask('Choose Optimize whole trip in Review trip to compare days.')
   if (action === 'replan')
     return ask('Open Travel mode and select where to resume before adjusting the day.')
   let n = parseDay(day, p.profile, current)

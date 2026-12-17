@@ -3,7 +3,11 @@ import { pathToFileURL } from 'node:url'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-webgl'] })
+const browser = await chromium.launch({
+  channel: 'chrome',
+  headless: true,
+  args: ['--enable-webgl'],
+})
 const errors = []
 const url = pathToFileURL('dist/index.html').href
 const dir = process.env.RIVERGLASS_QA || 'qa'
@@ -27,7 +31,10 @@ async function check(width, height) {
   const b = (name) => p.getByRole('button', { name, exact: true })
   const click = (name) => b(name).click()
   const field = (name) => p.getByLabel(name, { exact: true })
-  const shot = (name) => p.screenshot({ path: dir + '/' + name + (mobile ? '-' + width : '') + '.png' })
+  const shot = (name) =>
+    p.screenshot({
+      path: dir + '/' + name + (mobile ? '-' + width : '') + '.png',
+    })
   const ask = async (text) => {
     await field('Message trip planner').fill(text)
     await click('Send message')
@@ -162,7 +169,10 @@ async function check(width, height) {
     assert.equal(await p.locator('.visit').count(), 5)
     if (!mobile) {
       const firstName = await p.locator('.visit strong').first().innerText()
-      await p.locator('.handle').first().dragTo(p.locator('.visit').nth(1))
+      // Keep both grips in view throughout the drag, including on taller venue cards.
+      const grips = p.locator('.handle')
+      await grips.first().evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await grips.first().dragTo(grips.nth(1))
       assert.equal(await p.locator('.visit strong').nth(1).innerText(), firstName)
     }
     await click('Trip brief')

@@ -1,0 +1,115 @@
+.optimize-trip {
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.opt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.opt-head strong {
+  font-size: 16px;
+  letter-spacing: -0.025em;
+}
+.optimize-trip button:not(.solid-action) {
+  color: var(--blue);
+  font-size: 13px;
+  min-height: 40px;
+}
+.optimize-trip label,
+.optimize-trip summary {
+  display: block;
+  cursor: pointer;
+  padding: 10px 0;
+  font-weight: 600;
+}
+.optimize-trip label input {
+  accent-color: var(--blue);
+  vertical-align: middle;
+  margin-right: 6px;
+  width: 17px;
+  height: 17px;
+}
+.optimize-trip select {
+  display: block;
+  margin-top: 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  width: 100%;
+  padding: 10px;
+  min-height: 42px;
+  font-size: 16px;
+  background: var(--card);
+  color: var(--ink);
+}
+.optimize-trip p {
+  margin: 8px 0;
+}
+.optimize-trip summary {
+  display: list-item;
+  color: var(--blue);
+  border-top: 1px solid var(--line);
+}
+.optimize-trip small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.optimize-trip .solid-action {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  min-height: 44px;
+  width: 100%;
+}
+.opt-timeline {
+  margin: 5px 0 12px;
+  background: var(--wash);
+  border-radius: 13px;
+  padding: 9px;
+}
+.opt-timeline > div {
+  display: grid;
+  grid-template-columns: 73px 1fr;
+  gap: 4px;
+  padding: 4px 0;
+}
+.opt-timeline time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.review-list .optimize-action {
+  width: 100%;
+  min-height: 43px;
+  margin: 6px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--blue);
+  font-weight: 650;
+}
+.optimize-trip .opt-request summary {
+  border: 0;
+  font-size: 12px;
+  padding-block: 6px;
+}
+@media (max-width: 900px) and (min-height: 546px) {
+  .planning:has(.itinerary:not([hidden]) > .sheet-grip[data-size='split']):has(
+      .itinerary:not([hidden]) .optimize-trip
+    ) {
+    --sheet: min(68dvh, calc(100dvh - 216px));
+  }
+  .itinerary:has(.optimize-trip) .trip-tabs {
+    display: none;
+  }
+  .itinerary:has(.optimize-trip) .trip-scroll {
+    padding-top: 3px;
+  }
+  .itinerary:has(.optimize-trip) .day-nav {
+    padding-bottom: 1px;
+  }
+}

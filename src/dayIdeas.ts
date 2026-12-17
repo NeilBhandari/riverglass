@@ -97,7 +97,7 @@ export function betterTime(
     ? next.time - buffer - (next.leg?.minutes ?? 0)
     : cutoff(today.timing) - (today.back?.minutes ?? 0)
   const item = getItem(row.stop.id)
-  const open = visitHours(item.id, weekday(plan.profile.start, day), plan.profile, dining(item))
+  const open = visitHours(item.id, weekday(plan.profile.start, day), plan.profile, dining(item), day)
   let best: number | undefined
   for (
     let t = Math.ceil(Math.max(from, earliest, fact(item)?.earliest ?? 0) / 15) * 15;
@@ -234,7 +234,7 @@ export async function findIdeas(
       continue
     const key = venueKey(item)
     if (seen.has(key)) continue
-    const open = visitHours(id, dow, p, !!meal || !!sameMeal)
+    const open = visitHours(id, dow, p, !!meal || !!sameMeal, day)
     const info = fact(item)
     for (const { slot, anchors } of candidates) {
       const { duration, index } = slot

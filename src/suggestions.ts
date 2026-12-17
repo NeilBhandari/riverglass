@@ -85,7 +85,7 @@ function* comparePlaces(
           fold(other.name).includes(excluded)))
     )
       continue
-    const open = visitHours(id, when, plan.profile, other.kind === 'restaurant')
+    const open = visitHours(id, when, plan.profile, other.kind === 'restaurant', n)
     if ((fact(other)?.earliest ?? 0) > at || fit(open, at, stop.duration) !== at) continue
     const overlap = reasons(other).filter((x) => old.includes(x))
     if (!same && !overlap.length) continue
@@ -145,7 +145,7 @@ export function repairDay(plan: Plan, n: number, view: Route) {
     let end = limit
     for (let i = view.stops.length - 1; i >= 0; i--) {
       const { stop, leg } = view.stops[i]
-      const open = visitHours(stop.id, date, plan.profile) ?? [[0, 1440]]
+      const open = visitHours(stop.id, date, plan.profile, false, n) ?? [[0, 1440]]
       let last = -1
       for (const [a, b] of open) {
         const t = Math.min(end - (stop.waitAfter ?? 0), b) - stop.duration
@@ -159,7 +159,7 @@ export function repairDay(plan: Plan, n: number, view: Route) {
     const changes: string[] = []
     let next = timing.start
     for (const [i, { stop, time, leg }] of view.stops.entries()) {
-      const open = visitHours(stop.id, date, plan.profile)
+      const open = visitHours(stop.id, date, plan.profile, false, n)
       const ready = Math.ceil((next + (leg?.minutes ?? 0) + (i ? timing.buffer : 0)) / 5) * 5
       const start = Math.max(
         next + (leg?.minutes ?? 0) + (i ? timing.buffer : 0),

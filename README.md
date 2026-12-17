@@ -4,6 +4,14 @@ Explore Chicago in 3D, change the light from noon to night and plan a trip as yo
 
 ![The Loop from Millennium Park at sunset](qa/Downtown.png)
 
+## Make the days fit together
+
+Open **Review trip → Optimize whole trip**. Compare the proposed days, travel times and walking before you apply the changes. Leave **Allow visits on open days** off to protect free days. You can undo the entire change in one step.
+
+The assistant can also coordinate a delay and edits in one request. Try “We’re 30 minutes late after stop 1. Move stop 2 to tomorrow and keep stop 3.” Confirm the last completed stop and review each affected day. The planner keeps the other days intact.
+
+In transit directions or **Travel mode**, tap **Check CTA alerts** for current line and station notices on the website or local sandbox. Travel mode also offers optional on-device location matching, in-app departure reminders and a way to recheck a missed connection. See the [planner guide](PLANNER.md) for what works offline.
+
 ## Check the trip and adjust as you go
 
 Open **Review trip → Check whole trip** to find tight connections, late arrivals, long walks and problems with listed hours. The planner checks one scheduled day at a time, including moves between hotels. Open any flagged day to fix it.

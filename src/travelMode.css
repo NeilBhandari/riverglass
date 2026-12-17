@@ -198,3 +198,69 @@
     display: none;
   }
 }
+.live-leg {
+  border-block: 1px solid var(--line);
+  margin: 10px 0;
+  padding-block: 4px;
+}
+.train-plan .alert-check {
+  line-height: 1.4;
+  font-size: 12px;
+  padding: 0 5px;
+  overflow-wrap: anywhere;
+}
+.train-plan .alert-check button,
+.train-plan .alert-check a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--blue);
+  font-size: 12px;
+  min-height: 40px;
+  margin: 0 10px 0 0;
+}
+.train-plan .alert-check summary {
+  display: list-item;
+  cursor: pointer;
+  min-height: 40px;
+  padding: 9px 0;
+  white-space: normal;
+}
+.train-plan .alert-check p {
+  margin: 6px 0;
+}
+.travel-mode .live-leg summary,
+.travel-mode .live-leg a {
+  cursor: pointer;
+  color: var(--blue);
+  padding: 11px 0;
+  font-weight: 600;
+  min-height: 42px;
+}
+.travel-mode .live-leg a {
+  display: inline-block;
+}
+.travel-mode .live-leg .small-action {
+  min-height: 42px;
+  color: var(--blue);
+  margin-right: 14px;
+}
+.alert-check [role='status'] {
+  padding: 9px 11px;
+  background: var(--card);
+  border-radius: 12px;
+}
+.travel-reminder {
+  padding: 9px;
+  background: var(--blue);
+  color: white;
+  border-radius: 9px;
+}
+.live-leg button[aria-pressed='true'] {
+  text-decoration: underline;
+}
+.travel-mode :focus-visible,
+.check-trip :focus-visible,
+.optimize-trip :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}

@@ -4,6 +4,8 @@ import { ratesPath, sandboxOrigin, stayValid, type Quote } from '../shared/stay.
 
 import { askPath } from '../shared/profile.ts'
 import { makeAI, type AIEnv } from './ai.ts'
+import { makeAlerts } from './alerts.ts'
+import { wantsAlerts } from '../shared/alerts.ts'
 type Env = AIEnv & { LITEAPI_SANDBOX_KEY?: string }
 type ObjectData = Record<string, unknown>
 const record = (x: unknown): x is ObjectData => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -68,7 +70,10 @@ export function quotes(body: unknown, area?: string): Quote[] | null {
   }
   return output
 }
-export function makeWorker(send: typeof fetch = fetch, now = Date.now) {
+export function makeWorker(send: typeof fetch = fetch, now = Date.now, origin = sandboxOrigin) {
+  if (!/^http:\/\/127\.0\.0\.1:\d{4,5}$/.test(origin) || new URL(origin).origin !== origin)
+    throw Error('Use a loopback origin.')
+  const alerts = makeAlerts(send, now)
   const ai = makeAI(send, now, readJson, reply)
   let next = 0,
     issued = 0,
@@ -77,8 +82,8 @@ export function makeWorker(send: typeof fetch = fetch, now = Date.now) {
     async fetch(request: Request, env: Env) {
       const url = new URL(request.url)
       if (
-        url.origin !== sandboxOrigin ||
-        request.headers.get('Origin') !== sandboxOrigin ||
+        url.origin !== origin ||
+        request.headers.get('Origin') !== origin ||
         (request.headers.has('CF-Connecting-IP') &&
           request.headers.get('CF-Connecting-IP') !== '127.0.0.1')
       )
@@ -88,7 +93,10 @@ export function makeWorker(send: typeof fetch = fetch, now = Date.now) {
       if (request.method !== 'POST') return reply(405, { error: 'method' })
       if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json')
         return reply(415, { error: 'json' })
-      if (url.pathname === askPath) return ai(await readJson(request, 4096).catch(() => null), env)
+      if (url.pathname === askPath) {
+        const body = await readJson(request, 4096).catch(() => null)
+        return wantsAlerts(body) ? alerts() : ai(body, env)
+      }
       const stay: unknown = await readJson(request).catch(() => null)
       if (!stayValid(stay)) return reply(400, { error: 'stay' })
       const key = env.LITEAPI_SANDBOX_KEY

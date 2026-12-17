@@ -5,7 +5,7 @@ import type { Plan } from './itinerary.ts'
 import { street, summary } from './guide.ts'
 import { fact, suitableAge } from './theme.ts'
 import { checked } from './visitor.ts'
-import { weeklyLabel, hoursLabel, weekday } from './hours.ts'
+import { weeklyLabel, hoursLabel, weekday, hoursSource } from './hours.ts'
 import { VenueNotes } from './VenueNotes.tsx'
 import { venueInfo } from './venueInfo.ts'
 import { interestsFor } from './suggestions.ts'
@@ -60,7 +60,12 @@ export function VisitCard({
           ) : (
             <div>Admission and age rules need confirmation.</div>
           )}
-          <div>{date === undefined ? weeklyLabel(item.id) : hoursLabel(item.id, date)}</div>
+          <div>
+            <b>{hoursSource(item.id, plan.profile.start, day)}</b> ·{' '}
+            {date === undefined
+              ? weeklyLabel(item.id)
+              : hoursLabel(item.id, date, plan.profile.start, day)}
+          </div>
           <div className="source-note">
             {info ? 'Venue notes checked ' + checked + '. ' : ''}
             {info?.hours

@@ -20,8 +20,9 @@ export function slotFor(
   day: number | undefined,
   deadline: number,
   profile?: Plan['profile'],
+  dayNumber?: number,
 ) {
-  const open = visitHours(stop.id, day, profile)
+  const open = visitHours(stop.id, day, profile, false, dayNumber)
   const floor = Math.max(earliest, stop.id ? (fact({ id: stop.id })?.earliest ?? 0) : 0)
   const ideal = Math.max(target, floor)
   const time =
@@ -60,7 +61,7 @@ export function orderStops(plan: Plan, n: number, generated = false) {
       total += m
       const arrive = at + travel(m) + (i ? timing.buffer : 0)
       const meal = mealTarget(s, i, timing)
-      const { time, outside } = slotFor(s, arrive, meal, date, deadline, plan.profile)
+      const { time, outside } = slotFor(s, arrive, meal, date, deadline, plan.profile, n)
       if (outside) penalty += 100000
       if (time < arrive) penalty += 100000 + (arrive - time) * 500
       if (meal) penalty += Math.max(0, meal - time, time - meal - 120) * 90

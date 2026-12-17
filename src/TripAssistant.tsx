@@ -1,4 +1,6 @@
 import { useWalking } from './walkClient.ts'
+import { readCoordination, type RequestPlan } from './coordinate.ts'
+import type { RequestView } from './OptimizeTrip.tsx'
 import { readAdjustment, type Adjustment } from './replan.ts'
 import { previewRouting, routingEdit, type Routing } from './routePreferences.ts'
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
@@ -40,12 +42,14 @@ type Props = {
   onDraft: (s: string) => void
   onExplain: () => void
   onAdjust: (change: Adjustment) => void
+  onOptimize: (v: Omit<RequestView, 'done'>) => void
   onPlan: (fresh: boolean, proposal?: Proposal) => void
   onApply: (p: Preview) => void
   onPreview: (p?: Preview) => void
   onMinimize: () => void
 }
 type Answer = {
+  coordinated?: RequestPlan
   adjustment?: Adjustment
   routing?: Routing
   operations?: Operation[]
@@ -67,6 +71,8 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
     return { origin: local, proposal: { scope, provider: local, change: {} } }
   const pieces = splitEdits(text)
   const multiple = pieces.length > 1 && scope !== 'new'
+  const coordinated = scope !== 'new' ? readCoordination(text, session.source, session.day) : undefined
+  if (coordinated && (!cloud || coordinated.kind === 'balance')) return { origin, coordinated }
   const adjustment =
     !multiple && scope !== 'new' ? readAdjustment(text, session.source, session.day) : undefined
   if (adjustment && !cloud) return { origin, adjustment }
@@ -87,6 +93,17 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
         return { origin: provider, proposal: { scope: 'new', change, provider } }
       }
       const reply = await readEdit(text, signal)
+      const joint = readCoordination(
+        text,
+        session.source,
+        session.day,
+        'changes' in reply ? reply.changes : 'intent' in reply ? reply.intent : undefined,
+      )
+      if (joint || coordinated)
+        return {
+          origin: joint ? reply.provider + ' + on device' : local,
+          coordinated: joint ?? coordinated,
+        }
       if (!multiple) {
         const recognized =
           'intent' in reply && reply.intent.action === 'replan'
@@ -182,6 +199,7 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
           : 'On device · AI unavailable'
     }
   } else if (cloud) origin = 'Kept on device'
+  if (coordinated) return { origin, coordinated }
   if (adjustment) return { origin, adjustment }
   if (routing) return { origin, routing }
   if (multiple) {
@@ -220,6 +238,7 @@ export function TripAssistant({
   onPlan,
   onExplain,
   onAdjust,
+  onOptimize,
   onClose,
   onDraft,
   onApply,
@@ -233,13 +252,16 @@ export function TripAssistant({
   const scroll = useRef<HTMLDivElement>(null)
   const explain = useEffectEvent(onExplain)
   const adjust = useEffectEvent(onAdjust)
+  const optimize = useEffectEvent(onOptimize)
   const propose = useEffectEvent((p: Proposal) => onPlan(p.scope === 'new', p))
   useEffect(() => {
     if (!text) return
     const controller = new AbortController()
     interpret(session, controller.signal).then((answer) => {
       if (controller.signal.aborted) return
-      if (answer.adjustment) adjust({ ...answer.adjustment, provider: answer.origin, prompt: text })
+      if (answer.coordinated)
+        optimize({ request: answer.coordinated, origin: answer.origin, prompt: text })
+      else if (answer.adjustment) adjust({ ...answer.adjustment, provider: answer.origin, prompt: text })
       else if (answer.explain) explain()
       else if (answer.proposal) propose(answer.proposal)
       else setResult(answer)

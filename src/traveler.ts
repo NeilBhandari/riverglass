@@ -106,7 +106,7 @@ export async function ideasFor(
     for (const block of blocks) {
       const { day: n, timing, dow, anchors } = block
       if (!eligible(item, p, dow) || seasonalMismatch(item, p, n, wish.theme)) continue
-      const open = visitHours(id, dow, p, meal)
+      const open = visitHours(id, dow, p, meal, n)
       const start = Math.max(timing.start, fact(item)?.earliest ?? 0, meal ? 1080 : 0)
       if (fit(open, start, minutes, cutoff(timing)) === undefined) continue
       available = true

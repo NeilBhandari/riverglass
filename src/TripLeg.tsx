@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { Alerts } from './LiveLeg.tsx'
 import { RouteRibbon } from './RouteRibbon.tsx'
 import { rideColor, type Section } from './routeTrack.ts'
 import { regionalPair, citywide, streetApproaches } from './cityData.ts'
@@ -429,6 +430,7 @@ export function TripLeg({
               </small>
             )}
           </div>
+          <Alerts rides={walk.rides} />
         </details>
       ) : (
         description && <div className="travel-note">{description} · no live traffic</div>

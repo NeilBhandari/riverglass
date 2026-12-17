@@ -28,6 +28,7 @@
     "test:connections": "node --experimental-strip-types scripts/connections.mjs",
     "test:visual": "node --experimental-strip-types scripts/visual.mjs",
     "test:field": "node --experimental-strip-types scripts/field.mjs",
+    "test:coordination": "node --experimental-strip-types scripts/coordination.mjs",
     "test:touch": "node --experimental-strip-types scripts/touch.mjs",
     "test:routes": "node --experimental-strip-types scripts/routes.mjs",
     "test:edits": "node --experimental-strip-types scripts/edits.mjs",

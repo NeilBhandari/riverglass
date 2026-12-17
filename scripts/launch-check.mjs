@@ -44,7 +44,13 @@ assert.ok(
   'Missing domain API path',
 )
 assert.ok(
-  html.includes('Check whole trip') && html.includes('Download offline trip'),
+  [
+    'Check whole trip',
+    'Download offline trip',
+    'Optimize whole trip',
+    'Check CTA alerts',
+    'Use my location',
+  ].every((label) => html.includes(label)) && !html.includes('https://www.transitchicago.com/api/'),
   'Rebuild the domain version',
 )
 const roots = ['riverglass-city', 'riverglass-overview', 'riverglass-tiles', 'riverglass-walk']

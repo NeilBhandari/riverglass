@@ -10,6 +10,7 @@ Run these checks locally before changing hosting. They exercise the mobile trave
 npm run build:sandbox
 npm run test:field
 npm run build:domain
+npm run test:coordination
 npm run check:launch
 npm run check:worker
 npm run test:domain
@@ -21,6 +22,12 @@ Refresh the [CTA timetable](https://www.transitchicago.com/developers/gtfs/) usi
 
 ## Planned address on Cloudflare Free
 
+The website uses the same scoped Worker route for the optional AI planner and CTA service checks. An alert check sends only `{"ctaAlerts":true}`. It passes the configured origin and rate checks, then reads the [CTA alerts and route status feeds](https://www.transitchicago.com/developers/alerts/) directly. It uses no inference requests. The handler coalesces requests for two minutes within each running Worker instance. It returns an unavailable status if either source fails. The public HTML and four asset directories need the matching [Worker](worker/hosted.ts) for this feature. Keep the [CTA data terms](https://www.transitchicago.com/developers/terms/) under review.
+
+Allow geolocation for the site itself only if the optional location control is wanted. No location is forwarded to the Worker. Before launch, check permission denial, position updates and hiding the page on real phones. Use **Check CTA alerts** on a transit leg, confirm the displayed timestamp, and test the official link during a simulated outage. The offline guide remains a snapshot.
+
+If the default preview is already open, build the sandbox and run `node --experimental-strip-types scripts/preview.mjs --port 8789`. Each port has a separate browser storage area. Import a private backup to use an earlier trip in a different preview.
+
 Keep the bus stop index, all individual bus schedules and the entrance file in `riverglass-city/`. Use the exact files named by the current [transit manifest](src/data/transit.json). After the sandbox and city builds run `npm run test:transit` to check deferred reads, recovery, saved modes and direct jumps.
 
 If the portfolio sets a content security policy, include `https://api.weather.gov` in the existing `connect-src` directive alongside `'self'`. The Weather button calls the fixed Chicago forecast directly. Check the [forecast point](https://api.weather.gov/points/41.8781,-87.6298) before release and compare its hourly URL with [forecast.ts](src/forecast.ts). The local domain test simulates a weather outage and verifies that editing and route playback still work. No new Worker route or paid service is needed.
@@ -30,7 +37,7 @@ The target is `https://neilbhandari.net/riverglass`. Keep the portfolio and Rive
 1. Leave `RIVERGLASS_API_ORIGIN` unset for this build. From the project root run `npm ci`, `npm run build:domain` and `npm run test:domain`. The test runs local Cloudflare static routing and intercepts browser requests. It verifies the public path, the scoped API, local fallback and route preview without contacting the real domain.
 2. Merge `dist-domain/riverglass.html` and the four directories `dist-domain/riverglass-city/`, `dist-domain/riverglass-overview/`, `dist-domain/riverglass-tiles/` and `dist-domain/riverglass-walk/` into the **existing portfolio’s static output** alongside its own index. Serve the versioned files at `/riverglass-city/`, `/riverglass-overview/`, `/riverglass-tiles/` and `/riverglass-walk/` on the same origin. Serve the compressed `.bin` files unchanged as `application/octet-stream`. The browser unpacks them. If the site uses a content security policy, allow the routing worker with `worker-src 'self' blob:`. Keep the rest of the portfolio intact. Use [Cloudflare static HTML handling](https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/) with `auto-trailing-slash`. The file resolves at `/riverglass` and `/riverglass/` redirects there. Check the portfolio for a conflicting rewrite, SPA fallback or existing folder before publishing. Do not publish the repository or the project ZIP.
 3. Keep map and HTML requests on the [static asset path](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/). These requests are free when served as static assets. Do not enable a blanket Worker-first rule. The domain build checks the [25 MiB per-file limit](https://developers.cloudflare.com/workers/platform/limits/).
-4. For the AI backend, use the instructions below with the origin `https://neilbhandari.net`. Once approved for deployment, attach only the exact [Worker route](https://developers.cloudflare.com/workers/configuration/routing/routes/) `https://neilbhandari.net/riverglass/api/preferences` on the proxied domain to the AI Worker. Leave the homepage and other portfolio paths alone. The site build uses this endpoint only on the planned HTTPS origin and path. Until it is available, the editor works on device.
+4. For the planner and alert backend, use the instructions below with the origin `https://neilbhandari.net`. Once approved for deployment, attach only the exact [Worker route](https://developers.cloudflare.com/workers/configuration/routing/routes/) `https://neilbhandari.net/riverglass/api/preferences` on the proxied domain to the planner Worker. Leave the homepage and other portfolio paths alone. The site build uses this endpoint only on the planned HTTPS origin and path. Until it is available, the editor works on device.
 5. Check the actual public page, a second unrelated portfolio page, the questionnaire and a targeted edit after launch. Verify the provider label and confirm that the browser never receives API keys.
 
 For a different host, the separate HTTPS Worker origin option below still works.
@@ -55,7 +62,7 @@ Run these steps from the private project root with Node.js 24. Before publishing
 npm run deploy:ai -- https://neilbhandari.net
 ```
 
-This publishes [the AI-only Worker](worker/hosted.ts) and passes the four validated settings through Wrangler's [secret upload option](https://developers.cloudflare.com/workers/wrangler/commands/workers/). The Worker allows requests from the supplied site origin. It serves no files or hotel endpoints. If using a separate Worker origin, copy its public HTTPS origin without a path for the frontend.
+This publishes [the planner and CTA Worker](worker/hosted.ts) and passes the four validated settings through Wrangler's [secret upload option](https://developers.cloudflare.com/workers/wrangler/commands/workers/). The Worker allows requests from the supplied site origin. It serves no files or hotel endpoints. If using a separate Worker origin, copy its public HTTPS origin without a path for the frontend.
 
 ## Connect the static frontend
 

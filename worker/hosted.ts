@@ -5,6 +5,9 @@ import { askPath, validRequest, sensitive } from '../shared/profile.ts'
 import { webOrigin, siteOrigin, siteEndpoint } from '../shared/origin.ts'
 import { makeAI, type AIEnv } from './ai.ts'
 import { readJson, reply } from './http.ts'
+import { makeAlerts } from './alerts.ts'
+import { wantsAlerts } from '../shared/alerts.ts'
+const alerts = makeAlerts((url, options) => fetch(url, options))
 
 // This deployment has no file server, hotel handler or arbitrary proxy.
 // A single named Durable Object protects the upstream budget across regions.
@@ -96,6 +99,7 @@ export default {
       if (!client) return fail(403, 'client')
       if (!(await env.PLANNER_RATE.limit({ key: client })).success) return fail(429, 'wait')
       const data = await readJson(request, 4096).catch(() => null)
+      if (wantsAlerts(data)) return cors(await alerts(), origin)
       if (
         data &&
         typeof data === 'object' &&

@@ -3,6 +3,8 @@ import { withChildren } from './theme.ts'
 import { visitor } from './visitor.ts'
 import { rawHours } from './guide.ts'
 import { after } from '../shared/stay.ts'
+import { specialHours, dateAt } from './visitDates.ts'
+import { venueInfo } from './venueInfo.ts'
 
 export type Interval = [number, number]
 type Week = Interval[][]
@@ -99,8 +101,11 @@ export function visitHours(
   d: number | undefined,
   p?: Trip,
   kitchen = false,
+  dayNumber?: number,
 ): Interval[] | undefined {
-  const open = windows(id, d, kitchen)
+  const usual = windows(id, d, kitchen)
+  const date = dateAt(p?.start, dayNumber)
+  const open = (id && date ? specialHours(id, date, usual) : undefined) ?? usual
   const end = id ? visitor(id)?.adultFrom : undefined
   if (
     !p ||
@@ -154,8 +159,19 @@ export function weeklyLabel(id: string) {
       .join(' · ') || 'Closed'
   )
 }
-export function hoursLabel(id: string, d: number | undefined) {
+export function hoursSource(id: string, start?: string, day?: number) {
+  const date = dateAt(start, day),
+    hours = hoursOf(id)
+  if (date && specialHours(id, date, hours?.[weekday(start, day)!])) return 'Date-specific hours'
+  if (!hours) return 'Hours unconfirmed'
+  if (visitor(id)?.hours || supplemental.has(id)) return 'Venue schedule'
+  return venueInfo(id)?.source === 'Chicago Public Library' ? 'Library schedule' : 'Community map hours'
+}
+export function hoursLabel(id: string, d: number | undefined, start?: string, day?: number) {
   if (d === undefined) return weeklyLabel(id)
   const hours = hoursOf(id)
+  const date = dateAt(start, day)
+  const special = date && specialHours(id, date, hours?.[d])
+  if (special) return week[d] + ' · ' + spans(special) + ' · Special schedule'
   return hours ? week[d] + ' · ' + spans(hours[d]) : weeklyLabel(id)
 }

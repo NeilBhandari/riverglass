@@ -221,6 +221,52 @@ export function walkingLeg(
   }
   scope?.missing.set(key, pair)
 }
+// A multi-day preview only holds the routes of the calculation currently
+// being evaluated. Re-run it when a departure changes or a fallback is needed.
+export async function resolveWalking<T>(calculate: () => T, signal: AbortSignal): Promise<T> {
+  const results = new Map<string, Result>()
+  for (;;) {
+    signal.throwIfAborted()
+    const previous = scope,
+      missing = new Map<string, Pair>()
+    scope = { results, missing }
+    let value: T
+    try {
+      value = calculate()
+    } finally {
+      scope = previous
+    }
+    if (!missing.size) return value
+    await new Promise<void>((resolve, reject) => {
+      const tasks = [...missing].slice(0, 8)
+      let remaining = tasks.length
+      const cancel: (() => void)[] = []
+      let settled = false
+      function finish(error?: Error) {
+        if (settled) return
+        settled = true
+        signal.removeEventListener('abort', abort)
+        for (const off of cancel) off()
+        if (error) reject(error)
+        else resolve()
+      }
+      function abort() {
+        finish(new DOMException('Canceled', 'AbortError'))
+      }
+      signal.addEventListener('abort', abort, { once: true })
+      for (const [key, pair] of tasks) {
+        if (settled) break
+        cancel.push(
+          subscribe(key, pair, (result) => {
+            if (result.failed) return finish(Error('Route unavailable'))
+            results.set(key, result)
+            if (!--remaining) finish()
+          }),
+        )
+      }
+    })
+  }
+}
 export function useWalking<T>(calculate: () => T, enabled = true) {
   const [attempt, retry] = useReducer((n) => n + 1, 0)
   const [revision, refresh] = useReducer((n) => n + 1, 0)
