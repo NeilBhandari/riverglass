@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer } from 'react'
-import { citywide, cityPlaces, cityUrl, cityFiles } from './cityData.ts'
+import { citywide, cityPlaces, guideAdditions, cityUrl, cityFiles } from './cityData.ts'
 import WalkingWorker from './walking.worker.ts?worker&inline'
 import type { Mode, Pair, Walk, WalkIndex } from './walkEngine.ts'
 
@@ -11,7 +11,13 @@ const regionFiles = new Set<string>()
 const regionalIds = new Set(cityPlaces.map((p) => p.id))
 if (citywide) {
   const r = citywide.routing
-  index.regional = { ...r, ids: [...Object.keys(index.anchors), ...regionalIds] }
+  // Appended guide listings have no position in the prebuilt route tables.
+  index.regional = {
+    ...r,
+    ids: [...Object.keys(index.anchors), ...regionalIds],
+    pins: guideAdditions.map(({ id, point }) => [id, point]),
+  }
+  for (const item of guideAdditions) regionalIds.add(item.id)
   for (const f of [r.access, r.rail, r.road, r.walk, ...Object.values(r.near)]) regionFiles.add(f)
 }
 export const coreIds = new Set(index.ids)
@@ -141,6 +147,14 @@ function subscribe(key: string, pair: Pair, listen: (r: Result) => void) {
 // for this calculation pinned even if another day's cache entry is evicted.
 type Scope = { missing: Map<string, Pair>; results: Map<string, Result> }
 let scope: Scope | undefined
+// The first pass through a schedule only queues the train lookup. Wait for a
+// definitive no-route result before requesting an alternative. A network error
+// must remain retryable and must not silently change the mode.
+export function trainUnavailable(from: string, to: string, date: string, departure: number) {
+  const key = [from, to, 'train', date, departure].join('|')
+  const result = scope?.results.get(key)
+  return result ? !result.failed && !result.walk : ready.has(key) && !ready.get(key)
+}
 export function walkingLeg(
   from?: string,
   to?: string,

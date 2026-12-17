@@ -21,7 +21,7 @@ import { after } from '../shared/stay.ts'
 import { validTrip, type Trip } from '../shared/profile.ts'
 import { getItem, distance, hotels, landmarkNames, type Item } from './discovery.ts'
 import { nextTopic } from './preferences.ts'
-import { coreIds, routedIds, walkingLeg } from './pedestrian.ts'
+import { coreIds, routedIds, walkingLeg, trainUnavailable } from './pedestrian.ts'
 
 export type PlaceRef = { id?: string; custom?: string }
 export type Activity = PlaceRef & {
@@ -39,6 +39,7 @@ export type Connection = {
   mode: Mode
   date: string
   departure: number
+  trainFallback?: boolean
   leg?: Walk
 }
 export const labels: Record<Mode, string> = {
@@ -241,6 +242,7 @@ const categories: Record<string, string[]> = {
   ],
 }
 export function category(item: Item) {
+  if (item.kind === 'stationery_shop') return 'Shopping'
   if (item.kind === 'cafe') return 'Café'
   if (item.kind === 'restaurant') return 'Restaurant'
   if (item.kind === 'hotel') return 'Hotel'
@@ -407,6 +409,8 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
       const tags = themes.filter((t) => themed(item, t))
       const matchFood = !!food && serves(item, food) && !treats.has(item.kind)
       const relevance = !area || local ? search(item) : 0
+      // Suggest specialist listings only when the brief calls for them.
+      if (item.id.startsWith('visit/') && !must && !relevance && !interests.includes(tag)) return
       const evening = tag === 'Live music' || typeOf(item) === 'nightclub'
       if (evening && !tags.length && !must && !relevance) return
       if (!coreIds.has(item.id) && !tags.length && tag === 'Architecture') weight -= 100
@@ -621,11 +625,41 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
       )
         initial = 'train'
     }
-    const mode = p.days[day]?.modes?.[key] ?? initial
-    const leg = prev && lookup(from, to.id, mode, date, next)
+    const selected = p.days[day]?.modes?.[key]
+    let mode = selected ?? initial
+    let leg = prev && lookup(from, to.id, mode, date, next)
+    if (
+      !selected &&
+      mode === 'train' &&
+      !leg &&
+      from &&
+      to.id &&
+      p.profile.transport === 'Public transit' &&
+      trainUnavailable(from, to.id, date, next)
+    ) {
+      const limit =
+        p.profile.walking === 'Short walks' ? 10 : p.profile.walking === 'Long walks' ? 60 : 40
+      // Avoid loading a cross-city walking graph for an impossible transfer.
+      if (distance(getItem(from).point, getItem(to.id).point) < limit * 80 + 150) {
+        const walk = lookup(from, to.id, 'walk', date, next)
+        if (walk && walk.minutes <= limit) {
+          mode = 'walk'
+          leg = walk
+        }
+      }
+    }
     connections.push(
       from && to.id && from !== to.id
-        ? { key, from, to: to.id, mode, date, departure: next, leg }
+        ? {
+            key,
+            from,
+            to: to.id,
+            mode,
+            date,
+            departure: next,
+            leg,
+            trainFallback: !selected && initial === 'train' && mode === 'walk',
+          }
         : undefined,
     )
     if (prev && !leg) missing++

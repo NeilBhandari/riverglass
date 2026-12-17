@@ -1,5 +1,6 @@
 import { gunzipSync, strFromU8 } from 'fflate'
 import type { Point, Place, Building } from './geo.ts'
+import { additions } from './venues.ts'
 import type { RegionalIndex } from './regionalRouting.ts'
 
 declare const __CITY_PACK__: string | null
@@ -32,7 +33,8 @@ export const cityPlaces: Place[] =
     site: '',
     point: [x, y] as Point,
   })) ?? []
-const outerIds = new Set(cityPlaces.map((p) => p.id))
+export const guideAdditions = citywide ? additions : []
+const outerIds = new Set([...cityPlaces, ...guideAdditions].map((p) => p.id))
 export const regionalPair = (from?: string, to?: string) =>
   !!from && !!to && (outerIds.has(from) || outerIds.has(to))
 export const cityFiles = (globalThis as { riverglassCity?: Record<string, string> }).riverglassCity
@@ -64,7 +66,7 @@ export function exportCity() {
   return {
     ...citywide,
     routing: net,
-    places: cityPlaces.filter((p) => !p.id.startsWith('station/')),
+    places: [...cityPlaces.filter((p) => !p.id.startsWith('station/')), ...guideAdditions],
     files: Object.fromEntries(
       files.map((file) => [
         file,

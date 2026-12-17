@@ -11,6 +11,8 @@ const cache = new Map<number, Row>()
 
 import type { Mode, Walk } from './walkEngine.ts'
 import { decode } from './walkRow.ts'
+// This synchronous fixture has no rail timetable.
+export const trainUnavailable = (_from: string, _to: string, _date: string, _departure: number) => false
 export function walkingLeg(
   from?: string,
   to?: string,

@@ -1,5 +1,6 @@
 import { gunzipSync, strFromU8 } from 'fflate'
 import { citywide, readCity } from './cityData.ts'
+import { byId } from './venues.ts'
 import type { Item } from './discovery.ts'
 import areas from './data/areas.json' with { type: 'json' }
 import { neighborhoods } from '../shared/areas.ts'
@@ -8,7 +9,10 @@ type Detail = [string, string, string, string]
 let records: Record<string, Detail> = {}
 let read: Promise<boolean> | undefined
 let keywords = new Map<string, string>()
-export const guideText = (id: string) => keywords.get(id) ?? ''
+const addedText = new Map(
+  [...byId].map(([id, v]) => [id, [v.area, v.address, v.keywords, v.related].join(' ').toLowerCase()]),
+)
+export const guideText = (id: string) => keywords.get(id) ?? addedText.get(id) ?? ''
 export function installGuide(raw: Uint8Array) {
   const table = JSON.parse(strFromU8(gunzipSync(raw)))
   if (
@@ -46,10 +50,10 @@ export function loadGuide() {
     }))
 }
 export const note = (i: Item) => records[i.id]
-export const areaOf = (i: Item) => note(i)?.[0] || ''
+export const areaOf = (i: Item) => note(i)?.[0] || byId.get(i.id)?.area || ''
 export const typeOf = (i: Item) => note(i)?.[1] || i.kind
 export const cuisine = (i: Item) => note(i)?.[2] || ''
-export const street = (i: Item) => note(i)?.[3] || i.building?.address || ''
+export const street = (i: Item) => note(i)?.[3] || byId.get(i.id)?.address || i.building?.address || ''
 export const foodTypes = new Set([
   'cafe',
   'restaurant',
@@ -63,6 +67,8 @@ export const foodTypes = new Set([
 ])
 export const treats = new Set(['cafe', 'bakery', 'ice_cream', 'coffee'])
 const experiences = new Set([
+  'shelter_activity',
+  'stationery_shop',
   'theatre',
   'cinema',
   'dance',

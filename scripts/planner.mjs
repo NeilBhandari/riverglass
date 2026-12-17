@@ -193,6 +193,7 @@ try {
         days.some((s) => s.includes('Tree House')) && days.some((s) => s.includes('The Catcade')),
       )
       assert.ok(days.every((s) => !s.includes('verified matches for cat lovers')))
+      assert.ok(days.some((s) => s.includes('ScratchPad Chicago') && s.includes('11 min walk')))
       await click(page, 'Follow route')
       await page.getByLabel('Jump along route').first().waitFor()
     }

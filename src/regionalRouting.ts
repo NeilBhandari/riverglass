@@ -1,5 +1,5 @@
 import type { Point } from './geo.ts'
-import { railRouter } from './railRouting.ts'
+import { railRouter, type Rail } from './railRouting.ts'
 import type { Mode, Walk, Pair } from './walkEngine.ts'
 import { gunzipSync, strFromU8 } from 'fflate'
 
@@ -10,8 +10,14 @@ export type RegionalIndex = {
   access: string
   near: Record<string, string>
   ids: string[]
+  pins?: [id: string, point: Point][]
 }
 type Read = (file: string, signal: AbortSignal) => Promise<Uint8Array>
+
+// Real node numbers index the binary graph. New listings have no such number
+// until the relevant neighborhood is loaded. Keep them distinct from -1 (no route).
+const pinBase = 0x40000000
+const walkRadius = 75
 
 // Decode directly into the worker's typed columns. No JS objects per edge.
 // Each incoming road edge is a different search state for turn restrictions.
@@ -168,11 +174,45 @@ export function network(buffer: Uint8Array, road: boolean) {
       }
     }
   }
-  return { search, anchors, bikes }
+  // Only called for added destinations, never at map startup. Cache per
+  // graph and mode because local tile indices differ from citywide indices.
+  const snaps = new Map<string, number>()
+  function nearest([lon, lat]: Point, mode: Mode) {
+    const key = mode + '|' + lon + '|' + lat
+    const known = snaps.get(key)
+    if (known !== undefined) return known
+    const radius = road ? (mode === 'bike' ? 100 : 140) : walkRadius
+    let best = radius * radius,
+      chosen = -1
+    const rate = mode === 'bike' ? m : 0
+    for (let i = 0; i < n; i++) {
+      const dx = (xy[2 * i] - lon * 1e7) * 0.0083
+      if (Math.abs(dx) > radius) continue
+      const dy = (xy[2 * i + 1] - lat * 1e7) * 0.01111
+      const squared = dx * dx + dy * dy
+      if (squared >= best) continue
+      for (let e = start[i]; e < start[i + 1]; e++) {
+        if (!profile[rate + e]) continue
+        best = squared
+        chosen = i
+        break
+      }
+    }
+    snaps.set(key, chosen)
+    return chosen
+  }
+  return { search, anchors, bikes, nearest }
 }
 
 export function regionalRouter(index: RegionalIndex, read: Read) {
   const pos = new Map(index.ids.map((id, i) => [id, i]))
+  const pins = index.pins ?? []
+  const base = index.ids.length
+  pins.forEach(([id], i) => pos.set(id, base + i))
+  function endpoint(graph: ReturnType<typeof network>, id: number, local?: number) {
+    if (id >= pinBase) return graph.nearest(pins[id - pinBase][1], 'walk')
+    return local === undefined ? id : graph.anchors[local]
+  }
   let motor: ReturnType<typeof network> | undefined
   let foot: ReturnType<typeof network> | undefined
   type Access = { anchors: number[]; stations: number[]; points: Point[] }
@@ -193,22 +233,23 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
       const file = index.near[cx + '_' + cy]
       const dx = 5400 - Math.abs(x + a - 4800 * cx),
         dy = 5400 - Math.abs(y + b - 4800 * cy)
-      if (file && Math.abs(a - x) < dx - 2 && Math.abs(b - y) < dy - 2) {
+      const margin = (Number(u >= pinBase) + Number(v >= pinBase)) * walkRadius
+      if (file && Math.abs(a - x) < dx - 2 - 2 * margin && Math.abs(b - y) < dy - 2 - 2 * margin) {
         let part = shards.get(file)
         if (!part) {
           part = network(gunzipSync(await read(file, signal)), false)
           if (shards.size >= 3) shards.delete(shards.keys().next().value!)
           shards.set(file, part)
         }
-        // Allow for rounding of the metre coordinates in the directory.
-        const limit = Math.min(Math.hypot(dx, b - y), Math.hypot(dy, a - x)) - 3
-        const leg = part.search(part.anchors[i], part.anchors[j], 'walk', limit)
+        // Account for both rounding and possible offsets from new street pins.
+        const limit = Math.min(Math.hypot(dx, b - y), Math.hypot(dy, a - x)) - 3 - margin
+        const leg = part.search(endpoint(part, u, i), endpoint(part, v, j), 'walk', limit)
         if (leg) return leg
       }
       foot = network(gunzipSync(await read(index.walk, signal)), false)
       shards.clear()
     }
-    return foot.search(u, v, 'walk')
+    return foot.search(endpoint(foot, u), endpoint(foot, v), 'walk')
   }
   let rail: ReturnType<typeof railRouter> | undefined
   return async function route(
@@ -221,14 +262,33 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
     if (mode === 'drive' || mode === 'bike') {
       motor ??= network(gunzipSync(await read(index.road, signal)), true)
       const table = mode === 'drive' ? motor.anchors : motor.bikes
-      return motor.search(table[a], table[b], mode)
+      const node = (i: number) => (i < base ? table[i] : motor!.nearest(pins[i - base][1], mode))
+      return motor.search(node(a), node(b), mode)
     }
     if (mode === 'train' && !rail) {
-      rail = railRouter(JSON.parse(strFromU8(gunzipSync(await read(index.rail, signal)))), shortWalk)
+      const data = JSON.parse(strFromU8(gunzipSync(await read(index.rail, signal)))) as Rail
+      // Initial lower bounds only. The timetable solver verifies every access
+      // and exit walk against real streets before accepting a train.
+      pins.forEach(([, [x, y]], i) => {
+        const nearby: [number, number][] = []
+        data.stations.forEach(([, lon, lat], id) => {
+          const d = Math.hypot((x - lon) * 83000, (y - lat) * 111100)
+          const seconds = Math.floor(Math.max(0, d - walkRadius) / 1.32)
+          if (seconds <= 1140) nearby.push([id, seconds])
+        })
+        for (const table of data.access) table[base + i] = nearby
+      })
+      rail = railRouter(data, shortWalk)
     }
     if (!access) {
       access = JSON.parse(strFromU8(gunzipSync(await read(index.access, signal)))) as Access
       ;[...access.anchors, ...access.stations].forEach((id, i) => positions.set(id, i))
+      // Append after the station rows to preserve all packed anchor indices.
+      for (const [i, [, [lon, lat]]] of pins.entries()) {
+        positions.set(pinBase + i, access.points.length)
+        access.anchors[base + i] = pinBase + i
+        access.points.push([(lon + 87.62595) * 83000, (lat - 41.88895) * 111100])
+      }
     }
     const u = access.anchors[a],
       v = access.anchors[b]

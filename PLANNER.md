@@ -2,11 +2,15 @@
 
 Try “I want a trip for cat lovers.” With **Use AI** enabled, the planner can turn a theme into up to six related search phrases. Riverglass checks those ideas against the Chicago guide on your device. It looks for a different strong match each day and groups nearby activities around it. If the AI is offline, the planner can still search for words you used and ask for ideas when it needs more detail.
 
+A day in Lake View could start at The Catcade and continue to [ScratchPad Chicago](https://scratchpadchicago.com/) for cat-themed stationery. [Reading Buddies at Anti-Cruelty](https://anticruelty.org/reading-buddy) in River North is another option for groups of up to three. Cat reading spaces depend on availability. These are hand-checked listings in the citywide edition. The planner does not search the web during your conversation. The map places each listing near its visitor address. Check the actual entrance before you arrive.
+
 For cat lovers, see [Tree House Cat Café](https://treehouseanimals.org/cafe/), [The Catcade](https://www.thecatcade.org/) and [Lincoln Park Zoo’s Pepper Family Wildlife Center](https://www.lpzoo.org/exhibits/pepper-family-wildlife-center/). Check dates, age limits and reservation requirements with each venue. Riverglass does not make reservations.
 
 Try “Three days of Mexican food in Pilsen and jazz” or “A relaxed family museum day.” Riverglass keeps recognizable neighborhood, cuisine and activity preferences alongside broad interests. When building days, it favors nearby stops, considers pace and exclusions, and gives music venues an estimated evening slot. Check showtimes and hours directly. The app can miss themes and open venues when the map lacks detail. Each area filter can refer to a community boundary or a smaller named district around a center.
 
 To change a single meal, try “Replace lunch on day 2 with a Mexican restaurant in Pilsen.” You can compare suggestions before applying the change. Venue matching stays on the device with or without cloud assistance. A guide entry does not establish allergy safety, accessibility or availability.
+
+For public transit trips without a suitable train, the planner checks for a walking route. It suggests walks of up to 10 minutes for short walks, 40 minutes for moderate or flexible walks, and 60 minutes for long walks. A mode you select for a specific leg takes priority.
 
 Select **Plan my trip** from the skyline or the sparkle button on the map. Try “We have three days for two, $800 excluding flights, and love jazz and architecture.” Follow up in your own words or choose a suggestion. Give an arrival date or choose flexible dates. A date range includes both endpoints. The group budget defaults to USD unless you specify another supported currency.
 

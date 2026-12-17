@@ -5,6 +5,7 @@ import { decode } from '../worker/ai.ts'
 import { interpret, mergeTrip } from '../src/preferences.ts'
 import { installGuide } from '../src/guide.ts'
 import { themeMatcher, eligible } from '../src/theme.ts'
+import { additions } from '../src/venues.ts'
 import city from '../src/data/citywide.json' with { type: 'json' }
 import core from '../src/data/chicago.json' with { type: 'json' }
 import { validTrip } from '../shared/profile.ts'
@@ -75,6 +76,17 @@ test('cat experiences have priority over animal names on unrelated businesses, i
   assert.equal(eligible(tree, { travelers: 2 }, 3), true)
   assert.equal(themeMatcher({ theme: 'cats', avoid: 'zoos' })(getItem('relation/5328430')), 0)
   assert.equal(interpret("I don't want cats", 'intro').change.theme, undefined)
+})
+test('supplemental listings use visitor constraints and evidence for different interests', () => {
+  const [paper, reading] = additions.map((place) => ({ ...place, place, kind: place.type }))
+  const cats = themeMatcher({ theme: 'cat lovers' })
+  assert.ok(cats(paper) && cats(reading))
+  assert.ok(themeMatcher({ theme: 'stationery lovers' })(paper) > cats(paper))
+  assert.ok(themeMatcher({ theme: 'book lovers' })(reading) > cats(reading))
+  assert.equal(eligible(reading, { travelers: 4 }), false)
+  assert.equal(eligible(paper, {}, 2), false)
+  assert.equal(eligible(paper, {}, 6), true)
+  assert.equal(themeMatcher({ theme: 'cat lovers', avoid: 'shelters' })(reading), 0)
 })
 test('a request for clarification does not disable the next AI answer', async () => {
   let now = 0,

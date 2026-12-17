@@ -7,15 +7,16 @@ import { overviewAssets, packSurfaces } from '../scripts/overview-assets.mjs'
 import { unpackSurfaces } from '../src/district.ts'
 import region from '../src/data/citywide.json' with { type: 'json' }
 import streets from '../src/data/streets.json' with { type: 'json' }
+import { additions } from '../src/venues.ts'
 import areas from '../src/data/areas.json' with { type: 'json' }
 
 const raw = (name) => new Uint8Array(readFileSync('public/riverglass-city/' + name))
 const ids = [...Object.keys(streets.anchors), ...region.places.map((p) => p[0])]
 const index = { ...region, ids }
-function fixture() {
+function fixture(pins = []) {
   let bytes = 0
   const files = []
-  const route = regionalRouter(index, async (name) => {
+  const route = regionalRouter({ ...index, pins }, async (name) => {
     const data = raw(name)
     bytes += data.length
     files.push(name)
@@ -28,6 +29,32 @@ function fixture() {
     run: (from, to, mode) => route([from, to, mode, '2026-12-16', 540], signal),
   }
 }
+test('new destinations use nearby streets, local walking tiles and real station access', async () => {
+  const pins = additions.map(({ id, point }) => [id, point])
+  const shop = 'visit/scratchpad-chicago',
+    shelter = 'visit/reading-buddies',
+    cafe = 'way/210326664'
+  assert.ok(!ids.includes(shop) && !ids.includes(shelter))
+  const f = fixture(pins)
+  const walk = await f.run(cafe, shop, 'walk')
+  assert.equal(walk.minutes, 11)
+  assert.ok(walk.meters > 700 && walk.meters < 850)
+  assert.ok(f.files.length === 2 && !f.files.includes(index.walk))
+  const train = await f.run(shop, shelter, 'train')
+  assert.ok(train.rides.length && train.walkMinutes > 0)
+  assert.deepEqual(train.points[0], walk.points.at(-1))
+  assert.ok(!f.files.includes(index.walk) && !f.files.includes(index.road))
+  for (const mode of ['bike', 'drive']) assert.ok((await f.run(shop, shelter, mode)).meters > 5500)
+  // Repeating the same short leg after a cross-city walk must produce the same geometry.
+  await f.run(shelter, shop, 'walk')
+  assert.ok(f.files.includes(index.walk))
+  assert.deepEqual(await f.run(cafe, shop, 'walk'), walk)
+})
+test('a coordinate too far from a street cannot invent a route', async () => {
+  const f = fixture([['visit/lake', [-87.55, 41.94]]])
+  for (const mode of ['walk', 'drive', 'bike', 'train'])
+    assert.equal(await f.run('visit/lake', 'way/210326664', mode), undefined)
+})
 test('every community area has a jump point and the regional directory retains all original IDs', () => {
   assert.equal(Object.keys(areas).length, 77)
   assert.equal(new Set(ids).size, ids.length)

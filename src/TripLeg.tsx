@@ -90,6 +90,9 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
           <ChevronDown size={13} />
         </button>
       </div>
+      {connection.trainFallback && !expanded && (
+        <div className="travel-note">No suitable train. Showing a walk.</div>
+      )}
       {expanded && (
         <div
           className="travel-choices"

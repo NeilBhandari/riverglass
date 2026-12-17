@@ -1,4 +1,4 @@
-import { citywide, cityPlaces, cityBuilding } from './cityData.ts'
+import { citywide, cityPlaces, cityBuilding, guideAdditions } from './cityData.ts'
 import directory from './data/neighborhoods.json' with { type: 'json' }
 import data from './data/chicago.json' with { type: 'json' }
 import { projection, type City, type Point, type Place, type Building } from './geo.ts'
@@ -36,7 +36,7 @@ if (citywide) {
     citywide.bounds[2] + 0.01,
     citywide.bounds[3] + 0.01,
   ]
-  city.places.push(...cityPlaces)
+  city.places.push(...cityPlaces, ...guideAdditions)
 }
 export const { local, world } = projection(city.origin)
 const downtown = new Map(city.buildings.map((b) => [b.id, b]))

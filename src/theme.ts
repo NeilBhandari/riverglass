@@ -1,3 +1,4 @@
+import { additions } from './venues.ts'
 import type { Trip } from '../shared/profile.ts'
 import type { Item } from './discovery.ts'
 import { areaOf, cuisine, fold, typeOf, foodTypes } from './guide.ts'
@@ -49,6 +50,7 @@ const evidence: Record<string, Fact> = {
     site: 'https://www.lpzoo.org/exhibits/pepper-family-wildlife-center/',
   },
 }
+for (const item of additions) evidence[item.id] = { ...item, label: item.name }
 export function eligible(i: Item, p: Trip, weekday?: number) {
   const info = fact(i)
   if (!info) return true

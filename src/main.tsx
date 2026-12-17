@@ -590,7 +590,9 @@ function App() {
           </p>
         )}
         {!b &&
-          (item.kind === 'park' ? (
+          (item.id.startsWith('visit/') ? (
+            <p>Routes end on a nearby street. Check the entrance on arrival.</p>
+          ) : item.kind === 'park' ? (
             <p>The pin marks a point inside the park. Entrances may vary.</p>
           ) : (
             <p>Map point only. No unique building match.</p>
