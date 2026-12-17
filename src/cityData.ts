@@ -15,10 +15,18 @@ type Region = {
   districts: [string, number]
   routing: Omit<RegionalIndex, 'ids'>
 }
+function decodeCity(raw: string): Region {
+  const data = JSON.parse(strFromU8(gunzipSync(decode64(raw))))
+  if (!data.columns) return data
+  const {
+    columns: [ids, names, types, x, y],
+    ...region
+  } = data
+  region.places = ids.map((id: string, i: number) => [id, names[i], types[i], x[i], y[i]])
+  return region
+}
 export const citywide: Region | undefined =
-  typeof __CITY_PACK__ !== 'undefined' && __CITY_PACK__
-    ? JSON.parse(strFromU8(gunzipSync(decode64(__CITY_PACK__))))
-    : undefined
+  typeof __CITY_PACK__ !== 'undefined' && __CITY_PACK__ ? decodeCity(__CITY_PACK__) : undefined
 function decode64(s: string) {
   const raw = atob(s),
     out = new Uint8Array(raw.length)
@@ -56,7 +64,7 @@ export async function readCity(file: string, signal: AbortSignal) {
 }
 export function exportCity() {
   if (!citywide) return
-  const { rail: _rail, ...net } = citywide.routing
+  const { rail: _rail, bus: _bus, entries: _entries, ...net } = citywide.routing
   const files = [
     citywide.backdrop,
     citywide.guide,

@@ -18,7 +18,8 @@ if (citywide) {
     pins: guideAdditions.map(({ id, point }) => [id, point]),
   }
   for (const item of guideAdditions) regionalIds.add(item.id)
-  for (const f of [r.access, r.rail, r.road, r.walk, ...Object.values(r.near)]) regionFiles.add(f)
+  for (const f of [r.access, r.rail, r.road, r.walk, r.bus, r.entries, ...Object.values(r.near)])
+    if (f) regionFiles.add(f)
 }
 export const coreIds = new Set(index.ids)
 export const routedIds = [...new Set([...index.ids, ...Object.keys(index.anchors), ...regionalIds])]
@@ -64,6 +65,7 @@ function finish(task: Task, result: Result) {
   for (const listen of task.listeners) listen(result)
 }
 async function supply(target: Worker, task: Task, file: string, read: number) {
+  if (citywide && /^bus-\d{1,3}-[a-f0-9]{16}\.bin$/.test(file)) regionFiles.add(file)
   const timeout = new AbortController()
   const timer = setTimeout(() => timeout.abort(), regionFiles.has(file) ? 45000 : 12000)
   const cancel = () => timeout.abort()
@@ -179,7 +181,10 @@ export function walkingLeg(
     (!Object.hasOwn(index.anchors, to) && !regionalIds.has(to) && !extraPlaces.has(to))
   )
     return
-  const pair: Pair = mode === 'train' ? [from, to, mode, date, departure] : [from, to, mode]
+  const pair: Pair =
+    mode === 'train' || mode === 'bus' || mode === 'access'
+      ? [from, to, mode, date, departure]
+      : [from, to, mode]
   const key = pair.join('|')
   if (scope?.results.has(key)) return scope.results.get(key)?.walk
   if (ready.has(key)) {

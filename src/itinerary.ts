@@ -15,7 +15,7 @@ import {
   summary,
 } from './guide.ts'
 import { retiredSites } from './visitor.ts'
-import { venueKey, requestedTags, hasAll } from './venueInfo.ts'
+import { venueKey, requestedTags, hasAll, profileRequirements } from './venueInfo.ts'
 import { travelWindow } from './travel.ts'
 import { cutoff, validTiming, type Timing } from '../shared/timing.ts'
 import { hoursLabel, fit, visitHours, weekday as localWeekday } from './hours.ts'
@@ -32,7 +32,7 @@ import {
   describePlace,
 } from './theme.ts'
 import { centers } from '../shared/areas.ts'
-import { regionalPair, extraPlaces } from './cityData.ts'
+import { regionalPair, extraPlaces, citywide } from './cityData.ts'
 import type { Mode, Walk } from './walkEngine.ts'
 import { after } from '../shared/stay.ts'
 import { validTrip, type Trip } from '../shared/profile.ts'
@@ -70,6 +70,8 @@ export const labels: Record<Mode, string> = {
   walk: 'Walk',
   drive: 'Drive',
   train: 'Train + walk',
+  bus: 'Bus + walk',
+  access: 'Accessible stations',
   bike: 'Bike',
 }
 export type Plan = {
@@ -1073,6 +1075,7 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
       )
         initial = 'train'
     }
+    if (citywide && initial === 'train' && profileRequirements(p.profile).access) initial = 'access'
     const selected = p.days[day]?.modes?.[key]
     let mode = selected ?? initial
     let leg = prev && lookup(from, to.id, mode, date, next)
@@ -1093,6 +1096,12 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
         if (walk && walk.minutes <= limit) {
           mode = 'walk'
           leg = walk
+        }
+      } else if (citywide?.routing?.bus && next < 1440) {
+        const bus = lookup(from, to.id, 'bus', date, next)
+        if (bus && (p.profile.walking !== 'Short walks' || (bus.walkMinutes ?? Infinity) <= limit)) {
+          mode = 'bus'
+          leg = bus
         }
       }
     }

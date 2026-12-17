@@ -158,6 +158,7 @@ python scripts/city_areas.py ../metro ../community.geojson
 python scripts/city_guide.py ../Chicago-region.osm.pbf ../metro ../community.geojson
 python scripts/city_publish.py ../metro ../google_transit.zip
 python scripts/city_background.py ../metro ../Chicago-region.osm.pbf
+python scripts/transit.py ../google_transit.zip ../Chicago-region.osm.pbf
 ```
 
 Rebuild the central and regional schedules from the same GTFS ZIP. The domain check rejects stale content hashes or additional generated city assets. The deployable site needs the four asset directories described in [DEPLOY.md](DEPLOY.md).
@@ -196,6 +197,16 @@ To refresh the train schedule, download the [GTFS ZIP](https://www.transitchicag
 python -m pip install scipy
 python scripts/refresh_rail.py path/to/google_transit.zip
 ```
+
+Then run `python scripts/transit.py path/to/google_transit.zip path/to/Chicago-region.osm.pbf` with the Python osmium package installed. It checks the source hashes and uses the regional station order. Retire only superseded assets listed in the old [transit manifest](src/data/transit.json). The build rejects mismatched bus and train data. Run `npm run test:transit` after the sandbox and city builds.
+
+### CTA buses and station entrances
+
+In the hosted or citywide offline edition, choose **Compare** between stops. Check **Bus + walk** or **Accessible stations** and tap the travel time to use it. The route preview has a second picker for boarding, alighting and mapped entrances. The smaller central offline edition retains the original four modes.
+
+The [bus router](src/busRouting.ts) loads a stop index and searches nearby scheduled lines within 700 m. It tries through buses first, then up to four lines with one change within 180 m. After street routing it checks that the trip still works with 90 seconds to board, 150 seconds for a change and no wait over 40 minutes. It keeps at most four line files in memory. A failed search can miss connections on other lines. No mixed bus and train journey or live vehicle positions are implied.
+
+The [entrance builder](scripts/transit.py) separates 108 CTA accessible stations from individual entrances. It excludes conflicting stair descriptions. Five CTA entrance records and 126 nearby OpenStreetMap nodes tagged for wheelchair use yield candidates at 99 stations. An OSM candidate must be within 100 m and at least 40 m closer to this station than another, with no conflicting CTA entrance within 15 m. The route uses the first candidate, preferring CTA, or explicitly identifies an unknown entrance. Accessibility mode filters boarding, alighting and transfers and excludes mapped stair links on connecting walks. Sidewalks, curb cuts, station interiors and operating elevators remain unverified. See [CTA accessible service](https://www.transitchicago.com/accessibility/accessibleservices/) and [elevator status](https://www.transitchicago.com/alerts/elevators/).
 
 ## Neighborhoods and direct jumps
 

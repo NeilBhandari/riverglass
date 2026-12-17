@@ -24,6 +24,7 @@
     "test:performance": "node --experimental-strip-types scripts/performance.mjs",
     "test:neighborhoods": "node --experimental-strip-types scripts/neighborhoods.mjs",
     "test:transport": "node --experimental-strip-types scripts/transport.mjs",
+    "test:transit": "node --experimental-strip-types scripts/transit.mjs",
     "test:touch": "node --experimental-strip-types scripts/touch.mjs",
     "test:routes": "node --experimental-strip-types scripts/routes.mjs",
     "test:edits": "node --experimental-strip-types scripts/edits.mjs",

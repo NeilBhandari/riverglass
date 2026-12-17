@@ -1,5 +1,6 @@
 import type { Point } from './geo.ts'
-import { railRouter, type Rail } from './railRouting.ts'
+import { railRouter, distance, type Rail, type StationAccess } from './railRouting.ts'
+import { busRouter } from './busRouting.ts'
 import type { Mode, Walk, Pair } from './walkEngine.ts'
 import { gunzipSync, strFromU8 } from 'fflate'
 
@@ -7,6 +8,8 @@ export type RegionalIndex = {
   walk: string
   road: string
   rail: string
+  bus?: string
+  entries?: string
   access: string
   near: Record<string, string>
   ids: string[]
@@ -17,6 +20,7 @@ type Read = (file: string, signal: AbortSignal) => Promise<Uint8Array>
 // Real node numbers index the binary graph. New listings have no such number
 // until the relevant neighborhood is loaded. Keep them distinct from -1 (no route).
 const pinBase = 0x40000000
+const transitBase = 0x60000000
 const walkRadius = 75
 
 // Decode directly into the worker's typed columns. No JS objects per edge.
@@ -94,7 +98,13 @@ export function network(buffer: Uint8Array, road: boolean) {
     }
     copy(i, size--)
   }
-  function search(first: number, last: number, mode: Mode, limit = Infinity): Walk | undefined {
+  function search(
+    first: number,
+    last: number,
+    mode: Mode,
+    limit = Infinity,
+    avoidSteps = false,
+  ): Walk | undefined {
     if (first < 0 || last < 0 || first >= n || last >= n) return
     if (first === last) return { minutes: 0, meters: 0, points: [point(first)] }
     const bike = mode === 'bike',
@@ -113,6 +123,7 @@ export function network(buffer: Uint8Array, road: boolean) {
       if (base >= limit) continue
       if (u === last) {
         const points = [point(last)]
+        let steps = false
         let meters = 0,
           seconds = 0
         for (let k = id; k !== (road ? -1 : first);) {
@@ -121,6 +132,7 @@ export function network(buffer: Uint8Array, road: boolean) {
             a = road ? src[k] : e >>> 1
           const length = distance(v, a)
           meters += length
+          if (!road && e & 1) steps = true
           seconds += road
             ? (length * 3.6) / profile[k + rate] + (flags[v] >>> 7) * (bike ? 9 : 13)
             : length / (e & 1 ? 0.8 : 1.32) + (flags[v] >>> 7) * 9
@@ -129,7 +141,8 @@ export function network(buffer: Uint8Array, road: boolean) {
         }
         points.reverse()
         const moving = Math.max(1, Math.ceil(seconds / 60))
-        if (!road) return { meters: Math.round(meters), minutes: moving, points }
+        if (!road)
+          return { meters: Math.round(meters), minutes: moving, points, ...(steps && { steps }) }
         return {
           mode,
           points,
@@ -145,7 +158,7 @@ export function network(buffer: Uint8Array, road: boolean) {
       for (let e = start[u]; e < start[u + 1]; e++) {
         const v = dest[e],
           speed = profile[e + rate]
-        if (!speed) continue
+        if (!speed || (avoidSteps && !road && speed === 165)) continue
         if (road && id >= 0) {
           if (src[id] === v) continue
           if (
@@ -177,6 +190,18 @@ export function network(buffer: Uint8Array, road: boolean) {
   // Only called for added destinations, never at map startup. Cache per
   // graph and mode because local tile indices differ from citywide indices.
   const snaps = new Map<string, number>()
+  // An elevator or a door can sit on a tiny isolated platform component.
+  // Snap transit pins to a nearby connected sidewalk, within the normal cap.
+  function connected(i: number) {
+    const seen = new Set([i])
+    for (const v of seen) {
+      for (let j = start[v]; j < start[v + 1]; j++) {
+        if (profile[j] && profile[j] !== 165) seen.add(dest[j])
+        if (seen.size >= 20) return true
+      }
+    }
+    return false
+  }
   function nearest([lon, lat]: Point, mode: Mode) {
     const key = mode + '|' + lon + '|' + lat
     const known = snaps.get(key)
@@ -191,8 +216,9 @@ export function network(buffer: Uint8Array, road: boolean) {
       const dy = (xy[2 * i + 1] - lat * 1e7) * 0.01111
       const squared = dx * dx + dy * dy
       if (squared >= best) continue
+      if (!road && mode === 'access' && !connected(i)) continue
       for (let e = start[i]; e < start[i + 1]; e++) {
-        if (!profile[rate + e]) continue
+        if (!profile[rate + e] || (!road && mode === 'access' && profile[e] === 165)) continue
         best = squared
         chosen = i
         break
@@ -209,8 +235,25 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
   const pins = index.pins ?? []
   const base = index.ids.length
   pins.forEach(([id], i) => pos.set(id, base + i))
-  function endpoint(graph: ReturnType<typeof network>, id: number, local?: number) {
-    if (id >= pinBase) return graph.nearest(pins[id - pinBase][1], 'walk')
+  const stops: Point[] = []
+  const byPoint = new Map<string, number>()
+  function stop(point: Point) {
+    const key = point.join(',')
+    const known = byPoint.get(key)
+    if (known !== undefined) return known
+    const id = transitBase + stops.length
+    byPoint.set(key, id)
+    stops.push(point)
+    positions.set(id, access!.points.length)
+    access!.points.push([(point[0] + 87.62595) * 83000, (point[1] - 41.88895) * 111100])
+    return id
+  }
+  function endpoint(graph: ReturnType<typeof network>, id: number, local?: number, avoidSteps = false) {
+    if (id >= pinBase)
+      return graph.nearest(
+        id >= transitBase ? stops[id - transitBase] : pins[id - pinBase][1],
+        avoidSteps ? 'access' : 'walk',
+      )
     return local === undefined ? id : graph.anchors[local]
   }
   let motor: ReturnType<typeof network> | undefined
@@ -219,7 +262,8 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
   let access: Access | undefined
   const shards = new Map<string, ReturnType<typeof network>>()
   const positions = new Map<number, number>()
-  async function shortWalk(u: number, v: number, signal: AbortSignal) {
+  async function shortWalk(u: number, v: number, signal: AbortSignal, avoidSteps = false) {
+    signal.throwIfAborted()
     if (u < 0 || v < 0) return
     if (!foot) {
       const i = positions.get(u)!,
@@ -243,15 +287,47 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
         }
         // Account for both rounding and possible offsets from new street pins.
         const limit = Math.min(Math.hypot(dx, b - y), Math.hypot(dy, a - x)) - 3 - margin
-        const leg = part.search(endpoint(part, u, i), endpoint(part, v, j), 'walk', limit)
-        if (leg) return leg
+        const leg = part.search(
+          endpoint(part, u, i, avoidSteps),
+          endpoint(part, v, j, avoidSteps),
+          'walk',
+          limit,
+          avoidSteps,
+        )
+        if (leg || u >= transitBase || v >= transitBase) return leg
       }
       foot = network(gunzipSync(await read(index.walk, signal)), false)
       shards.clear()
     }
-    return foot.search(endpoint(foot, u), endpoint(foot, v), 'walk')
+    return foot.search(
+      endpoint(foot, u, undefined, avoidSteps),
+      endpoint(foot, v, undefined, avoidSteps),
+      'walk',
+      Infinity,
+      avoidSteps,
+    )
+  }
+  async function transferWalk(u: number, v: number, signal: AbortSignal, avoidSteps = true) {
+    const leg = await shortWalk(u, v, signal, avoidSteps)
+    if (!leg) return
+    let extra = 0
+    if (u >= transitBase) {
+      const p = stops[u - transitBase]
+      extra += distance(p, leg.points[0])
+      leg.points.unshift(p)
+    }
+    if (v >= transitBase) {
+      const p = stops[v - transitBase]
+      extra += distance(p, leg.points.at(-1)!)
+      leg.points.push(p)
+    }
+    leg.minutes += Math.ceil(extra / 79.2)
+    leg.meters += Math.round(extra)
+    return leg
   }
   let rail: ReturnType<typeof railRouter> | undefined
+  let accessible: ReturnType<typeof railRouter> | undefined
+  let bus: ReturnType<typeof busRouter> | undefined
   let stationData: Rail | undefined
   let indexed = pins.length,
     accessCount = 0,
@@ -260,6 +336,7 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
     [from, to, mode = 'walk', date = '', departure = 540]: Pair,
     signal: AbortSignal,
   ) {
+    signal.throwIfAborted()
     while (indexed < pins.length) {
       pos.set(pins[indexed][0], base + indexed)
       indexed++
@@ -273,7 +350,7 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
       const node = (i: number) => (i < base ? table[i] : motor!.nearest(pins[i - base][1], mode))
       return motor.search(node(a), node(b), mode)
     }
-    if (mode === 'train') {
+    if (mode === 'train' || mode === 'access') {
       const data = (stationData ??= JSON.parse(
         strFromU8(gunzipSync(await read(index.rail, signal))),
       ) as Rail)
@@ -289,7 +366,13 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
         })
         for (const table of data.access) table[base + i] = nearby
       }
-      rail ??= railRouter(data, shortWalk)
+      if (mode === 'access') {
+        if (!index.entries) return
+        accessible ??= railRouter(data, transferWalk, {
+          entries: JSON.parse(strFromU8(gunzipSync(await read(index.entries, signal)))) as StationAccess,
+          pin: stop,
+        })
+      } else rail ??= railRouter(data, shortWalk)
     }
     if (!access) {
       access = JSON.parse(strFromU8(gunzipSync(await read(index.access, signal)))) as Access
@@ -307,6 +390,16 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
       v = access.anchors[b]
     if (u < 0 || v < 0) return
     if (mode === 'walk') return shortWalk(u, v, signal)
+    if (mode === 'access') return accessible!(a, b, u, v, date, departure, signal)
+    if (mode === 'bus') {
+      if (!index.bus) return
+      bus ??= busRouter(index.bus, read, stop, (x, y, s) => transferWalk(x, y, s, false))
+      const point = (id: number): Point => {
+        const [x, y] = access!.points[positions.get(id)!]
+        return [x / 83000 - 87.62595, y / 111100 + 41.88895]
+      }
+      return bus(u, v, point(u), point(v), date, departure, signal)
+    }
     return rail!(a, b, u, v, date, departure, signal)
   }
 }

@@ -93,6 +93,10 @@ To change a single meal, try “Replace lunch on day 2 with a Mexican restaurant
 
 For public transit trips without a suitable train, the planner checks for a walking route. It suggests walks of up to 10 minutes for short walks, 40 minutes for moderate or flexible walks, and 60 minutes for long walks. A mode you select for a specific leg takes priority.
 
+For longer citywide trips without a suitable train the planner also checks buses. **Compare → Bus + walk** runs the same search for a single leg. Tap the time to use the route. The itinerary shows stops, directions, time between rides and a first-boarding fare. This estimate stays separate from your daily allowance.
+
+**Compare → Accessible stations** filters rail boarding, changes and exits by CTA station status. A wheelchair or step-free preference applies this filter to automatic train choices. The route can include an entrance from CTA, a nearby wheelchair-tagged OpenStreetMap entrance or a station with no entrance details. Verify local conditions and elevator availability. Bus walks can include stairs and flag them when mapped.
+
 Select **Plan my trip** from the skyline or the sparkle button on the map. Try “We have three days for two, $800 excluding flights, and love jazz and architecture.” Follow up in your own words or choose a suggestion. Give an arrival date or choose flexible dates. A date range includes both endpoints. The group budget defaults to USD unless you specify another supported currency.
 
 Keep exploring while you talk. Change the time, drag the city or switch views. Picking a building minimizes the chat so its details can open. **Resume trip** returns to the same answers. Use the checklist to review the trip at any time, choose a row to correct it or undo the last answer. Accepted answers and confirmed edits autosave in this browser. Unsent messages, chat history and proposed edits stay out of the saved copy. **Start over → Clear trip** removes the current plan and its saved copy. Keep private data off shared devices.

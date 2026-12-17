@@ -17,7 +17,7 @@ export type WalkIndex = {
   sha256: string
   coreSha256: string
 }
-export type Mode = 'walk' | 'drive' | 'bike' | 'train'
+export type Mode = 'walk' | 'drive' | 'bike' | 'train' | 'bus' | 'access'
 export type RideStep = {
   board: string
   alight: string
@@ -27,6 +27,8 @@ export type RideStep = {
   from: string
   to: string
   approach: string
+  entry?: string
+  exit?: string
 }
 export type Walk = {
   minutes: number
@@ -38,6 +40,8 @@ export type Walk = {
   service?: string
   rides?: RideStep[]
   exitMinutes?: number
+  steps?: boolean
+  waypoints?: {label:string;index:number}[]
 }
 export type Pair = [string, string, Mode?, string?, number?]
 type Row = ([number, number, string] | null)[]
@@ -282,6 +286,7 @@ export function walkEngine(index: WalkIndex, read: Read) {
   ) {
     signal.throwIfAborted()
     if (from === to) return zeroWalk
+    if (mode === 'bus' || mode === 'access') return regional?.([from,to,mode,date,departure],signal)
     if (regional && (!positions.has(from) || !positions.has(to)))
       return regional([from, to, mode, date, departure], signal)
     if (mode !== 'walk') {

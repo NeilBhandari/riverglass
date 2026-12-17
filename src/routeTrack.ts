@@ -15,6 +15,7 @@ export type RouteLeg = {
   length: number
   connected: boolean
   mode?: Mode
+  waypoints?: { label: string; fraction: number }[]
 }
 export type Jump = { index: number; fraction: number }
 export type Trace = (point?: Point, ahead?: Point, snap?: boolean) => void
@@ -58,6 +59,12 @@ export function routeTrack(day: DayWalk) {
       meters: walk.meters,
       minutes: walk.minutes,
       mode: walk.mode,
+      ...(walk.waypoints && {
+        waypoints: walk.waypoints.map(({ label, index }) => ({
+          label,
+          fraction: offsets[index] / length,
+        })),
+      }),
     })
     connected = true
   }

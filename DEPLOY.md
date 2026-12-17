@@ -8,6 +8,8 @@ Refresh the [CTA timetable](https://www.transitchicago.com/developers/gtfs/) usi
 
 ## Planned address on Cloudflare Free
 
+Keep the bus stop index, all individual bus schedules and the entrance file in `riverglass-city/`. Use the exact files named by the current [transit manifest](src/data/transit.json). After the sandbox and city builds run `npm run test:transit` to check deferred reads, recovery, saved modes and direct jumps.
+
 If the portfolio sets a content security policy, include `https://api.weather.gov` in the existing `connect-src` directive alongside `'self'`. The Weather button calls the fixed Chicago forecast directly. Check the [forecast point](https://api.weather.gov/points/41.8781,-87.6298) before release and compare its hourly URL with [forecast.ts](src/forecast.ts). The local domain test simulates a weather outage and verifies that editing and route playback still work. No new Worker route or paid service is needed.
 
 The target is `https://neilbhandari.net/riverglass`. Keep the portfolio and Riverglass on the same hostname. The following is a deployment plan. No command in the domain build changes DNS or uploads anything.

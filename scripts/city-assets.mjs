@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import manifest from '../src/data/citywide.json' with { type: 'json' }
+import transit from '../src/data/transit.json' with { type: 'json' }
 
 export function centralHours(walk) {
   const records = JSON.parse(
@@ -35,11 +36,14 @@ export function cityAssets(walk) {
     createHash('sha256').update(ids.join('\n')).digest('hex') !== manifest.anchorHash
   )
     throw Error('City networks must match the central endpoints')
-  const routing = { near, access, road, rail, walk: foot }
+  if (transit.rail !== rail || transit.feed !== manifest.feed || transit.pbf !== manifest.pbf)
+    throw Error('Rebuild bus and station data with scripts/transit.py')
+  const routing = { near, access, road, rail, walk: foot, bus: transit.bus, entries: transit.entries }
   const raw = JSON.stringify({
     backdrop: manifest.backdrop,
     sections,
-    places,
+    // Keep similar values together for gzip without rounding coordinates.
+    columns: places[0].map((_, i) => places.map((row) => row[i])),
     guide: manifest.guide,
     bounds,
     buildings,
@@ -52,6 +56,9 @@ export function cityAssets(walk) {
 
 export function cityFiles() {
   return [
+    transit.bus,
+    transit.entries,
+    ...transit.routes,
     manifest.backdrop,
     manifest.guide,
     manifest.walk,

@@ -82,6 +82,29 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
           ))}
         </select>
       </label>
+      {leg.waypoints?.length ? (
+        <label className="route-picker">
+          <span>
+            {leg.waypoints.find((w) => w.fraction === fraction)?.label ??
+              (leg.mode === 'bus' ? 'Jump to a bus stop' : 'Jump to a mapped entrance')}
+          </span>
+          <ChevronDown size={15} />
+          <select
+            aria-label="Jump to a transit stop"
+            value={leg.waypoints.findIndex((w) => w.fraction === fraction)}
+            onChange={(e) => seek({ index, fraction: leg.waypoints![Number(e.target.value)].fraction })}
+          >
+            <option value="-1" disabled>
+              Choose a stop
+            </option>
+            {leg.waypoints.map((w, i) => (
+              <option key={i} value={i}>
+                {w.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <div className="route-scrub">
         <button
           className="route-toggle"
@@ -110,7 +133,11 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
         <button onClick={() => seek({ index, fraction: 0 })}>Start</button>
         <span>
           {distance(leg.meters)} · ~{leg.minutes} min{' '}
-          {leg.mode === 'train' ? 'train + walk' : (leg.mode ?? 'walk')}
+          {leg.mode === 'train' || leg.mode === 'access'
+            ? 'train + walk'
+            : leg.mode === 'bus'
+              ? 'bus + walk'
+              : (leg.mode ?? 'walk')}
         </span>
         <button onClick={() => seek({ index, fraction: 1 })}>End</button>
       </div>

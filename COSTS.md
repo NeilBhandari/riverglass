@@ -4,6 +4,8 @@ Checked December 16, 2026. This build runs locally with no remote service calls 
 
 ## Day planning
 
+CTA trips use bundled timetable data and a local routing worker. They need no transit API key or metered directions service. The [full Ventra fare](https://www.transitchicago.com/fares/) shown for a first boarding is a travel expense estimate. Transfers, passes and discounts can change what a rider pays.
+
 The [National Weather Service](https://www.weather.gov/documentation/services-web-api) provides open forecast data with rate limits. Opening Weather on an eligible day uses a direct request with no account or billing setup. An outage leaves the indoor guide available. The [CTA timetable](https://www.transitchicago.com/developers/gtfs/) is a bundled snapshot. Weather checks, meal suggestions and departure comparisons consume no AI quota.
 
 ## Hotel decision

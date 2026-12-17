@@ -22,8 +22,8 @@ type Ride = {
   parts: number[]
 }
 const weekday = (date: string) => new Date(date + 'T12:00Z').getUTCDay()
-const distance = (a: Point, b: Point) => Math.hypot((a[0] - b[0]) * 83000, (a[1] - b[1]) * 111100)
-const clock = (seconds: number) => {
+export const distance = (a: Point, b: Point) => Math.hypot((a[0] - b[0]) * 83000, (a[1] - b[1]) * 111100)
+export const clock = (seconds: number) => {
   const t = Math.floor(seconds / 60),
     h = Math.floor(t / 60) % 24
   return (
@@ -36,16 +36,65 @@ const clock = (seconds: number) => {
 }
 const mins = (seconds: number) => Math.ceil(seconds / 60)
 
+export function serviceDays(table: Record<string, string[]>, date: string) {
+  const dates = Object.keys(table).sort()
+  const sample = !Object.hasOwn(table, date)
+  const dow = date ? weekday(date) : 3
+  const day = sample
+    ? (dates.filter((d) => weekday(d) === dow).at(-3) ?? dates.find((d) => weekday(d) === dow))
+    : date
+  if (!day) return
+  const previous = new Date(Date.parse(day) - 86400000).toISOString().slice(0, 10)
+  const calendar = [new Set(table[day]), new Set(table[previous] ?? [])]
+  const service = sample
+    ? 'Sample ' +
+      ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dow] +
+      ' schedule'
+    : 'Scheduled · ' +
+      new Date(day + 'T12:00Z').toLocaleDateString('en-US', {
+        timeZone: 'UTC',
+        month: 'short',
+        day: 'numeric',
+      })
+  return { calendar, service }
+}
+
+export type Entrance = [lon: number, lat: number, ctaName: string, id: number]
+export type StationAccess = (Entrance[] | null)[]
+
 export function railRouter(
   data: Rail,
   street: (u: number, v: number, signal: AbortSignal) => Promise<Walk | undefined>,
+  accessible?: { entries: StationAccess; pin: (point: Point) => number },
 ) {
-  const dates = Object.keys(data.dates).sort()
   const at = data.stations.map(() => [] as { run: Service; offset: number }[])
   for (const run of data.departures)
     run[1].forEach(([id], offset) => at[data.shapes[id][0]].push({ run, offset }))
   const station = (n: number): Point => [data.stations[n][1], data.stations[n][2]]
   const name = (n: number) => data.stations[n][0].split(' (')[0]
+  const entrance = (id: number) => accessible?.entries[id]?.[0]
+  function node(id: number) {
+    const entry = entrance(id)
+    return entry ? accessible!.pin([entry[0], entry[1]]) : data.nodes[id]
+  }
+  function describe(id: number) {
+    if (!accessible) return
+    const e = entrance(id)
+    if (!e) return name(id) + ' · CTA accessible station, entrance unknown'
+    if (e[2]) return e[2] + ' · CTA entrance #' + e[3]
+    const p = station(id)
+    const angle = Math.atan2((e[0] - p[0]) * 83000, (e[1] - p[1]) * 111100)
+    const direction = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][
+      (Math.round((angle * 4) / Math.PI) + 8) % 8
+    ]
+    const meters = Math.round(distance(p, [e[0], e[1]]))
+    return (
+      name(id) +
+      ' · ' +
+      (meters < 10 ? 'near station pin' : meters + ' m ' + direction + ' of station pin') +
+      ' · OpenStreetMap wheelchair tag, verify entrance'
+    )
+  }
   return async function route(
     a: number,
     b: number,
@@ -59,17 +108,14 @@ export function railRouter(
       return
     // Undated plans use an ordinary midweek schedule. Outside the feed,
     // use a matching sample weekday and explicitly label it in the result.
-    const sample = !Object.hasOwn(data.dates, date)
-    const dow = date ? weekday(date) : 3
-    const day = sample
-      ? (dates.filter((d) => weekday(d) === dow).at(-3) ?? dates.find((d) => weekday(d) === dow))
-      : date
-    if (!day) return
-    const previous = new Date(Date.parse(day) - 86400000).toISOString().slice(0, 10)
-    const calendar = [new Set(data.dates[day]), new Set(data.dates[previous] ?? [])]
+    const days = serviceDays(data.dates, date)
+    if (!days) return
+    const { calendar, service } = days
     const origin = departure * 60
     const access = new Map(data.access[0][a]),
       exit = new Map(data.access[1][b])
+    const allowed = (id: number) => !accessible || !!accessible.entries[id]
+    for (const table of [access, exit]) for (const id of table.keys()) if (!allowed(id)) table.delete(id)
     const connectors = new Map<number, Walk>()
     function rides(start: number, ready: number) {
       const found: Ride[] = []
@@ -94,6 +140,7 @@ export function railRouter(
             const [id, , arrival] = path[i],
               [, end, line] = data.shapes[id]
             parts.push(id)
+            if (!allowed(end)) continue
             found.push({
               start,
               end,
@@ -126,7 +173,7 @@ export function railRouter(
         }
       }
       for (const [start, walk] of access) {
-        for (const ride of rides(start, origin + walk + 120)) {
+        for (const ride of rides(start, origin + walk + (accessible ? 300 : 120))) {
           consider(ride)
           const key = ride.end + '|' + ride.line
           if (ride.arrive < (changes.get(key)?.arrive ?? Infinity)) changes.set(key, ride)
@@ -138,6 +185,7 @@ export function railRouter(
         for (const next of rides(hub, first.arrive + 240))
           if (first.line !== next.line) consider(next, first)
         for (const [near, seconds] of transfers[hub]) {
+          if (!allowed(near)) continue
           if (first.arrive + seconds + 180 >= score) continue
           for (const next of rides(near, first.arrive + seconds + 180))
             if (first.line !== next.line) consider(next, first)
@@ -161,8 +209,8 @@ export function railRouter(
       ] as const) {
         const key = inward ? id : ~id
         if (connectors.has(key)) continue
-        const node = data.nodes[id]
-        const walk = await (inward ? street(from, node, signal) : street(node, to, signal))
+        const endpoint = node(id)
+        const walk = await (inward ? street(from, endpoint, signal) : street(endpoint, to, signal))
         const table = inward ? access : exit
         if (!walk) {
           table.delete(id)
@@ -188,7 +236,7 @@ export function railRouter(
           v = chosen[1].start,
           k = u + '_' + v
         if (!cross.has(k)) {
-          const leg = await street(data.nodes[u], data.nodes[v], signal)
+          const leg = await street(node(u), node(v), signal)
           if (!leg || leg.points.length < 2) {
             transfers[u].delete(v)
             changed = true
@@ -218,11 +266,22 @@ export function railRouter(
     const approach = access.get(first.start)!,
       egress = exit.get(last.end)!
     const points = connectors.get(first.start)!.points.slice()
+    const waypoints: NonNullable<Walk['waypoints']> = []
+    function mark(id: number) {
+      if (entrance(id)) waypoints.push({ label: describe(id)!, index: points.length })
+    }
+    if (entrance(first.start))
+      waypoints.push({ label: describe(first.start)!, index: points.length - 1 })
     const transfer =
       first !== last && first.end !== last.start ? cross.get(first.end + '_' + last.start) : undefined
     const transferMins = transfer ? mins(transfers[first.end].get(last.start)!) : 0
     for (const ride of chosen) {
-      if (ride === last && transfer) points.push(...transfer.points)
+      if (ride === last && transfer) {
+        mark(first.end)
+        points.push(...transfer.points)
+        if (entrance(last.start))
+          waypoints.push({ label: describe(last.start)!, index: points.length - 1 })
+      }
       for (const id of ride.parts) {
         const coords = data.shapes[id][3]
         for (let j = 0; j < coords.length; j += 2) {
@@ -231,6 +290,7 @@ export function railRouter(
         }
       }
     }
+    mark(last.end)
     points.push(...connectors.get(~last.end)!.points)
     let meters = 0
     for (let i = 1; i < points.length; i++) meters += distance(points[i - 1], points[i])
@@ -253,6 +313,8 @@ export function railRouter(
       .join(' · ')
     const wait = first.depart - origin - approach
     const steps = chosen.map((r, i) => ({
+      entry: i && first.end === r.start ? undefined : describe(r.start),
+      exit: r !== last && last.start === r.end ? undefined : describe(r.end),
       board: clock(r.depart),
       alight: clock(r.arrive),
       stops: r.parts.length,
@@ -276,7 +338,8 @@ export function railRouter(
       mins(egress) +
       ' min walk'
     return {
-      mode: 'train',
+      mode: accessible ? 'access' : 'train',
+      ...(waypoints.length && { waypoints }),
       rides: steps,
       exitMinutes: mins(egress),
       minutes: mins(last.arrive + egress - origin),
@@ -284,16 +347,7 @@ export function railRouter(
       points,
       walkMinutes: mins(approach) + mins(egress) + transferMins,
       detail,
-      service: sample
-        ? 'Sample ' +
-          ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dow] +
-          ' schedule'
-        : 'Scheduled · ' +
-          new Date(day + 'T12:00Z').toLocaleDateString('en-US', {
-            timeZone: 'UTC',
-            month: 'short',
-            day: 'numeric',
-          }),
+      service,
     }
   }
 }

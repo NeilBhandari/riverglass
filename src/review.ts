@@ -167,7 +167,7 @@ export function reviewPlan(plan: Plan, day: number, today: ReturnType<typeof sch
   if (unknown)
     add('hours', 'Hours still need checking at ' + unknown + (unknown === 1 ? ' stop.' : ' stops.'))
   if (!p.start || p.start === 'Flexible')
-    add('flexible', 'Set dates to check weekday closures and train schedules.')
+    add('flexible', 'Set dates to check weekday closures and transit schedules.')
   const order = orderStops(plan, day)
   if (order)
     add(
