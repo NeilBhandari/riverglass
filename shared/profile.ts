@@ -1,3 +1,4 @@
+import { validTiming, type Timing } from './timing.ts'
 import { after } from './stay.ts'
 export const askPath = '/api/preferences'
 export const interests = [
@@ -41,6 +42,7 @@ export const topics = [
 ] as const
 export type Topic = (typeof topics)[number]
 export type Trip = {
+  timing?: Timing
   days?: number
   start?: string
   travelers?: number
@@ -69,6 +71,9 @@ export function validTrip(value: unknown): value is Trip {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   for (const [key, v] of Object.entries(value)) {
     switch (key) {
+      case 'timing':
+        if (!validTiming(v)) return false
+        break
       case 'days':
         if (!Number.isSafeInteger(v) || v < 1) return false
         break

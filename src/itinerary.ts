@@ -13,6 +13,10 @@ import {
   typeOf,
   summary,
 } from './guide.ts'
+import { cutoff, timingFor, validTiming, type Timing } from '../shared/timing.ts'
+import { hoursLabel, fit, windows, weekday as localWeekday } from './hours.ts'
+import { orderStops, slotFor, dayTiming, mealTarget } from './optimize.ts'
+import { validAllowances, type Allowances } from './budget.ts'
 import { eligible, themeMatcher, fact, describePlace } from './theme.ts'
 import { centers } from '../shared/areas.ts'
 import { regionalPair } from './cityData.ts'
@@ -31,7 +35,7 @@ export type Activity = PlaceRef & {
   perPerson?: boolean
 }
 export type StayBlock = PlaceRef & { from: number; until: number; rate?: number }
-export type Day = { stops: Activity[]; edited?: boolean; modes?: Record<string, Mode> }
+export type Day = { timing?: Timing; stops: Activity[]; edited?: boolean; modes?: Record<string, Mode> }
 export type Connection = {
   from: string
   to: string
@@ -49,6 +53,7 @@ export const labels: Record<Mode, string> = {
   bike: 'Bike',
 }
 export type Plan = {
+  allowances?: Allowances
   profile: Trip
   staysEdited?: boolean
   title: string
@@ -78,6 +83,7 @@ export function validPlan(value: unknown, pins?: Map<string, string>): value is 
   if (
     (p.staysEdited !== undefined && typeof p.staysEdited !== 'boolean') ||
     !validTrip(p.profile) ||
+    (p.allowances !== undefined && !validAllowances(p.allowances)) ||
     nextTopic(p.profile) !== 'review' ||
     !textOK(p.title) ||
     !rateOK(p.flights) ||
@@ -106,6 +112,7 @@ export function validPlan(value: unknown, pins?: Map<string, string>): value is 
       String(+key) === key &&
       dayOK(+key, count) &&
       Array.isArray(d?.stops) &&
+      (d.timing === undefined || validTiming(d.timing)) &&
       (d.edited === undefined || typeof d.edited === 'boolean') &&
       (d.modes === undefined ||
         (!!d.modes &&
@@ -364,7 +371,13 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
   const kids = interests.includes('Family fun')
   const short = profile.walking === 'Short walks'
   const pace = profile.pace
-  const slots = pace === 'Relaxed' ? 3 : pace === 'Packed' ? 6 : 4
+  const timing = profile.timing ?? timingFor(pace)
+  const deadline = cutoff(timing)
+  const typical = pace === 'Relaxed' ? 3 : pace === 'Packed' ? 6 : 4
+  const slots = Math.min(
+    typical,
+    Math.max(1, Math.floor((deadline - timing.start + timing.buffer) / (65 + timing.buffer))),
+  )
   const remember = (id: string) => used.add(normalized(getItem(id).name))
   for (const [key, old] of Object.entries(previous?.days ?? {})) {
     if (old.edited && +key <= count) {
@@ -431,6 +444,14 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
       }
     })
     .filter((x) => x !== undefined)
+  // Check whole opening intervals before generating the day, including split shifts.
+  const available = (item: Item, day: number | undefined) => {
+    if (!eligible(item, profile, day)) return false
+    const open = windows(item.id, day)
+    if (!open && !fact(item) && deadline - timing.start >= 120) return true
+    const earliest = Math.max(timing.start, fact(item)?.earliest ?? 0)
+    return fit(open, earliest, timeFor(item), deadline) !== undefined
+  }
   // Anchor a day on an explicit request before choosing nearby supporting stops.
   const anchors = scored
     .filter((x) => x.must || x.matchFood || x.tags.length || x.local || x.relevance)
@@ -450,7 +471,14 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
       profile.start && profile.start !== 'Flexible'
         ? new Date(after(profile.start, n - 1) + 'T12:00Z').getUTCDay()
         : undefined
-    const focus = anchors.find((x) => !used.has(x.key) && eligible(x.item, profile, weekday))
+    const eveningAt = (item: Item) =>
+      fit(windows(item.id, weekday), Math.max(timing.start, 1080), timeFor(item), deadline)
+    const focus = anchors.find(
+      (x) =>
+        !used.has(x.key) &&
+        available(x.item, weekday) &&
+        (!x.evening || eveningAt(x.item) !== undefined),
+    )
     if (focus) anchor = focus.item
     // Reserve the strongest available theme match, even if it is tagged as
     // a café. Spread equally strong experiences over the remaining days.
@@ -458,12 +486,15 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
     const highlightSlot = highlight?.evening
       ? slots - 1
       : highlight && isMeal(highlight.item) && !treats.has(highlight.item.kind)
-        ? pace === 'Relaxed'
-          ? 1
-          : 2
+        ? Math.min(slots - 1, pace === 'Relaxed' ? 1 : 2)
         : 0
     const covered = new Set<string>()
-    const nightOut = anchors.some((x) => x.evening && !used.has(x.key))
+    const nightOut =
+      (highlightSlot !== slots - 1 || !highlight || highlight.evening) &&
+      anchors.some(
+        (x) =>
+          x.evening && !used.has(x.key) && available(x.item, weekday) && eveningAt(x.item) !== undefined,
+      )
     for (let i = 0; i < slots; i++) {
       const night = nightOut && i === slots - 1
       const cafe = i === 0 && (foodie || pace === 'Packed') && outings.size < slots - 1
@@ -474,7 +505,13 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
         best = -Infinity
       let reasons: string[] = []
       for (const { item, weight, key, must, evening, tags, matchFood, relevance } of scored) {
-        if (used.has(key) || evening !== night || !eligible(item, profile, weekday)) continue
+        if (
+          used.has(key) ||
+          evening !== night ||
+          !available(item, weekday) ||
+          (night && eveningAt(item) === undefined)
+        )
+          continue
         if (highlight) {
           if (i === highlightSlot) {
             if (item !== highlight.item) continue
@@ -494,7 +531,18 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
         const bonus = (matchFood ? 26000 : 0) + (tags.some((t) => !covered.has(t)) ? 16000 : 0)
         // Prefer related stops nearby. A weak association cannot justify a trip across town.
         const related = relevance && highlight && cost < 4500 ? Math.min(5400, relevance * 1800) : 0
-        const rank = weight + bonus + related - cost * (short ? 3 : 1)
+        const target = Math.max(
+          timing.start + i * Math.min(100, Math.floor((deadline - timing.start) / slots)),
+          night ? 1080 : meal ? 720 : 0,
+        )
+        const open = windows(item.id, weekday)
+        const slot = open ? fit(open, target, timeFor(item), deadline) : undefined
+        const availability = !open
+          ? 0
+          : slot === undefined
+            ? -9000
+            : 220 - Math.min((slot - target) * 10, 2500)
+        const rank = weight + bonus + related + availability - cost * (short ? 3 : 1)
         if (rank > best) {
           best = rank
           reasons = tags
@@ -503,7 +551,11 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
       }
       if (!choice) continue
       for (const t of reasons) covered.add(t)
-      stops.push({ id: choice.id, duration: timeFor(choice), ...(night ? { time: 1140 } : {}) })
+      stops.push({
+        id: choice.id,
+        duration: timeFor(choice),
+        ...(night ? { time: eveningAt(choice) } : {}),
+      })
       remember(choice.id)
       anchor = choice
     }
@@ -569,14 +621,21 @@ export function createPlan(profile: Trip, previous?: Plan, stayChange?: StayBloc
   if (currencyChanged)
     for (const [key, d] of Object.entries(days))
       days[+key] = { ...d, stops: d.stops.map((s) => ({ ...s, price: undefined })) }
-  return {
+  const result: Plan = {
     profile,
     stays,
     staysEdited,
     days,
+    allowances: currencyChanged ? undefined : previous?.allowances,
     title: previous?.title ?? 'My Chicago trip',
     flights: currencyChanged ? undefined : previous?.flights,
   }
+  for (const [key, d] of Object.entries(days)) {
+    if (d.edited) continue
+    const better = orderStops(result, +key, true)
+    if (better) d.stops = better.stops
+  }
+  return result
 }
 
 export function chooseMode(plan: Plan, day: number, key: string, mode: Mode): Plan {
@@ -596,7 +655,10 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
     end = stayOn(p, day)
   let prev: PlaceRef | undefined = start
   const pace = p.profile.pace
-  const first = pace === 'Relaxed' ? 600 : pace === 'Packed' ? 510 : 540
+  const timing = dayTiming(p, day)
+  const first = timing.start
+  const deadline = cutoff(timing)
+  const dow = localWeekday(p.profile.start, day)
   let next = first,
     minutes = 0,
     meters = 0,
@@ -673,31 +735,49 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
   const stops = (p.days[day]?.stops ?? []).map((stop, i) => {
     const leg = travel(stop)
     const earliest = next + (leg?.minutes ?? 0)
-    const buffer = pace === 'Relaxed' ? 30 : pace === 'Packed' ? 5 : 15
-    // Leave space for independent exploring. A pinned time always wins.
+    const ready = Math.ceil((earliest + (i ? timing.buffer : 0)) / 5) * 5
     const spacing = pace === 'Packed' ? 85 : pace === 'Relaxed' ? 165 : 125
-    const anchor = first + i * spacing
-    const meal = stop.id && getItem(stop.id).kind === 'restaurant'
-    const slot = meal && i >= 1 && anchor < 720 ? 720 : anchor
-    const suggestedStart = stop.id ? fact(getItem(stop.id))?.earliest : undefined
-    const time =
-      stop.time ?? Math.max(suggestedStart ?? 0, slot, Math.ceil((earliest + (i ? buffer : 0)) / 5) * 5)
+    // Leave enough time for later stops, reducing optional gaps before
+    // cutting into a visitor's breaks. Confirmed bookings always win.
+    const gap = Math.min(spacing, (deadline - first) / Math.max(1, p.days[day].stops.length))
+    const anchor = i ? 5 * Math.round((first + i * gap) / 5) : first
+    const evening =
+      stop.id && (music.has(typeOf(getItem(stop.id))) || typeOf(getItem(stop.id)) === 'nightclub')
+    const target = Math.max(anchor, mealTarget(stop, i, timing), evening ? 1080 : 0)
+    const slot = slotFor(stop, ready, target, dow, deadline)
+    const time = slot.time
     const warnings: string[] = []
     if ((i || start) && time < earliest) warnings.push('Too close to the previous stop')
     if (time + stop.duration > 1440) warnings.push('Runs past midnight')
     if (stop.id && seen.has(stop.id)) warnings.push('Repeated stop')
     if (stop.id) seen.add(stop.id)
     next = Math.max(i ? next : 0, time + stop.duration)
-    return { stop, time, leg, warnings }
+    if (time < first) warnings.push('Before your day starts')
+    if (time + stop.duration > deadline) warnings.push('Past your finish window')
+    if (slot.closed) warnings.push('Closed on this day')
+    else if (slot.outside) warnings.push('Visit falls outside listed hours')
+    return {
+      stop,
+      time,
+      leg,
+      warnings,
+      hours: stop.id ? hoursLabel(stop.id, dow) : '',
+      outside: slot.outside,
+    }
   })
   const back = end && prev && (stops.length || start !== end) ? travel(end) : undefined
-  const conflict = !!(back && next + back.minutes > 1440)
+  const finish = next + (back?.minutes ?? 0)
+  const conflict = !!(back && finish > 1440)
   const legs = [...stops.map((s) => s.leg), back]
   return {
     stops,
     start,
     end,
     back,
+    finish,
+    timing,
+    late: finish > deadline,
+    flexUsed: finish > timing.end && finish <= deadline,
     minutes,
     meters,
     missing,
@@ -739,16 +819,7 @@ export function costOf(plan: Plan) {
   return { activities: activities / 100, lodging: lodging / 100, total, remaining, missing }
 }
 
-export function clock(n: number) {
-  const h = Math.floor(n / 60) % 24
-  return (
-    (h % 12 || 12) +
-    ':' +
-    String(n % 60).padStart(2, '0') +
-    (h >= 12 ? ' PM' : ' AM') +
-    (n >= 1440 ? ' +' + Math.floor(n / 1440) + 'd' : '')
-  )
-}
+export { clock } from './hours.ts'
 export function cash(n: number, p: Plan) {
   return n.toLocaleString('en-US', {
     style: 'currency',

@@ -58,7 +58,7 @@ export function eligible(i: Item, p: Trip, weekday?: number) {
   if (info.maxGroup && (p.travelers ?? 1) > info.maxGroup) return false
   return weekday === undefined || !info.closed?.includes(weekday)
 }
-export const fact = (i: Item) => (Object.hasOwn(evidence, i.id) ? evidence[i.id] : undefined)
+export const fact = (i: Pick<Item, 'id'>) => (Object.hasOwn(evidence, i.id) ? evidence[i.id] : undefined)
 const filler = new Set(
   'a an the i we me my our chicago trip tour day days getaway holiday vacation for with and of to about around centered themed theme lovers lover love enthusiasts enthusiast fans fan buffs buff who interested in like enjoy things places spots attractions visiting visit experience experiences'.split(
     ' ',

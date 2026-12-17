@@ -1,3 +1,4 @@
+import { reviewAdvice, type ReviewRequest, type ReviewAdvice } from '../shared/review.ts'
 import { validEditRequest, validIntent, type Intent } from '../shared/edits.ts'
 import { askPath, sensitive, validTrip, type Trip, type Topic } from '../shared/profile.ts'
 import { siteOrigin, sitePath, siteEndpoint } from '../shared/origin.ts'
@@ -62,6 +63,15 @@ export async function readWithAI(
     (res.change.start && res.change.start !== 'Flexible' && res.change.start < today)
   )
     throw Error('Invalid result')
+  return res
+}
+
+export async function reviewWithAI(
+  body: ReviewRequest,
+  signal: AbortSignal,
+): Promise<{ provider: string; review: ReviewAdvice }> {
+  const res = await request(body, AbortSignal.any([signal, AbortSignal.timeout(14500)]))
+  if (!provider(res?.provider) || !reviewAdvice(res.review, body)) throw Error('Invalid review')
   return res
 }
 

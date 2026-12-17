@@ -53,6 +53,8 @@ import {
   PriceInput,
   amount,
 } from './tripForms.tsx'
+import { TimeOptions } from './TimeOptions.tsx'
+import { Spending, Review } from './TripReview.tsx'
 import { TripLeg } from './TripLeg.tsx'
 import { useWalking } from './walkClient.ts'
 import { RoutePlayer } from './RoutePlayer.tsx'
@@ -70,6 +72,7 @@ export type MapControls = {
   overview: () => void
 }
 type Props = {
+  guideReady?: boolean
   providers: string[]
   plan: Plan
   open: boolean
@@ -93,6 +96,7 @@ function spanText(from: number, until: number) {
   )
 }
 export function TripEditor({
+  guideReady,
   providers,
   plan,
   day,
@@ -108,6 +112,7 @@ export function TripEditor({
   minimize,
   map,
 }: Props) {
+  const [reviewing, setReviewing] = useState(false)
   const [cloud, setCloud] = useState(false)
   const [request, setRequest] = useState<EditSession>()
   const assistant = request?.source === plan && request.day === day ? request : undefined
@@ -132,7 +137,7 @@ export function TripEditor({
     if (!open) setRequest(undefined)
   }, [open])
   const walks = useWalking(
-    useCallback(() => schedule(plan, day), [plan, day]),
+    useCallback(() => schedule(plan, day), [plan, day, guideReady]),
     open && tab === 'Itinerary',
   )
   const today = walks.value
@@ -212,6 +217,7 @@ export function TripEditor({
       scroll.current?.querySelectorAll('.visit')[activeStop]?.scrollIntoView({ block: 'nearest' })
   }, [target, form, tab, activeStop])
   function closeForm() {
+    setReviewing(false)
     setRequest(undefined)
     setForm(undefined)
     setJump(false)
@@ -280,6 +286,15 @@ export function TripEditor({
     if (match) return visit(+match[1])
     if (/^next day$/i.test(text)) return visit(day + 1)
     if (/^(?:previous|last) day$/i.test(text)) return visit(day - 1)
+    if (
+      /^(?:(?:please|ai) )?(?:review|check)(?: my| the| this)?(?: trip| itinerary| day| plan)?[.!]?$/i.test(
+        text,
+      )
+    ) {
+      section('Itinerary')
+      setReviewing(true)
+      return
+    }
     if (/^(?:my |show )?(budget|costs?|expenses)$/i.test(text)) return section('Budget')
     if (/^(?:my |show )?(hotels?|stays?|lodging)$/i.test(text) && showStays) return section('Stays')
     if (/^(add |find )?(a |another )?hotel\b/i.test(text) && !/\bnights?\b/i.test(text))
@@ -373,6 +388,7 @@ export function TripEditor({
             title="Undo trip change"
             onClick={() => {
               const prev = undo.at(-1)!
+              setReviewing(false)
               change(prev.plan)
               changeDay(prev.day)
               setFlight(String(prev.plan.flights ?? ''))
@@ -514,6 +530,66 @@ export function TripEditor({
               />
             ) : (
               <>
+                <div className="day-controls">
+                  <TimeOptions
+                    key={day}
+                    value={today.timing}
+                    plan={plan}
+                    day={day}
+                    save={(timing, scope) => {
+                      if (scope === 'trip') {
+                        commit(
+                          { ...plan, profile: { ...p, timing } },
+                          'Updated the trip schedule. Custom days keep their own hours.',
+                        )
+                      } else {
+                        const current = plan.days[day] ?? { stops: [] }
+                        commit(
+                          {
+                            ...plan,
+                            days: {
+                              ...plan.days,
+                              [day]: {
+                                ...current,
+                                edited: true,
+                                timing: scope === 'reset' ? undefined : timing,
+                              },
+                            },
+                          },
+                          scope === 'reset' ? 'Using trip hours.' : 'Updated day ' + day + '.',
+                        )
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="time-toggle"
+                    aria-expanded={reviewing}
+                    disabled={walks.loading}
+                    onClick={() => setReviewing(!reviewing)}
+                  >
+                    <Sparkles size={14} />
+                    Review trip
+                  </button>
+                </div>
+                {reviewing && open && !walks.loading && (
+                  <Review
+                    key={day}
+                    plan={plan}
+                    day={day}
+                    today={today}
+                    commit={commit}
+                    ai={usingCloud}
+                    close={() => setReviewing(false)}
+                    focus={(f) => {
+                      setReviewing(false)
+                      if (f.day === day && f.index !== undefined) editStop(f.index)
+                      else if (f.day) visit(f.day)
+                      else if (f.key === 'flexible') brief()
+                      else section('Budget')
+                    }}
+                  />
+                )}
                 <div className="day-summary">
                   <Sparkles size={15} />
                   <span>
@@ -532,7 +608,12 @@ export function TripEditor({
                     {!walks.loading && today.minutes > 0 && (
                       <b>
                         ~{today.minutes} min {today.mixed ? 'travel' : 'walking'}
-                        {today.missing ? ' on known legs' : ''}.
+                        {today.missing ? ' on known legs' : ''}.{' '}
+                        {today.missing
+                          ? ''
+                          : 'Finish around ' +
+                            clock(today.finish) +
+                            (today.flexUsed ? ' with flex.' : '.')}
                       </b>
                     )}
                   </span>
@@ -554,6 +635,11 @@ export function TripEditor({
                 )}
               </>
             )}
+            {today.late && !walks.loading && (
+              <p className="trip-warn">
+                This day runs past your finish window. Move a stop or adjust your schedule.
+              </p>
+            )}
             {today.longWalk && (
               <p className="trip-warn">
                 One leg includes over 10 minutes of walking. Compare the options below.
@@ -568,7 +654,7 @@ export function TripEditor({
             )}
             {today.start && stayButton(today.start, 'Start at')}
             <div className="timeline">
-              {today.stops.map(({ stop, time, warnings }, i) => {
+              {today.stops.map(({ stop, time, warnings, hours }, i) => {
                 const name = nameOf(stop)
                 return (
                   <div
@@ -605,6 +691,7 @@ export function TripEditor({
                           {stopDetail(stop)}
                           {stop.id ? '' : ' · Off map'}
                         </span>
+                        {hours && <span className="hours-line">{hours}</span>}
                         {warnings.map((x) => (
                           <span className="trip-warn" key={x}>
                             {x}
@@ -759,6 +846,7 @@ export function TripEditor({
                 </p>
               )}
             </div>
+            <Spending plan={plan} day={day} commit={commit} />
             <button className="pick-line" onClick={() => section('Itinerary')}>
               <CalendarDays size={16} />
               <span>Stops & meals</span>

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { overviewAssets, overviewPlugin } from './scripts/overview-assets.mjs'
 import { walkAssets, walkPlugin } from './scripts/walk-assets.mjs'
-import { cityAssets, offlineCity } from './scripts/city-assets.mjs'
+import { cityAssets, offlineCity, centralHours } from './scripts/city-assets.mjs'
 import { env } from 'node:process'
 import { readFileSync, readdirSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
@@ -37,6 +37,7 @@ export default defineConfig(({ mode }) => {
     },
     publicDir: offline ? false : 'public',
     define: {
+      __CENTRAL_HOURS__: JSON.stringify(mode === 'production' ? centralHours(walks.index) : null),
       __CITY_PACK__: JSON.stringify(mode === 'production' ? null : cityAssets(walks.index)),
       __LANDMARK_PHOTOS__: JSON.stringify(overview.pictures),
       __OVERVIEW_INDEX__: JSON.stringify(overview.index),

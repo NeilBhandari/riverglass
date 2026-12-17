@@ -1,3 +1,4 @@
+import { reviewRequest } from '../shared/review.ts'
 import { validEditRequest } from '../shared/edits.ts'
 import { askPath, validRequest, sensitive } from '../shared/profile.ts'
 import { webOrigin, siteOrigin, siteEndpoint } from '../shared/origin.ts'
@@ -104,7 +105,11 @@ export default {
         const status = makeAI(fetch, Date.now, readJson, reply)
         return cors(await status(data, env), origin)
       }
-      if (!validEditRequest(data) && (!validRequest(data) || sensitive(data.text)))
+      if (
+        !reviewRequest(data) &&
+        !validEditRequest(data) &&
+        (!validRequest(data) || sensitive(data.text))
+      )
         return fail(400, 'input')
       const budget = env.TRIP_BUDGET.get(env.TRIP_BUDGET.idFromName('chicago-planner'))
       const response = await budget.fetch(

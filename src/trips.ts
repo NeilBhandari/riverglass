@@ -127,7 +127,7 @@ export function checkJourney(j: Journey) {
     !validPlan(p, pins) ||
     p.title !== j.title ||
     j.day > p.profile.days! ||
-    !keys(p, 'title profile stays staysEdited days flights') ||
+    !keys(p, 'title profile stays staysEdited days flights allowances') ||
     !p.stays.every((s) => keys(s, 'id custom from until rate'))
   )
     return false
@@ -135,7 +135,7 @@ export function checkJourney(j: Journey) {
   if (j.pins?.some((pin) => !ids.has(pin.id)) || pins.size !== (j.pins?.length ?? 0)) return false
   return Object.values(p.days).every(
     (day) =>
-      keys(day, 'stops edited modes') &&
+      keys(day, 'stops edited modes timing') &&
       day.stops.every((s) => keys(s, 'id custom duration time price perPerson')) &&
       Object.keys(day.modes ?? {}).every((k) => /^[a-zA-Z0-9_/-]+\|[a-zA-Z0-9_/-]+\|\d+$/.test(k)),
   )

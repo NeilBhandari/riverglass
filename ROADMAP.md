@@ -39,6 +39,7 @@ The Wicker Park to Chinatown test covers 8.75 km on foot, checks both directions
 - [ ] **4d. Accessibility.** Verify step-free routes and accessible station entrances.
 - [x] **5a. Trip brief.** Collect preferences, dates, group size, budget and constraints with editable rows and opt-in local saving.
 - [x] **5b. Trip editor.** Multi-day schedules, hotel changes, known costs, conflict checks, walking routes and local persistence.
+- [x] **5d. Scheduling and review.** Check weekly opening hours, support trip and day schedules, compare stop order, project costs and prioritize conflicts with an optional AI review.
 - [x] **5c. Portability.** Manage multiple trips, autosave confirmed changes, import and export private backups, print plans and share limited copies through links or files.
 - [x] **6a. Questionnaire AI.** Local Worker adapters, validation, timeouts, provider fallback and an offline option.
 - [x] **6b. Verify provider access.** Test live, validated preference extraction through each provider separately. Check provider selection in the local Worker.

@@ -1,3 +1,4 @@
+import { reviewRequest, reviewAdvice, reviewPrompt, reviewSchema } from '../shared/review.ts'
 import { editPrompt, editSchema, providerIntent, validEditRequest } from '../shared/edits.ts'
 import {
   currencies,
@@ -235,9 +236,10 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
       body.status === true
     )
       return reply(200, { providers: adapters.map((p) => p.name) })
-    if (!validEditRequest(body) && (!validRequest(body) || sensitive(body.text)))
+    if (!reviewRequest(body) && !validEditRequest(body) && (!validRequest(body) || sensitive(body.text)))
       return reply(400, { error: 'input' })
     const editing = 'edit' in body
+    const reviewing = 'review' in body
     if (!adapters.length) return reply(503, { error: 'offline' })
     if (busy || now() < next || calls >= 20) return reply(429, { error: 'wait' })
     busy = true
@@ -260,7 +262,10 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
             body: JSON.stringify({
               model,
               messages: [
-                { role: 'system', content: editing ? editPrompt : instruction },
+                {
+                  role: 'system',
+                  content: reviewing ? reviewPrompt : editing ? editPrompt : instruction,
+                },
                 { role: 'user', content: JSON.stringify(body) },
               ],
               ...(groq
@@ -269,9 +274,19 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
               response_format: {
                 type: 'json_schema',
                 json_schema: {
-                  name: editing ? 'itinerary_edit' : 'preferences',
+                  name: reviewing ? 'trip_review' : editing ? 'itinerary_edit' : 'preferences',
                   strict: true,
-                  schema: editing ? editSchema : schema,
+                  schema: reviewing
+                    ? {
+                        ...reviewSchema,
+                        properties: {
+                          ...reviewSchema.properties,
+                          focus: { type: 'string', enum: body.flags },
+                        },
+                      }
+                    : editing
+                      ? editSchema
+                      : schema,
                 },
               },
             }),
@@ -288,7 +303,16 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
             const content = response?.choices?.[0]?.message?.content
             if (typeof content === 'string' && content.length <= 4096) {
               const raw = JSON.parse(content)
-              if (editing) {
+              if (reviewing) {
+                if (raw && typeof raw === 'object' && body.flags.includes(raw.focus)) {
+                  // A valid priority is useful even when speculative wording fails validation.
+                  const review =
+                    reviewAdvice(raw, body) && !raw.advice.includes(token)
+                      ? raw
+                      : { focus: raw.focus, advice: '' }
+                  return reply(200, { review, provider: name })
+                }
+              } else if (editing) {
                 const intent = providerIntent(raw, body.text)
                 if (intent) return reply(200, { intent, provider: name })
               } else {

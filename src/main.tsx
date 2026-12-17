@@ -1,5 +1,6 @@
 import cityAreas from './data/areas.json' with { type: 'json' }
 import { citywide } from './cityData.ts'
+import { weeklyLabel } from './hours.ts'
 import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -611,6 +612,9 @@ function App() {
           </button>
         )}
         {official && <p>{official.detail}</p>}
+        {item.place && !item.id.startsWith('station/') && (
+          <p className="opening-times">{weeklyLabel(item.id)} · Confirm before visiting.</p>
+        )}
         {site && (
           <a className="link" href={site} {...external}>
             Visit website <ArrowUpRight size={15} />

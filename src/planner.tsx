@@ -22,6 +22,8 @@ import { interpret, mergeTrip, nextTopic } from './preferences.ts'
 import { choices, question, recap, rows, when } from './questions.ts'
 import { configured, hasBackend, privateReply, readWithAI } from './plannerAI.ts'
 import './planner.css'
+import { TimeOptions } from './TimeOptions.tsx'
+import { timingFor } from '../shared/timing.ts'
 import { TripEditor, type MapControls } from './TripEditor.tsx'
 import { loadGuide } from './guide.ts'
 import { createPlan, themePreview } from './itinerary.ts'
@@ -364,6 +366,7 @@ function Workspace({
       <>
         {shelf}
         <TripEditor
+          guideReady={guide}
           library={openLibrary}
           error={autosave.error}
           providers={providers}
@@ -373,6 +376,8 @@ function Workspace({
           changeDay={setDay}
           change={(next) => {
             setPlan(next)
+            if (next.profile !== plan.profile)
+              setTurns((old) => [...old.slice(0, -1), { ...old[old.length - 1], p: next.profile }])
             setNotice('')
           }}
           map={map}
@@ -542,6 +547,12 @@ function Workspace({
                     <Pencil size={13} />
                   </button>
                 ))}
+                {complete && (
+                  <TimeOptions
+                    value={p.timing ?? timingFor(p.pace)}
+                    save={(timing) => update('Daily schedule', { timing })}
+                  />
+                )}
                 <div className="options actions">
                   {!complete && (
                     <button className="solid" disabled={busy} onClick={() => setBrief(false)}>

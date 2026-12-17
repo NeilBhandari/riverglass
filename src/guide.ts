@@ -5,7 +5,10 @@ import type { Item } from './discovery.ts'
 import areas from './data/areas.json' with { type: 'json' }
 import { neighborhoods } from '../shared/areas.ts'
 
-type Detail = [string, string, string, string]
+type Detail = [string, string, string, string, string?]
+declare const __CENTRAL_HOURS__: Record<string, string> | null
+const central = typeof __CENTRAL_HOURS__ === 'undefined' ? null : __CENTRAL_HOURS__
+export const rawHours = (id: string) => records[id]?.[4] ?? central?.[id]
 let records: Record<string, Detail> = {}
 let read: Promise<boolean> | undefined
 let keywords = new Map<string, string>()
@@ -19,7 +22,10 @@ export function installGuide(raw: Uint8Array) {
     !table ||
     typeof table !== 'object' ||
     !Object.values(table).every(
-      (row) => Array.isArray(row) && row.length === 4 && row.every((s) => typeof s === 'string'),
+      (row) =>
+        Array.isArray(row) &&
+        (row.length === 4 || row.length === 5) &&
+        row.every((s) => typeof s === 'string'),
     )
   )
     throw Error('Invalid guide')
@@ -28,6 +34,7 @@ export function installGuide(raw: Uint8Array) {
     Object.entries(records).map(([id, fields]) => [
       id,
       fields
+        .slice(0, 4)
         .join(' ')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')

@@ -1,8 +1,19 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { gzipSync } from 'node:zlib'
+import { gzipSync, gunzipSync } from 'node:zlib'
 import manifest from '../src/data/citywide.json' with { type: 'json' }
 
+export function centralHours(walk) {
+  const records = JSON.parse(
+    gunzipSync(readFileSync(new URL('../public/riverglass-city/' + manifest.guide, import.meta.url))),
+  )
+  const ids = new Set([...walk.ids, ...Object.keys(walk.anchors)])
+  return Object.fromEntries(
+    Object.entries(records)
+      .filter(([id, row]) => ids.has(id) && row[4])
+      .map(([id, row]) => [id, row[4]]),
+  )
+}
 export function cityAssets(walk) {
   const {
     sections,
