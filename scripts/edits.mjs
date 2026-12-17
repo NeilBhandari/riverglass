@@ -36,7 +36,23 @@ const plan = JSON.parse(
     }),
   ),
 )
-async function check(width, height, online = false) {
+async function check(width, height, online = false, repair = false) {
+  const dinner = 'Add a nice rooftop bar for dinner'
+  const initial = repair
+    ? {
+        ...plan,
+        profile: {
+          ...plan.profile,
+          interests: ['Family fun'],
+          wishes: [
+            { theme: 'cute things', who: 'daughter', searches: ['toy shop'] },
+            { theme: 'boxing', who: 'son' },
+            { theme: 'rooftop bars', who: 'wife' },
+          ],
+        },
+        days: { ...plan.days, 1: { stops: [], edited: true } },
+      }
+    : plan
   const mobile = width < 901
   const p = await browser.newPage({
     viewport: { width, height },
@@ -63,7 +79,7 @@ async function check(width, height, online = false) {
       if (!localStorage.getItem(key))
         localStorage.setItem(key, JSON.stringify({ version: 2, day: 1, plan }))
     },
-    { key, plan },
+    { key, plan: initial },
   )
   const calls = []
   const pending = Promise.withResolvers()
@@ -76,6 +92,22 @@ async function check(width, height, online = false) {
     async (_, init) => {
       const body = JSON.parse(init.body)
       calls.push(JSON.parse(body.messages[1].content))
+      if (repair) {
+        // A model may return a whole-trip preference instead of a single meal.
+        const content = JSON.stringify({
+          action: 'update_trip',
+          day: '',
+          target: '',
+          value: '',
+          time: '',
+          to: '',
+          fields: [],
+          wishes: [
+            { theme: 'rooftop bar', who: '', when: 'any', category: 'restaurant', terms: ['sky bar'] },
+          ],
+        })
+        return Response.json({ choices: [{ message: { content } }] })
+      }
       if (calls.length === 1) return new Response(null, { status: 429 })
       if (calls.length === 3) {
         pending.resolve()
@@ -135,11 +167,40 @@ async function check(width, height, online = false) {
   const start = async () => {
     await p.waitForFunction(() => window.metrics?.frames > 4)
     await click('My trip')
-    await p.locator('.visit').first().waitFor()
+    if (!repair) await p.locator('.visit').first().waitFor()
   }
   try {
     await p.goto(online ? sandboxOrigin : pathToFileURL('dist/index.html').href)
     await start()
+    if (repair) {
+      await click('Plan day 1')
+      await p.locator('.visit').first().waitFor({ timeout: 20000 })
+      await click('Save trip')
+      const filled = await saved()
+      assert.deepEqual(filled.days[2], plan.days[2])
+      assert.ok(filled.days[1].stops.length)
+      await click('Undo trip change')
+      await b('Plan day 1').waitFor()
+      await click('Use AI')
+      await ask(dinner)
+      await p.getByText('Where would you like dinner on day 1?').waitFor()
+      const choices = p.locator('.edit-options button')
+      assert.ok((await choices.count()) >= 2)
+      assert.ok((await choices.allInnerTexts()).every((t) => /rooftop/i.test(t) && /6:00 PM/.test(t)))
+      await shot('Dinner-choices')
+      await choices.first().click()
+      await b('Apply change').waitFor({ timeout: 20000 })
+      assert.match(await p.locator('.edit-scope').innerText(), /Day 1 only/)
+      assert.match(await p.locator('.edit-diff').innerText(), /6:00 PM/)
+      await click('Apply change')
+      await click('Save trip')
+      const edited = await saved()
+      assert.equal(edited.days[1].stops.length, 1)
+      assert.equal(edited.days[1].stops[0].time, 1080)
+      assert.deepEqual(edited.days[2], plan.days[2])
+      assert.deepEqual(calls, [{ edit: true, text: dinner }])
+      return
+    }
     if (online) {
       const text = 'I’d love 90 minutes at the first stop on day 2 if that works'
       await click('Use AI')
@@ -257,6 +318,7 @@ try {
     [1380, 900],
     [390, 844],
     [1280, 780, true],
+    [390, 844, true, true],
   ]) {
     await check(...args)
     console.log('Passed', args[0], args[2] ? 'mocked Worker' : 'on device')

@@ -16,7 +16,20 @@ import {
   type Plan,
   type Activity,
 } from './itinerary.ts'
-import { matching, summary, preferences, street, foodTypes, treats } from './guide.ts'
+import { cutoff } from '../shared/timing.ts'
+import { fit, weekday, windows } from './hours.ts'
+import { dayTiming } from './optimize.ts'
+import {
+  matching,
+  summary,
+  preferences,
+  street,
+  foodTypes,
+  treats,
+  within,
+  fold,
+  cuisinePhrase,
+} from './guide.ts'
 import { extraPlaces } from './cityData.ts'
 import { themeMatcher } from './theme.ts'
 import { routedIds } from './pedestrian.ts'
@@ -52,6 +65,17 @@ const clean = (str: string) =>
     .trim()
     .replace(/^(?:(?:the|a|an|our|my|another|new|different|nearby|some|at|for|to)\s+)+/, '')
 const mapped = routedIds.map(getItem).filter((i) => i.kind !== 'hotel')
+// Route lookups can re-run a preview several times. Reuse the normalized
+// names while their city records are loaded, without retaining old guides.
+const normalizedNames = new WeakMap<object, string>()
+function placeName(item: Item) {
+  const record = item.place ?? item
+  const cached = normalizedNames.get(record)
+  if (cached !== undefined) return cached
+  const name = clean(item.name)
+  normalizedNames.set(record, name)
+  return name
+}
 function matchCategory(q: string) {
   if (/^(?:cafe|coffee|coffee (?:stop|shop|break)|espresso|breakfast|tea)$/.test(q)) return 'Café'
   if (/^(?:(?:lunch|dinner|food|brunch|meal|restaurant)(?: (?:spot|stop|place))?|place to eat)$/.test(q))
@@ -64,6 +88,50 @@ function matchCategory(q: string) {
   if (/^(?:theater|theatre)$/.test(q)) return 'Theatre'
   if (/^(?:history|historic building)$/.test(q)) return 'History'
 }
+// Meals describe when to visit. Only the remaining words identify the place.
+const meals = {
+  breakfast: [8, 7, 10],
+  brunch: [11, 10, 13],
+  lunch: [12, 11, 14],
+  dinner: [18, 17, 21],
+  supper: [18, 17, 21],
+}
+type Meal = keyof typeof meals
+export function mealIn(text: string) {
+  return text.toLowerCase().match(/\b(breakfast|brunch|lunch|dinner|supper)\b/)?.[1] as Meal | undefined
+}
+function mealTime(p: Plan, n: number, meal: Meal, item: Item, duration: number, fixed?: number) {
+  const open = windows(item.id, weekday(p.profile.start, n))
+  if (fixed !== undefined) return fit(open, fixed, duration, fixed + duration)
+  const [target, start, end] = meals[meal].map((h) => h * 60)
+  const timing = dayTiming(p, n)
+  const latest = end + duration
+  const earliest = Math.max(start, timing.start)
+  const limit = Math.min(latest, cutoff(timing))
+  // Check fixed events before suggesting a time. This is a local comparison
+  // only. Route lookups run once a place has been selected for preview.
+  const fixedStops = (p.days[n]?.stops ?? [])
+    .filter((s) => s.time !== undefined)
+    .sort((a, b) => a.time! - b.time!)
+  const free = (from: number, until: number) => {
+    let at = fit(open, from, duration, until)
+    for (const s of fixedStops) {
+      if (at === undefined || at + duration + timing.buffer <= s.time!) break
+      const after = s.time! + s.duration + timing.buffer
+      if (at < after) at = fit(open, after, duration, until)
+    }
+    return at
+  }
+  // Prefer a meal inside the custom day. An out-of-window suggestion is
+  // still reviewable, with the normal schedule warning before applying it.
+  return (
+    free(Math.max(earliest, target), limit) ??
+    free(earliest, limit) ??
+    free(target, latest) ??
+    free(start, latest)
+  )
+}
+
 function findPlace(
   p: Plan,
   n: number,
@@ -71,47 +139,126 @@ function findPlace(
   hotel: boolean,
   index: number,
   id?: string,
+  when?: number,
+  searches?: string[],
 ): Question | Item {
-  const q = landmarkNames(clean(raw)).replace(/^(?:hotel|stay) (?:in|near|at) /, '')
-  const cat = matchCategory(q)
+  const original = landmarkNames(clean(raw)).replace(/^(?:hotel|stay) (?:in|near|at) /, '')
+  const meal = hotel ? undefined : mealIn(original)
   const stops = p.days[n]?.stops ?? []
   const nearby = stops[index - 1]?.id ?? stops[index + 1]?.id ?? stayOn(p, n)?.id ?? stayOn(p, n - 1)?.id
   const used = new Set(Object.values(p.days).flatMap((d) => d.stops.map((a) => clean(nameOf(a)))))
-  const list = (hotel ? hotels : [...mapped, ...Array.from(extraPlaces.keys(), getItem)]).filter(
-    (i) => hotel || i.id !== stops[index]?.id,
+  const list = hotel
+    ? hotels
+    : [...mapped, ...Array.from(extraPlaces.keys(), getItem)].filter((i) => i.id !== stops[index]?.id)
+  const exact = list.filter((i) => placeName(i) === original)
+  const normalized = clean(
+    original
+      .replace(
+        /\b(?:really|very|nice|great|good|lovely|amazing|best|popular|awesome|excellent|highly rated)\b/g,
+        ' ',
+      )
+      .replace(/\b(?:for )?(?:breakfast|brunch|lunch|dinner|supper)(?: at)?\b/g, ' '),
   )
-  const exact = list.filter((i) => clean(i.name) === q)
+  const q = hotel
+    ? original
+    : meal && /^(?:place|spot|stop|somewhere)?$/.test(normalized)
+      ? meal
+      : normalized || original
   const { area, food, themes } = preferences(q)
-  const explicit = area || (!hotel && (food || themes.length))
-  const matches = exact.length
-    ? exact
-    : explicit
-      ? matching(q, list, hotel)
-      : list.filter((i) => (cat ? category(i) === cat : q.length >= 3 && clean(i.name).includes(q)))
-  if (!matches.length && !hotel && !explicit && !cat && q.length >= 3) {
-    const related = themeMatcher({ ...p.profile, theme: q, searches: undefined })
-    matches.push(...list.filter((i) => related(i) > 0))
+  const focus = area
+    ? clean(
+        (' ' + q + ' ')
+          .replace(' ' + fold(area) + ' ', ' ')
+          .replace(/\b(?:in|near|around)(?: the)?\s*$/, ''),
+      )
+    : q
+  const cat = matchCategory(focus)
+  const timing = (item: Item) =>
+    meal &&
+    mealTime(p, n, meal, item, stops[index]?.duration ?? timeFor(item), when ?? stops[index]?.time)
+  let related = false
+  let matches = exact
+  if (!matches.length && hotel) {
+    matches = area
+      ? matching(q, list, true)
+      : list.filter((i) => q.length >= 3 && placeName(i).includes(q))
+  } else if (!matches.length) {
+    const dining = meal && !['breakfast', 'brunch'].includes(meal)
+    const pool = list.filter(
+      (i) =>
+        (!area || within(i, area)) &&
+        (!meal || i.kind === 'restaurant' || (!dining && treats.has(i.kind))),
+    )
+    const named = pool.filter((i) => placeName(i) === focus)
+    if (named.length) matches = named
+    else if (food || themes.length || !focus) {
+      matches = matching(q, pool)
+      // Keep distinctive features when there is also a cuisine constraint.
+      if (food && !themes.length) {
+        const details = clean(
+          (' ' + focus + ' ')
+            .replace(' ' + cuisinePhrase(focus) + ' ', ' ')
+            .replace(
+              /\b(?:restaurants?|spots?|places?|food|cuisine|somewhere|eat|serving|serves|with|to)\b/g,
+              ' ',
+            ),
+        )
+        if (details) {
+          const score = themeMatcher({ ...p.profile, theme: details, searches: undefined })
+          matches = matches.filter((i) => score(i) || placeName(i).includes(details))
+        }
+      }
+    } else if (cat) matches = pool.filter((i) => category(i) === cat)
+    else if (focus.length >= 3) {
+      // Search the name and the indexed metadata together. A full phrase
+      // match shouldn't hide relevant venues that use a different category.
+      const score = themeMatcher({ ...p.profile, theme: focus, searches: undefined })
+      matches = pool.filter((i) => score(i) || placeName(i).includes(focus))
+    }
+    if (!matches.length && searches?.length && !food && !themes.length) {
+      const score = themeMatcher({ ...p.profile, theme: focus, searches })
+      matches = pool.filter((i) => score(i) > 0)
+      related = true
+    }
+    if (meal && matches.length) {
+      matches = matches.filter((i) => timing(i) !== undefined)
+      if (!matches.length)
+        return ask(
+          'I found places, but their listed hours or your scheduled stops don’t leave room for ' +
+            meal +
+            ' on day ' +
+            n +
+            '. Try a different time or day.',
+        )
+    }
   }
-  const score = (i: Item) =>
-    (used.has(clean(i.name)) ? 10000 : 0) + (nearby ? distance(getItem(nearby).point, i.point) : 0)
+  const from = nearby && getItem(nearby).point
+  const score = (i: Item) => (used.has(placeName(i)) ? 100000 : 0) + (from ? distance(from, i.point) : 0)
   matches.sort((a, b) => score(a) - score(b))
   if (!matches.length)
     return ask(
       hotel
         ? 'I couldn’t match that hotel. Try a name like The Langham, or add your own under Stays.'
-        : 'I couldn’t find that in the mapped area. Try a name or category like “café”, or add a custom stop manually.',
+        : 'I couldn’t match that request to a mapped place. Try a broader description or add your own stop.',
     )
-  if (matches.length === 1) return matches[0]
+  if (matches.length === 1 && !related) return matches[0]
   const selected = matches.find((i) => i.id === id)
   if (selected) return selected
   return ask(
-    hotel ? 'Which hotel should I use?' : 'Which place would you like?',
+    hotel
+      ? 'Which hotel should I use?'
+      : related
+        ? 'I found related places for day ' + n + '. Would one of these work?'
+        : meal
+          ? 'Where would you like ' + meal + ' on day ' + n + '?'
+          : 'Which place would you like?',
     matches.slice(0, 8).map((i) => ({
       label: i.name,
       detail: [
+        meal && timing(i) !== undefined ? clock(timing(i)!) : '',
         i.place ? summary(i) : category(i),
         street(i),
-        used.has(clean(i.name)) ? 'Already in trip' : '',
+        used.has(placeName(i)) ? 'Already in trip' : '',
       ]
         .filter(Boolean)
         .join(' · '),
@@ -329,7 +476,13 @@ function insertionPoint(p: Plan, n: number, activity: Activity) {
   return start
 }
 
-export function resolveEdit(p: Plan, current: number, intent: Intent, pick: Choices = {}): Decision {
+export function resolveEdit(
+  p: Plan,
+  current: number,
+  intent: Intent,
+  pick: Choices = {},
+  searches?: string[],
+): Decision {
   const { action, day, to, value, time } = intent
   let n = parseDay(day, p.profile, current)
   // For a named place on a different day, ask before changing scope.
@@ -477,13 +630,23 @@ export function resolveEdit(p: Plan, current: number, intent: Intent, pick: Choi
     )
   }
   if (action === 'replace' || action === 'add') {
-    const item = findPlace(p, n, value, false, index, pick.id)
+    const item = findPlace(p, n, value, false, index, pick.id, when, searches)
     if ('options' in item) return item
-    const activity = { id: item.id, duration: stop?.duration ?? timeFor(item), time: when ?? stop?.time }
+    const meal = mealIn(value)
+    const duration = stop?.duration ?? timeFor(item)
+    const fixed = when ?? stop?.time
+    const suggested = meal && fixed === undefined ? mealTime(p, n, meal, item, duration) : undefined
+    if (meal) {
+      if (suggested !== undefined)
+        note.push('I suggested ' + clock(suggested) + ' for ' + meal + '. You can change the time.')
+      note.push('Check meal service, hours and any age restrictions with the venue.')
+    }
+    const activity = { id: item.id, duration, time: fixed ?? suggested }
     let i = index
-    if (stop) list[i] = activity
+    if (stop && suggested === undefined && when === undefined) list[i] = activity
     else {
-      i = insertionPoint(p, n, activity)
+      if (stop) list.splice(index, 1)
+      i = insertionPoint(stop ? setDay(p, n, list) : p, n, activity)
       list.splice(i, 0, activity)
     }
     const next = setDay(p, n, list)

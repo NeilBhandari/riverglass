@@ -14,10 +14,11 @@ import {
 import { type Intent, validEditRequest } from '../shared/edits.ts'
 import { loadGuide, preferences } from './guide.ts'
 import { localScope, type Proposal } from './conversation.ts'
-import { readEdit } from './plannerAI.ts'
+import { chicagoDate } from '../shared/stay.ts'
+import { readEdit, readWithAI } from './plannerAI.ts'
 import type { Plan } from './itinerary.ts'
 import { localIntent, multipleEdits, priceRequest } from './editLanguage.ts'
-import { resolveEdit, type Choices, type Decision, type Preview } from './edits.ts'
+import { mealIn, resolveEdit, type Choices, type Decision, type Preview } from './edits.ts'
 import './edits.css'
 
 export type EditSession = { source: Plan; day: number; cloud: boolean; text: string; selected?: string }
@@ -30,25 +31,50 @@ type Props = {
   onApply: (p: Preview) => void
   onMinimize: () => void
 }
-type Answer = { explain?: boolean; proposal?: Proposal; intent?: Intent; origin: string; error?: string }
+type Answer = {
+  searches?: string[]
+  explain?: boolean
+  proposal?: Proposal
+  intent?: Intent
+  origin: string
+  error?: string
+}
 async function interpret(session: EditSession, signal: AbortSignal): Promise<Answer> {
   const { text, cloud } = session
   const local = 'On device'
   let origin = local
   const parsed = localIntent(text)
-  if (!parsed || ['replace', 'add', 'hotel'].includes(parsed.action)) await loadGuide()
+  if (!parsed || ['replace', 'add', 'stay'].includes(parsed.action)) await loadGuide()
   if (signal.aborted) return { origin: local }
   const criteria = preferences(parsed?.value ?? '')
   if (cloud && validEditRequest({ edit: true, text })) {
     try {
+      // For an explicit new trip, use the same extraction as the initial
+      // questionnaire. No competing single-stop instructions or second call.
+      if (localScope(text) === 'new') {
+        const { change, provider } = await readWithAI(text, 'intro', chicagoDate(), signal)
+        return { origin: provider, proposal: { scope: 'new', change, provider } }
+      }
       const reply = await readEdit(text, signal)
+      // Some providers classify a request for a single meal as a new trip
+      // preference. Its day and time still belong to this one stop.
+      if (parsed && (parsed.action === 'add' || parsed.action === 'replace') && mealIn(parsed.value)) {
+        if ('scope' in reply) {
+          const { change } = reply
+          return {
+            origin: reply.provider,
+            intent: parsed,
+            searches: change.searches ?? change.wishes?.[0]?.searches,
+          }
+        }
+        if ('intent' in reply && reply.intent.action === parsed.action)
+          return { origin: reply.provider, intent: parsed, searches: reply.searches }
+      }
       if ('explain' in reply) return { origin: reply.provider, explain: true }
       if ('scope' in reply) {
-        // A direct request for a new itinerary can't silently change the current brief.
-        const proposal = localScope(text) === 'new' ? { ...reply, scope: 'new' as const } : reply
-        return { origin: reply.provider, proposal }
+        return { origin: reply.provider, proposal: reply }
       }
-      const { intent, provider } = reply
+      const { intent, provider, searches } = reply
       // An explicit day, time or action understood locally cannot disappear in transit.
       if (
         intent.action !== 'clarify' &&
@@ -60,6 +86,7 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
             (!parsed.target || intent.target)))
       ) {
         return {
+          searches,
           intent: parsed
             ? {
                 ...intent,
@@ -68,13 +95,16 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
                 time: parsed.time,
                 value:
                   ['price', 'duration'].includes(parsed.action) ||
+                  !parsed.value.toLowerCase().includes(intent.value.toLowerCase()) ||
                   criteria.food ||
                   criteria.area ||
                   criteria.themes.length
                     ? parsed.value
                     : intent.value,
               }
-            : intent,
+            : intent.action === 'add' && mealIn(text) && !mealIn(intent.value)
+              ? { ...intent, value: intent.value + ' for ' + mealIn(text) }
+              : intent,
           origin: provider,
         }
       }
@@ -120,7 +150,7 @@ function decide(session: EditSession, answer: Answer, choices: Choices): Decisio
     const hits = source.days[day]?.stops.flatMap((a, i) => (a.id === selected ? [i] : [])) ?? []
     if (hits.length === 1) pick.index = hits[0]
   }
-  return resolveEdit(source, day, intent, pick)
+  return resolveEdit(source, day, intent, pick, answer.searches)
 }
 
 export function TripAssistant({

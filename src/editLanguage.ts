@@ -47,7 +47,9 @@ const dayPattern =
   number +
   '|' +
   weekdays.join('|') +
-  '|tomorrow|today|the next day|next day|last day|last night|first day|first night'
+  '|tomorrow|today|the next day|next day|last day|last night|(?:the )?(?:' +
+  ordinals.slice(1).join('|') +
+  '|\\d+(?:st|nd|rd|th)) (?:day|night)'
 const timePattern = 'noon|midnight|\\d{1,2}(?::\\d\\d)?\\s*(?:a\\.?m\\.?|p\\.?m\\.?)|\\d{1,2}:\\d\\d'
 export function parseDay(
   s: string,
@@ -64,7 +66,8 @@ export function parseDay(
   if (!raw || raw === 'this day' || raw === 'current day') return current
   if (raw === 'last day') return trip.days!
   if (raw === 'last night') return trip.days! - 1
-  if (raw === 'first day' || raw === 'first night') return 1
+  const numbered = raw.match(/^(\w+) (?:day|night)$/)
+  if (numbered && Number.isSafeInteger(digit(numbered[1]))) return digit(numbered[1])
   if (raw === 'next day') return current + 1
   if (raw === 'today' || raw === 'tomorrow') {
     const base = start ? 1 + Math.round((Date.parse(today) - Date.parse(start)) / 86400000) : current

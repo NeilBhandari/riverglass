@@ -2,7 +2,7 @@ import { validStory, type Story, type StoryRequest } from '../shared/story.ts'
 import type { Proposal } from './conversation.ts'
 import { reviewAdvice, type ReviewRequest, type ReviewAdvice } from '../shared/review.ts'
 import { validEditRequest, validIntent, type Intent } from '../shared/edits.ts'
-import { askPath, sensitive, validTrip, type Trip, type Topic } from '../shared/profile.ts'
+import { askPath, sensitive, validTrip, validSearch, type Trip, type Topic } from '../shared/profile.ts'
 import { siteOrigin, sitePath, siteEndpoint } from '../shared/origin.ts'
 import { sandboxOrigin } from '../shared/stay.ts'
 
@@ -97,7 +97,11 @@ export async function explainWithAI(
 export async function readEdit(
   text: string,
   signal: AbortSignal,
-): Promise<{ intent: Intent; provider: string } | Proposal | { explain: true; provider: string }> {
+): Promise<
+  | { intent: Intent; provider: string; searches?: string[] }
+  | Proposal
+  | { explain: true; provider: string }
+> {
   const body = { edit: true, text }
   if (!validEditRequest(body)) throw Error('Local only')
   const reply = await request(body, AbortSignal.any([signal, AbortSignal.timeout(32000)]))
@@ -109,5 +113,10 @@ export async function readEdit(
   )
     return reply
   if (!provider(reply?.provider) || !validIntent(reply.intent, text)) throw Error('Invalid edit')
+  if (
+    reply.searches !== undefined &&
+    (!Array.isArray(reply.searches) || reply.searches.length > 4 || !reply.searches.every(validSearch))
+  )
+    throw Error('Invalid searches')
   return reply
 }

@@ -84,6 +84,8 @@ const generic = new Set([
   'shop',
   'store',
   'bar',
+  'club',
+  'gym',
   'landmark',
   'building',
   'garden',

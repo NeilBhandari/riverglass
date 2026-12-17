@@ -381,7 +381,13 @@ function initialStays(p: Trip): StayBlock[] {
   return [{ from: 1, until: p.days!, id: (exact ?? hotels[0]).id }]
 }
 
-function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
+// A changed activity brief can use an empty day. Budget or lodging edits
+// alone must leave a deliberately cleared day alone.
+export function newActivities(profile: Trip, before: Trip) {
+  const fields = ['interests', 'wishes', 'theme', 'searches', 'must', 'avoid'] as const
+  return fields.some((field) => JSON.stringify(before[field]) !== JSON.stringify(profile[field]))
+}
+function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan, only?: number) {
   const count = profile.days!
   const days: Record<number, Day> = {}
   const used = new Set<string>()
@@ -412,21 +418,18 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
   const kids = interests.includes('Family fun')
   const short = profile.walking === 'Short walks'
   const pace = profile.pace
-  const timing = profile.timing ?? timingFor(pace)
-  const deadline = cutoff(timing)
+  const defaults = profile.timing ?? timingFor(pace)
   const typical = pace === 'Relaxed' ? 3 : pace === 'Packed' ? 6 : 4
-  const slots = Math.min(
-    typical,
-    Math.max(1, Math.floor((deadline - timing.start + timing.buffer) / (65 + timing.buffer))),
-  )
   const fits = (i: number, n: number) => fitsDay(profile, n, profile.wishes?.[i]?.when)
   const remember = (id: string, n: number) => {
     const item = getItem(id)
     used.add(normalized(item.name))
     for (const i of remaining) if (fits(i, n) && wishes[i](item)) remaining.delete(i)
   }
+  const refresh = previous && newActivities(profile, previous.profile)
   for (const [key, old] of Object.entries(previous?.days ?? {})) {
-    if (old.edited && +key <= count) {
+    const keep = only !== undefined ? +key !== only : old.edited && (old.stops.length || !refresh)
+    if (keep && +key <= count) {
       days[+key] = old
       for (const a of old.stops) if (a.id) remember(a.id, +key)
     }
@@ -501,7 +504,8 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
     })
     .filter((x) => x !== undefined)
   // Check whole opening intervals before generating the day, including split shifts.
-  const available = (item: Item, day: number | undefined) => {
+  function available(item: Item, day: number | undefined, timing: Timing) {
+    const deadline = cutoff(timing)
     if (!eligible(item, profile, day)) return false
     const open = windows(item.id, day)
     if (!open && !fact(item) && deadline - timing.start >= 120) return true
@@ -519,8 +523,16 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
       return priority(b) - priority(a)
     })
   // Only materialize days with distinct suggestions or edits. Long trips stay sparse.
-  for (let n = 1; n <= count; n++) {
+  let unplanned = only ? 1 : count - Object.keys(days).length
+  for (let n = only ?? 1; n <= (only ?? count); n++) {
     if (days[n]) continue
+    const custom = previous?.days[n]?.timing
+    const timing = custom ?? defaults
+    const deadline = cutoff(timing)
+    const slots = Math.min(
+      typical,
+      Math.max(1, Math.floor((deadline - timing.start + timing.buffer) / (65 + timing.buffer))),
+    )
     const stops: Activity[] = []
     const last = stays.find((s) => s.from <= Math.max(1, n - 1) && s.until > Math.max(1, n - 1))?.id
     const end = stays.find((s) => s.from <= n && s.until > n)?.id
@@ -543,8 +555,9 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
     due.sort((a, b) => priority(a) - priority(b))
     const daily = Math.max(
       due.filter((i) => priority(i) === 0).length,
-      Math.ceil(remaining.size / (count - n + 1)),
+      Math.ceil(remaining.size / unplanned),
     )
+    unplanned--
     const coveredToday = new Set<number>()
     for (const index of due) {
       if (coveredToday.has(index) || reserved.size >= daily || reserved.size >= slots) continue
@@ -554,7 +567,7 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
           !a.scores[index] ||
           used.has(a.key) ||
           [...reserved.values()].some((v) => v.key === a.key) ||
-          !available(a.item, weekday) ||
+          !available(a.item, weekday, timing) ||
           (a.evening && (reserved.has(slots - 1) || eveningAt(a.item) === undefined))
         )
           continue
@@ -589,7 +602,7 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
           !used.has(x.key) &&
           (!wishes.length || x.must || x.local || x.relevance || x.matchFood) &&
           !x.scores.some((v, i) => v && !fits(i, n)) &&
-          available(x.item, weekday) &&
+          available(x.item, weekday, timing) &&
           (!x.evening || eveningAt(x.item) !== undefined),
       )
     if (focus) anchor = focus.item
@@ -610,7 +623,7 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
           x.evening &&
           !x.scores.some((v, i) => v && !fits(i, n)) &&
           !used.has(x.key) &&
-          available(x.item, weekday) &&
+          available(x.item, weekday, timing) &&
           eveningAt(x.item) !== undefined,
       )
     for (let i = 0; i < slots; i++) {
@@ -639,7 +652,7 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
           if (
             used.has(key) ||
             evening !== night ||
-            !available(item, weekday) ||
+            !available(item, weekday, timing) ||
             (night && eveningAt(item) === undefined)
           )
             continue
@@ -697,10 +710,23 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
       remember(choice.id, n)
       anchor = choice
     }
-    if (!stops.length) break
-    days[n] = { stops }
+    if (custom) days[n] = { timing: custom, stops }
+    else if (stops.length) days[n] = { stops }
+    else break
   }
   return days
+}
+
+// Recover a single open day in a saved trip. No other day is regenerated,
+// including days that have never been manually edited.
+export function fillOpenDay(plan: Plan, n: number): Plan {
+  if (!dayOK(n, plan.profile.days!) || plan.days[n]?.stops.length) return plan
+  const days = buildDays(plan.profile, plan.stays, plan, n)
+  if (!days[n]?.stops.length) return plan
+  const result = { ...plan, days }
+  const better = orderStops(result, n, true)
+  if (better) days[n].stops = better.stops
+  return result
 }
 
 export function themeNote(p: Trip, day?: Day, n = 1) {

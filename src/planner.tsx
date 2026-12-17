@@ -27,7 +27,7 @@ import { TimeOptions } from './TimeOptions.tsx'
 import { timingFor } from '../shared/timing.ts'
 import { TripEditor, type MapControls } from './TripEditor.tsx'
 import { loadGuide } from './guide.ts'
-import { createPlan, themePreview, groupPreview } from './itinerary.ts'
+import { createPlan, themePreview, groupPreview, newActivities } from './itinerary.ts'
 import { blank, current, removeTrip, restorePins, type Journey } from './trips.ts'
 import { useAutosave } from './useAutosave.ts'
 import { TripLibrary } from './TripLibrary.tsx'
@@ -582,7 +582,11 @@ function Workspace({
                       </button>
                     )}
                     {plan && JSON.stringify(plan.profile) !== JSON.stringify(p) && (
-                      <p>I’ll keep days you edited and refresh the other suggestions.</p>
+                      <p>
+                        {newActivities(p, plan.profile)
+                          ? 'I’ll keep days with edited stops and suggest places for open days.'
+                          : 'I’ll keep days you edited and refresh the other suggestions.'}
+                      </p>
                     )}
                   </div>
                 )}

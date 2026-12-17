@@ -218,10 +218,13 @@ const styles: [string, RegExp][] = [
   ['sports', /\b(sports|stadiums?|baseball|basketball|hockey|football)\b/],
   ['romance', /\b(romance|romantic|dates? night|couples? getaway|honeymoon|anniversary)\b/],
 ]
+export function cuisinePhrase(query: string) {
+  return cuisines.find((c) => includes(query, c))
+}
 export function preferences(text: string) {
   const q = fold(text)
   const area = areasByLength.find((a) => includes(q, a))
-  const food = cuisines.find((c) => includes(q, c))
+  const food = cuisinePhrase(q)
   const themes = [
     'jazz',
     'blues',

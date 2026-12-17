@@ -31,6 +31,7 @@ import {
 import { type Item, getItem } from './discovery.ts'
 import {
   colorFor,
+  fillOpenDay,
   chooseMode,
   labels,
   costOf,
@@ -703,7 +704,27 @@ export function TripEditor({
                             : p.pace === 'Packed'
                               ? 'I kept the breaks short. '
                               : 'Here’s a first pass at your day. '
-                        : 'I’ve left this day open. Pick a place on the map or add your own.'}
+                        : 'No stops yet. '}
+                    {!walks.loading && !today.stops.length && (
+                      <button
+                        type="button"
+                        className="route-open"
+                        disabled={guideReady === undefined}
+                        onClick={() => {
+                          const next = fillOpenDay(plan, day)
+                          if (next === plan)
+                            setMessage(
+                              'I couldn’t fit any more places. Try changing the hours or adding a stop.',
+                            )
+                          else {
+                            setExplaining(false)
+                            commit(next, 'Planned day ' + day + '. You can undo this change.')
+                          }
+                        }}
+                      >
+                        Plan day {day}
+                      </button>
+                    )}
                     {!walks.loading && themeNote(p, plan.days[day], day)}
                     {!walks.loading && today.minutes > 0 && (
                       <b>
