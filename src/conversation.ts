@@ -1,5 +1,5 @@
 import { readTravel } from './travel.ts'
-import { periods, type Period, type Trip, type Wish } from '../shared/profile.ts'
+import { periods, validSearch, type Period, type Trip, type Wish } from '../shared/profile.ts'
 import { digit } from './editLanguage.ts'
 import { after } from '../shared/stay.ts'
 
@@ -32,7 +32,7 @@ export function timingPhrase(value: string): Period | undefined {
     /\bday\s*#?\s*(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b|\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+(?:st|nd|rd|th)) day\b/,
   )
   if (day) return digit(day[1] ?? day[2]) || undefined
-  if (/\b(last|final) day\b/.test(s)) return 'last'
+  if (/\b(last|final) (?:day|morning|afternoon|evening)\b/.test(s)) return 'last'
   if (/\blater (?:on|in|during)|\btowards? the end\b|\bnear the end\b/.test(s)) return 'late'
   if (/\bmid[- ]?(?:week|trip)|\bmiddle of\b/.test(s)) return 'middle'
   if (/\bearly (?:on|in|during)|\bat the beginning\b/.test(s)) return 'early'
@@ -84,13 +84,26 @@ export function combinePreferences(local: Trip, model: Trip): Trip {
         : [])
     const pending = [...(local.wishes ?? [])]
     merged.wishes = ideas.map((idea) => {
-      const match = pending.findIndex(
+      let match = pending.findIndex(
         (w) => key(w.theme) === key(idea.theme) || (w.who && 'who' in idea && w.who === idea.who),
       )
+      // A model may shorten a clause to the interest alone and omit its
+      // traveler. Recover the local relationship only for an unambiguous quote.
+      if (match < 0 && !idea.who) {
+        const related = pending.filter((w) =>
+          (' ' + key(w.theme) + ' ').includes(' ' + key(idea.theme) + ' '),
+        )
+        if (related.length === 1) match = pending.indexOf(related[0])
+      }
       if (match < 0) return idea
       const localWish = pending.splice(match, 1)[0]
       return {
         ...idea,
+        ...(/\bevening\b/i.test(localWish.theme) &&
+        !/\bevening\b/i.test(idea.theme) &&
+        validSearch('evening ' + idea.theme)
+          ? { theme: 'evening ' + idea.theme }
+          : {}),
         ...(localWish.who ? { who: localWish.who } : {}),
         ...(localWish.when ? { when: localWish.when } : {}),
       }

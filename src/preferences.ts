@@ -381,7 +381,10 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
       )
       if (!match || (!match[1] && !when)) continue
       const theme = match[2]
-        .split(/\s+(?:on (?:the )?(?:\w+ day|day \d+)|later in |early in |for \d+ days?)\b/i)[0]
+        .split(
+          /\s+(?:on (?:the )?(?:\w+ day|day (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten))|later in |early in |for \d+ days?)\b/i,
+        )[0]
+        .replace(/\s+(?:on )?(?:the )?(?:last|final) (morning|afternoon|evening)$/i, ' $1')
         .trim()
       if (validSearch(theme) && wishes.length < 8)
         wishes.push({ theme, ...(match[1] ? { who: match[1] } : {}), ...(when ? { when } : {}) })

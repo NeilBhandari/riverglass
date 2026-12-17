@@ -4,6 +4,12 @@ Explore Chicago in 3D, change the light from noon to night and plan a trip as yo
 
 ![The Loop from Millennium Park at sunset](qa/Downtown.png)
 
+## Weather, meals and trains
+
+Open a day in **Itinerary** and tap **Weather**. For dates in range, the app checks an hourly forecast for central Chicago. Look for a different time or tap **Indoor alternatives** to compare nearby places. You can also use the indoor search with flexible dates or no connection. Select **Meals** to find a breakfast, lunch or dinner window and check reservation advice. Preview changes before applying them. Use **Undo** to restore the previous day.
+
+In landscape on a phone, the editor sits beside the map. You can pan, pinch and jump along a loaded route while planning. See the [planner guide](PLANNER.md) for data sources and limitations.
+
 ## Run locally
 
 Use Node.js 24 and npm. From the repository root, run the following commands and open the local address printed by Vite in a WebGL 2 browser.
@@ -180,15 +186,15 @@ The [road graph](src/data/roads.json) and [train timetable](src/data/rail.json) 
 
 - [Driving and biking](src/roadRouting.ts) use a common OpenStreetMap graph with 43,761 nodes, 79,901 directed links and 538 turn rules. Of 4,339 walking destinations, 4,330 have nearby driving access and 4,332 have bike access. Coordinates and road links are stored as differences and verified after decoding. The worker reuses numeric arrays, travel costs and a single priority queue for driving and biking. The estimates account for typical speeds, traffic signals, one-way streets and basic turn restrictions. Bike routing favors cycle infrastructure. Allowances add seven minutes to park and walk or two minutes to unlock and park a bike. No live traffic, bridge openings, parking or bike availability are checked.
 - [Train + walk](src/railRouting.ts) uses scheduled CTA trips at 46 stations in the central graph and 143 stations in the citywide feed. The planner checks up to six nearby stations per end, searches direct rides and one transfer, then verifies the connecting walks on the pedestrian graph. Times include walking, boarding and waiting. A missing connection means the local search did not find a suitable trip. It does not rule out travel by other stations, bus or regional rail.
-- The snapshot covers October 29 to December 31, 2026. Flexible dates use a sample Wednesday. Other dates outside coverage use a labeled sample for the same weekday. Always check current service before leaving. These are planning estimates, including the routes drawn on the map.
+- The snapshot covers December 11, 2026 through February 28, 2027. The itinerary shows scheduled boarding and arrival times, stops and time between trains. Flexible dates use a sample Wednesday. Other dates outside coverage use a labeled sample for the same weekday. Check current service before leaving. These are planning estimates and exclude live delays.
 
 Data provided by Chicago Transit Authority. The [CTA schedule](https://www.transitchicago.com/developers/gtfs/) is subject to [CTA terms](https://www.transitchicago.com/developers/terms/). Riverglass is independent of CTA. The timetable is kept separate from the OpenStreetMap road data and excluded from the ODbL network export.
 
-To refresh the train schedule before publishing and as new feeds become available, download the [GTFS ZIP](https://www.transitchicago.com/downloads/sch_data/google_transit.zip) outside the repository. Use Python 3.12 and SciPy. Use the full command above if the neighborhood XML or anchor order changes. The [generator](scripts/transport.py) records the feed checksum. Review the new coverage dates and rerun the tests and all builds.
+To refresh the train schedule, download the [GTFS ZIP](https://www.transitchicago.com/downloads/sch_data/google_transit.zip) outside the repository. The [refresh script](scripts/refresh_rail.py) uses Python 3.12 and SciPy. It updates both timetables and the feed checksum while preserving the station order used in the walking tiles. If stations move or the graph changes, rebuild both graphs with the full commands above. Check the printed dates and remove the superseded CTA file named in the output when the filename changes. Update the dated tests and rerun the builds.
 
 ```sh
 python -m pip install scipy
-python scripts/transport.py --rail-only path/to/google_transit.zip
+python scripts/refresh_rail.py path/to/google_transit.zip
 ```
 
 ## Neighborhoods and direct jumps

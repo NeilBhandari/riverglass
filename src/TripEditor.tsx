@@ -60,6 +60,7 @@ import { VisitCard } from './VisitCard.tsx'
 import { TimeOptions } from './TimeOptions.tsx'
 import { Spending, Review } from './TripReview.tsx'
 import { TripLeg } from './TripLeg.tsx'
+import { DayTools } from './DayTools.tsx'
 import { useWalking } from './walkClient.ts'
 import { TripStory } from './TripStory.tsx'
 import { RoutePlayer } from './RoutePlayer.tsx'
@@ -703,6 +704,20 @@ export function TripEditor({
                     Review trip
                   </button>
                 </div>
+                {open && !walks.loading && guideReady !== undefined && (
+                  <DayTools
+                    key={day}
+                    plan={plan}
+                    day={day}
+                    today={today}
+                    commit={commit}
+                    otherOpen={explaining || reviewing}
+                    onOpen={() => {
+                      setExplaining(false)
+                      setReviewing(false)
+                    }}
+                  />
+                )}
                 {travelSummary(p.travel) && (
                   <p className="trip-small travel-note">{travelSummary(p.travel)}</p>
                 )}

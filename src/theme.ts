@@ -153,6 +153,8 @@ const contains = (source: Set<string>, query: string[]) =>
   !!query.length && query.every((w) => source.has(w))
 const animal = /\b(cats?|felines?|kitty|kitties|kittens?|lions?|tigers?|dogs?|puppies|animals?)\b/
 const synonyms: Record<string, string> = {
+  dining: 'restaurant',
+  eatery: 'restaurant',
   feline: 'cat',
   kitty: 'cat',
   kitten: 'cat',
@@ -182,10 +184,27 @@ function tokens(item: Item, kind: string, known?: Fact) {
   }
   return data
 }
+// Related terms can broaden a search, but they can't establish a physical
+// feature or food service missing from a listing.
+export function requiredFeatures(theme: string) {
+  const meal = /\b(?:dining|dinners?|lunch|breakfast|brunch|supper|restaurants?)\b/i.test(theme)
+  const rooftop = /\broof[ -]?tops?\b/i.test(theme)
+  if (!meal && !rooftop) return
+  return (item: Item) => {
+    const info = fact(item)
+    if (meal && !info?.dinner && info?.entry !== 'Dining' && !foodTypes.has(item.kind)) return false
+    return (
+      !rooftop ||
+      /\broof[ -]?tops?\b/i.test(item.name + ' ' + (info?.keywords ?? '') + ' ' + features(item))
+    )
+  }
+}
 export function themeMatcher(p: Trip) {
   const theme = fold(p.theme ?? '')
+  const requiredPlace = requiredFeatures(theme)
   const required = requestedTags(theme)
-  const core = [...new Set(words(theme))]
+  const tokensForTheme = words(theme)
+  const core = [...new Set(tokensForTheme.filter((w) => tokensForTheme.length === 1 || w !== 'evening'))]
   const animalTheme = animal.test(theme)
   const avoid = fold(p.avoid ?? '')
   const hints = (p.searches ?? [])
@@ -204,6 +223,7 @@ export function themeMatcher(p: Trip) {
     const kind = typeOf(item)
     if (!item.place || kind === 'area' || item.kind === 'hotel' || item.id.startsWith('station/'))
       return 0
+    if (requiredPlace && !requiredPlace(item)) return 0
     if (!eligible(item, p) || (required.length && !hasAll(item, required))) return 0
     if (
       avoid &&

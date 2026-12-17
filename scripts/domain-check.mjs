@@ -5,6 +5,8 @@ import { chromium } from 'playwright-core'
 import { siteOrigin, sitePath, siteEndpoint } from '../shared/origin.ts'
 import api from '../worker/hosted.ts'
 import { createPlan } from '../src/itinerary.ts'
+import { forecastUrl } from '../src/forecast.ts'
+import { after, chicagoDate } from '../shared/stay.ts'
 if (process.env.RIVERGLASS_API_ORIGIN) throw Error('Use the default same-origin build for this check.')
 // Resolve the real domain path using the local static asset runtime. Browser
 // traffic for the intended hostname is intercepted and cannot reach the internet.
@@ -50,7 +52,7 @@ try {
     page.setDefaultTimeout(8000)
     const plan = createPlan({
       days: 3,
-      start: 'Flexible',
+      start: after(chicagoDate(), 1),
       travelers: 2,
       hotel: 'Flexible',
       budget: 600,
@@ -71,10 +73,17 @@ try {
         ),
       plan,
     )
+    let forecasts = 0
     const calls = [],
       other = []
     await page.route('**/*', async (route) => {
       const r = route.request()
+      if (r.url() === forecastUrl) {
+        forecasts++
+        assert.equal(r.method(), 'GET')
+        assert.equal(r.headers().referer, undefined)
+        return route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' }, body: '' })
+      }
       if (r.url() === base) return route.fulfill({ contentType: 'text/html;charset=utf-8', body: html })
       if (
         r.url().startsWith(siteOrigin + '/riverglass-city/') ||
@@ -135,6 +144,12 @@ try {
     const click = (name) => page.getByRole('button', { name, exact: true }).click()
     await page.waitForFunction(() => window.metrics?.frames > 5)
     await click('My trip')
+    await page.getByRole('button', { name: 'Weather', exact: true }).waitFor()
+    assert.equal(forecasts, 0)
+    await click('Weather')
+    await page.getByText(/Forecast unavailable/).waitFor()
+    assert.equal(forecasts, 1)
+    await click('Weather')
     await click('Use AI')
     const text = 'Move stop 2 to 4 pm'
     await page.getByLabel('Quick trip actions').fill(text)
@@ -146,7 +161,7 @@ try {
     assert.deepEqual(calls, [{ status: true }, { edit: true, text }])
     assert.deepEqual(other, [])
     console.log(
-      'Passed local static routing, browser API path, quota fallback and route preview for',
+      'Passed local static routing, weather outage, browser API path, quota fallback and route preview for',
       base,
     )
   } finally {

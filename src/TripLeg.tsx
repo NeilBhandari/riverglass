@@ -133,13 +133,16 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
               <span>
                 <Footprints size={12} />
                 {ride.approach}
+                {ride.transferMinutes && ' · ' + ride.transferMinutes + ' min between trains'}
               </span>
               <div className="ride">
                 <TrainFront size={14} />
                 <div>
                   <strong>{ride.line} Line</strong> at {ride.board}
                   <div>
-                    {ride.from} → {ride.to}
+                    {ride.from} → {ride.to} · {ride.alight}
+                    {' · '}
+                    {ride.stops} {ride.stops === 1 ? 'stop' : 'stops'}
                   </div>
                 </div>
               </div>
@@ -149,7 +152,9 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
             <Footprints size={12} />
             {walk.exitMinutes} min walk to your stop
           </span>
-          <div className="travel-note">{walk.service} · Chicago time</div>
+          <div className="travel-note">
+            {walk.service} · Chicago time · CTA timetable, no live delays
+          </div>
         </div>
       ) : (
         description && <div className="travel-note">{description} · no live traffic</div>

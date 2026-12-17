@@ -423,7 +423,12 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
                     ? editPrompt +
                       ' The input is an object of independent commands. Parse each into the corresponding edit key. Quote only from that command. A pronoun always refers to a real stop. Preserve the literal pronoun as target. For a pronoun plus a length, action is duration and value is just the length. Destination days go in to. Do not copy values or day numbers from other keys. Keep the entire meal description in value.'
                     : explaining
-                      ? storyPrompt
+                      ? storyPrompt +
+                        ' This page has ' +
+                        body.stops.length +
+                        ' stops. Return exactly ' +
+                        body.stops.length +
+                        ' reasons. Count all stops, including repeats. Keep the overview under 60 words and each reason under 20 words.'
                       : reviewing
                         ? reviewPrompt
                         : editing

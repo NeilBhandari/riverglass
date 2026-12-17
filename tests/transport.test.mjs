@@ -78,6 +78,8 @@ test('a train itinerary uses the timetable, actual access walks, and a mapped tr
   assert.equal(trip.mode, 'train')
   assert.ok(trip.walkMinutes > 0 && trip.walkMinutes < trip.minutes)
   assert.equal(trip.rides.length, 2)
+  assert.ok(trip.rides.every((r) => r.stops >= 1 && /AM|PM/.test(r.alight)))
+  assert.ok(trip.rides[1].transferMinutes >= 3)
   assert.ok(trip.rides[1].approach.includes('walk'))
   assert.match(trip.service, /Scheduled/)
   assert.notEqual((await journey('train', '2026-12-16', 625)).minutes, trip.minutes)
@@ -92,7 +94,8 @@ test('a train itinerary uses the timetable, actual access walks, and a mapped tr
         b <= city.groundBounds[3],
     )
   assert.match((await journey('train', '')).service, /Sample Wednesday/)
-  assert.match((await journey('train', '2027-01-03')).service, /Sample Sunday/)
+  assert.match((await journey('train', '2027-01-03')).service, /Scheduled/)
+  assert.match((await journey('train', '2027-03-07')).service, /Sample Sunday/)
   assert.equal(await journey('train', '2026-12-16', 1500), undefined)
   const inaccessible = Object.keys(index.anchors).find((_, i) => !rail.access[0][i].length)
   assert.equal(await router.route([inaccessible, gold, 'train'], signal), undefined)
@@ -153,7 +156,9 @@ test('a missing file cannot fabricate travel times or break existing walks', asy
   assert.ok((await engine.route([park, gold], signal)).points.length > 0)
   fail = false
   assert.ok((await engine.route([park, gold, 'bike'], signal)).minutes > 0)
-  await assert.rejects(engine.route([park, gold, 'train'], AbortSignal.abort()), { name: 'AbortError' })
+  await assert.rejects(engine.route([park, gold, 'train'], AbortSignal.abort()), {
+    name: 'AbortError',
+  })
 })
 
 test('new districts connect to the existing map and across town without building downloads', async () => {

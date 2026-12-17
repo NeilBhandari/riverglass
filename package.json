@@ -16,6 +16,7 @@
     "build:city": "vite build --mode city --outDir dist-city",
     "build:domain": "npm run typecheck && node scripts/domain.mjs",
     "test:schedule": "node --experimental-strip-types scripts/schedule.mjs",
+    "test:day": "node --experimental-strip-types scripts/day.mjs",
     "test:guide": "node --experimental-strip-types scripts/guide.mjs",
     "test:library": "node --experimental-strip-types scripts/library.mjs",
     "test:citywide": "node --experimental-strip-types scripts/citywide.mjs",

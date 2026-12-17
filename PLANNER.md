@@ -1,5 +1,17 @@
 # The Chicago trip planner
 
+## Adapt a day
+
+**Weather** loads the [National Weather Service hourly forecast for central Chicago](https://api.weather.gov/gridpoints/LOT/76,73/forecast/hourly) only for a dated day within the next week. The whole city uses one forecast point. The browser sends neither stops nor dates to the service. The app shares a request across days, keeps it in memory for up to 15 minutes and rejects data updated over 12 hours ago. Flexible dates, outages and dates beyond the available forecast still support indoor searches. Times use Chicago local time.
+
+Riverglass flags outdoor visits when the hourly precipitation chance reaches 40%, temperatures reach 90°F or fall to 25°F, or certain adverse conditions appear in the forecast text. These are planning preferences. For an affected visit, the nearest milder start in 15-minute steps must fit the whole visit, listed hours, nearby stops and travel buffers. A missing hour cannot count as clear. **Indoor alternatives** uses likely indoor venue types and recorded indoor seating. Confirm access and check local conditions before leaving.
+
+**Meals** compares breakfast, lunch and dinner windows against scheduled food stops, the start and end of the day, existing visits and planned breaks. It ranks places near the neighboring stops using cuisine, available hours and preferences. Dietary labels and kitchen hours are incomplete. Ask the venue about specific needs, seating and booking availability. Riverglass never submits a reservation.
+
+Choose an option to preview a single change. The app computes the proposed route separately, shows any shifted stops and leaves the trip untouched until you confirm. An unresolved route or scheduling conflict blocks confirmation. A time change keeps the price. Replacing a place drops the old price. Locked visits stay in place. The map, calendar and weather checks work independently of Groq and Cloudflare.
+
+Run `npm run build:sandbox` and `npm run test:day` to exercise the phone layout with a simulated outage, forecast, indoor replacement, lunch, undo and route jump.
+
 ## Plan and explain a trip from the itinerary
 
 The same conversation can start a separate itinerary, update the trip brief or preview a stop change. Enable **Use AI** to let Groq or Cloudflare interpret your own wording. A new trip gets a separate ID. Riverglass saves your previous work in **My trips** before switching. If that save fails, it stays in the editor.

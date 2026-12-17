@@ -27,6 +27,7 @@ import {
   suitableAge,
   seasonalMismatch,
   themeMatcher,
+  requiredFeatures,
   fact,
   describePlace,
 } from './theme.ts'
@@ -263,8 +264,12 @@ export function wishMatchers(profile: Trip) {
     const score = themeMatcher({ ...profile, theme: w.theme, searches: w.searches })
     const { themes, food, area } = preferences(w.theme)
     const needs = requestedTags(w.theme)
+    const requiredPlace = requiredFeatures(w.theme)
     return (i: Item) =>
-      (area && !within(i, area)) || (needs.length && !hasAll(i, needs)) || (food && !serves(i, food))
+      (area && !within(i, area)) ||
+      (needs.length && !hasAll(i, needs)) ||
+      (food && !serves(i, food)) ||
+      (requiredPlace && !requiredPlace(i))
         ? 0
         : score(i) ||
           (!profile.avoid &&

@@ -18,7 +18,16 @@ export type WalkIndex = {
   coreSha256: string
 }
 export type Mode = 'walk' | 'drive' | 'bike' | 'train'
-export type RideStep = { board: string; line: string; from: string; to: string; approach: string }
+export type RideStep = {
+  board: string
+  alight: string
+  stops: number
+  transferMinutes?: number
+  line: string
+  from: string
+  to: string
+  approach: string
+}
 export type Walk = {
   minutes: number
   meters: number

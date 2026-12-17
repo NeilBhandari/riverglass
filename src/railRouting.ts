@@ -13,13 +13,26 @@ export type Rail = {
   departures: Service[]
   dates: Record<string, string[]>
 }
-type Ride = { start: number; end: number; depart: number; arrive: number; line: string; parts: number[] }
+type Ride = {
+  start: number
+  end: number
+  depart: number
+  arrive: number
+  line: string
+  parts: number[]
+}
 const weekday = (date: string) => new Date(date + 'T12:00Z').getUTCDay()
 const distance = (a: Point, b: Point) => Math.hypot((a[0] - b[0]) * 83000, (a[1] - b[1]) * 111100)
 const clock = (seconds: number) => {
   const t = Math.floor(seconds / 60),
     h = Math.floor(t / 60) % 24
-  return (h % 12 || 12) + ':' + String(t % 60).padStart(2, '0') + (h < 12 ? ' AM' : ' PM')
+  return (
+    (h % 12 || 12) +
+    ':' +
+    String(t % 60).padStart(2, '0') +
+    (h < 12 ? ' AM' : ' PM') +
+    (seconds >= 86400 ? ' next day' : '')
+  )
 }
 const mins = (seconds: number) => Math.ceil(seconds / 60)
 
@@ -99,11 +112,14 @@ export function railRouter(
     function choose() {
       let best: Ride[] | undefined,
         score = Infinity
-      const changes = new Map<number, Ride>()
+      // Retain the earliest arrival per line. The fastest incoming train
+      // can itself be on the line required for the second leg.
+      const changes = new Map<string, Ride>()
       function consider(ride: Ride, first?: Ride) {
         const tail = exit.get(ride.end)
         if (tail === undefined || ride.end === (first ?? ride).start) return
-        const value = ride.arrive + tail + (first ? 120 : 0)
+        const value =
+          ride.arrive + tail + (first ? 120 : 0) + (first && first.end !== ride.start ? 90 : 0)
         if (value < score) {
           score = value
           best = first ? [first, ride] : [ride]
@@ -112,10 +128,12 @@ export function railRouter(
       for (const [start, walk] of access) {
         for (const ride of rides(start, origin + walk + 120)) {
           consider(ride)
-          if (ride.arrive < (changes.get(ride.end)?.arrive ?? Infinity)) changes.set(ride.end, ride)
+          const key = ride.end + '|' + ride.line
+          if (ride.arrive < (changes.get(key)?.arrive ?? Infinity)) changes.set(key, ride)
         }
       }
-      for (const [hub, first] of changes) {
+      for (const first of changes.values()) {
+        const hub = first.end
         if (first.arrive + 240 >= score) continue
         for (const next of rides(hub, first.arrive + 240))
           if (first.line !== next.line) consider(next, first)
@@ -236,6 +254,9 @@ export function railRouter(
     const wait = first.depart - origin - approach
     const steps = chosen.map((r, i) => ({
       board: clock(r.depart),
+      alight: clock(r.arrive),
+      stops: r.parts.length,
+      transferMinutes: i ? Math.floor((r.depart - first.arrive) / 60) : undefined,
       line: r.line,
       from: name(r.start),
       to: name(r.end),

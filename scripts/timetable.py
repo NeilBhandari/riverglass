@@ -18,7 +18,7 @@ def metric(coords):
     return np.array(coords) * [83000, 111100]
 
 
-def timetable(gtfs, bounds, foot, edges, signals, anchors):
+def service_data(gtfs, bounds):
     west, south, east, north = bounds
     z = ZipFile(gtfs)
 
@@ -131,6 +131,18 @@ def timetable(gtfs, bounds, foot, edges, signals, anchors):
             (s.add if r["exception_type"] == "1" else s.discard)(r["service_id"])
     names = [[stops[k]["stop_name"], *point(stops[k])] for k in stations]
     print("train", len(names), len(legs), len(patterns), min(dates), max(dates), routes, flush=True)
+    return dict(
+        stations=names,
+        shapes=[v[1] for v in legs.values()],
+        departures=[[s, path, sorted(set(deps))] for (s, path), deps in patterns.items()],
+        dates={str(k): sorted(v) for k, v in sorted(dates.items())},
+        feed=hashlib.sha256(gtfs.read_bytes()).hexdigest(),
+    )
+
+
+def timetable(gtfs, bounds, foot, edges, signals, anchors):
+    service = service_data(gtfs, bounds)
+    names = service["stations"]
     # Getting to and from a platform uses the directed walking graph.
     a, b, penalty = edges.T
     length = np.linalg.norm(metric(foot[a]) - metric(foot[b]), axis=1)
@@ -166,11 +178,7 @@ def timetable(gtfs, bounds, foot, edges, signals, anchors):
     print("walk access", max(gaps), [sum(bool(a) for a in table) for table in access])
     return dict(
         transfers=transfers,
-        stations=names,
         nodes=nearest.tolist(),
         access=access,
-        shapes=[v[1] for v in legs.values()],
-        departures=[[s, path, sorted(set(deps))] for (s, path), deps in patterns.items()],
-        dates={str(k): sorted(v) for k, v in sorted(dates.items())},
-        feed=hashlib.sha256(gtfs.read_bytes()).hexdigest(),
+        **service,
     )

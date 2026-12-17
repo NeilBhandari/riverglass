@@ -8,6 +8,8 @@ Refresh the [CTA timetable](https://www.transitchicago.com/developers/gtfs/) usi
 
 ## Planned address on Cloudflare Free
 
+If the portfolio sets a content security policy, include `https://api.weather.gov` in the existing `connect-src` directive alongside `'self'`. The Weather button calls the fixed Chicago forecast directly. Check the [forecast point](https://api.weather.gov/points/41.8781,-87.6298) before release and compare its hourly URL with [forecast.ts](src/forecast.ts). The local domain test simulates a weather outage and verifies that editing and route playback still work. No new Worker route or paid service is needed.
+
 The target is `https://neilbhandari.net/riverglass`. Keep the portfolio and Riverglass on the same hostname. The following is a deployment plan. No command in the domain build changes DNS or uploads anything.
 
 1. Leave `RIVERGLASS_API_ORIGIN` unset for this build. From the project root run `npm ci`, `npm run build:domain` and `npm run test:domain`. The test runs local Cloudflare static routing and intercepts browser requests. It verifies the public path, the scoped API, local fallback and route preview without contacting the real domain.

@@ -2,6 +2,10 @@
 
 Checked December 16, 2026. This build runs locally with no remote service calls on load. The optional Worker runs locally with Wrangler. It requires no cloud deployment. A connection check used private Groq and Cloudflare Workers AI credentials. It did not change any subscription or payment settings. Verify free-tier eligibility in each provider dashboard.
 
+## Day planning
+
+The [National Weather Service](https://www.weather.gov/documentation/services-web-api) provides open forecast data with rate limits. Opening Weather on an eligible day uses a direct request with no account or billing setup. An outage leaves the indoor guide available. The [CTA timetable](https://www.transitchicago.com/developers/gtfs/) is a bundled snapshot. Weather checks, meal suggestions and departure comparisons consume no AI quota.
+
 ## Hotel decision
 
 [Nuitée Connect, formerly LiteAPI](https://nuitee.com/connect), offers a free testing sandbox. Its [API pricing and reasonable use policy](https://docs.nuitee.com/reference/api-pricing-usage-costs) states “Free usage of non-priced hotel endpoints is subject to a 5000:1 search-to-book ratio and fair usage expectations.” Hotel searches beyond that ratio can incur charges. Price index requests cost $0.05 apiece and Places requests $0.01. No exemption for a planner with zero reservations was identified. A request counter alone cannot guarantee free production use under these terms.
