@@ -3,6 +3,7 @@ import { forecast, allowanceDefaults, type Allowances, validAllowances } from '.
 import { cash, clock, nameOf, schedule, setDay, type Plan } from './itinerary.ts'
 import { reviewPlan, type Finding } from './review.ts'
 import { reviewWithAI } from './plannerAI.ts'
+import { conflictCount } from './suggestions.ts'
 import { useWalking } from './walkClient.ts'
 
 type Base = { plan: Plan; day: number; commit: (p: Plan, message: string) => void }
@@ -124,12 +125,18 @@ function Compare({
   commit,
   previous,
   back,
-}: Base & { previous: ReturnType<typeof schedule>; back: () => void }) {
+  fix,
+}: Base & { previous: ReturnType<typeof schedule>; back: () => void; fix?: string[] }) {
   const check = useWalking(useCallback(() => schedule(plan, day), [plan, day]))
   const view = check.value
   return (
     <div className="review-list">
-      <strong>Proposed order · day {day}</strong>
+      <strong>
+        {fix ? 'Proposed times' : 'Proposed order'} · day {day}
+      </strong>
+      {fix && (
+        <p>{fix.join(' · ')}. Flexible times stay flexible where possible. Locked visits stay put.</p>
+      )}
       {view.stops.map(({ time, stop, warnings }, i) => (
         <div key={i}>
           <b>{clock(time)}</b> · {nameOf(stop)}
@@ -159,10 +166,17 @@ function Compare({
       <div className="plan-actions">
         <button
           className="solid-action"
-          disabled={check.loading}
-          onClick={() => commit(plan, 'Reordered this day. Other days are unchanged.')}
+          disabled={check.loading || !!(fix && (check.failed || conflictCount(view)))}
+          onClick={() =>
+            commit(
+              plan,
+              fix
+                ? 'Times updated for day ' + day + '.'
+                : 'Reordered this day. Other days are unchanged.',
+            )
+          }
         >
-          Apply order
+          {fix ? 'Apply fix' : 'Apply order'}
         </button>
         <button onClick={back}>Keep original</button>
       </div>
@@ -176,7 +190,7 @@ type ReviewProps = Base & {
   close: () => void
 }
 export function Review({ plan, day, today, ai, focus, commit, close }: ReviewProps) {
-  const { tips, data, order } = useMemo(() => reviewPlan(plan, day, today), [plan, day, today])
+  const { tips, data, order, repair } = useMemo(() => reviewPlan(plan, day, today), [plan, day, today])
   const [answer, show] = useState<Awaited<ReturnType<typeof reviewWithAI>>>()
   const [busy, wait] = useState(false),
     [error, fail] = useState('')
@@ -207,6 +221,7 @@ export function Review({ plan, day, today, ai, focus, commit, close }: ReviewPro
       <div className="plan-box">
         <Compare
           previous={today}
+          fix={preview === repair?.plan ? repair.changes : undefined}
           plan={preview}
           day={day}
           commit={commit}
@@ -240,11 +255,20 @@ export function Review({ plan, day, today, ai, focus, commit, close }: ReviewPro
         <p>On-device review. Enable AI below for a second opinion.</p>
       )}
       {error && <p role="status">{error}</p>}
-      {findings.map((f) => (
-        <div className="finding" key={f.key}>
+      {repair && (
+        <div className="finding">
+          <b>Day {day} · Adjust times</b>
+          <p>{repair.changes.slice(0, 2).join(' · ')}</p>
+          <button className="small-action" onClick={() => compare(repair.plan)}>
+            Preview fix
+          </button>
+        </div>
+      )}
+      {findings.map((f, i) => (
+        <div className="finding" key={f.key + i}>
           {f.day && <b>Day {f.day} · </b>}
           {f.text}
-          {f.key === 'reorder' && order ? (
+          {f.key === 'reorder' && f.day === day && order ? (
             <button className="small-action" onClick={() => compare(setDay(plan, day, order.stops))}>
               Preview order
             </button>

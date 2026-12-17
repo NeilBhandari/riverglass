@@ -10,6 +10,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
+import { alternatives, interestsFor, type Alternative } from './suggestions.ts'
 import { after } from '../shared/stay.ts'
 import { centers, areaNames } from '../shared/areas.ts'
 import { summary, sectionOf, street, within } from './guide.ts'
@@ -256,11 +257,12 @@ type FormProps = {
   view: EditView
   back: () => void
   target?: Item
+  scheduled?: number
   commit: (p: Plan, message: string, n?: number) => void
   focus: (x?: Item) => void
 }
 
-export function EditPlace({ plan, day, view, back, target, commit, focus }: FormProps) {
+export function EditPlace({ plan, day, view, back, target, commit, focus, scheduled }: FormProps) {
   const stops = plan.days[day]?.stops ?? []
   const count = plan.profile.days!
   const hotel = view.kind === 'stay'
@@ -283,11 +285,30 @@ export function EditPlace({ plan, day, view, back, target, commit, focus }: Form
   const [until, setUntil] = useState(String(hotel ? view.until : day))
   const [price, setPrice] = useState(String(original?.rate ?? activity?.price ?? ''))
   const [each, setEach] = useState(!!activity?.perPerson)
+  const [options, suggest] = useState<Alternative[]>()
   const [finding, setFinding] = useState(!chosen)
+  const why = useMemo(
+    () => (!hotel && chosen?.id ? interestsFor(plan, day)(getItem(chosen.id)) : []),
+    [plan, day, chosen, hotel],
+  )
+  function lock() {
+    if (at === undefined || !activity || scheduled === undefined || scheduled >= 1440) return
+    const list = stops.slice()
+    list[at] = activity.locked
+      ? { ...activity, locked: undefined }
+      : { ...activity, locked: true, time: scheduled }
+    commit(
+      setDay(plan, day, list),
+      activity.locked
+        ? 'Unlocked. The time stays fixed until you change it.'
+        : 'Locked on day ' + day + ' at ' + clock(scheduled) + '.',
+    )
+  }
   const currency = plan.profile.currency ?? 'USD'
   const overlaps =
     hotel && plan.stays.filter((s) => s !== original && s.from < +until && s.until > +date)
   function pick(ref: PlaceRef) {
+    suggest(undefined)
     setChosen(ref)
     setFinding(false)
     setPrice('')
@@ -295,7 +316,7 @@ export function EditPlace({ plan, day, view, back, target, commit, focus }: Form
     focus(ref.id ? getItem(ref.id) : undefined)
   }
   function submit() {
-    if (!chosen || finding) return
+    if (!chosen || finding || activity?.locked) return
     const place = chosen.id ? { id: chosen.id } : { custom: chosen.custom }
     if (hotel) {
       const stays = putStay(
@@ -350,8 +371,18 @@ export function EditPlace({ plan, day, view, back, target, commit, focus }: Form
         <ChevronLeft size={16} />
         Back
       </button>
-      <h2>{prompt}</h2>
-      {finding ? (
+      <h2>{activity?.locked ? 'This stop is locked' : prompt}</h2>
+      {activity?.locked ? (
+        <>
+          <p>
+            {nameOf(activity)} · Day {day} · {clock(activity.time!)}
+          </p>
+          <p>Unlock to change this visit. The scheduled time will stay fixed.</p>
+          <button className="primary" type="button" onClick={lock}>
+            Unlock stop
+          </button>
+        </>
+      ) : finding ? (
         <>
           <p>
             {hotel
@@ -371,6 +402,44 @@ export function EditPlace({ plan, day, view, back, target, commit, focus }: Form
               </span>
               Replace
             </button>
+            {why.length > 0 && <p className="trip-small">Matches {why.join(' · ')}</p>}
+            {activity && chosen === activity && at !== undefined && scheduled !== undefined && (
+              <>
+                <div className="options">
+                  <button type="button" disabled={scheduled >= 1440} onClick={lock}>
+                    Lock stop at {clock(scheduled)}
+                  </button>
+                  {activity.id && (
+                    <button
+                      type="button"
+                      aria-expanded={!!options}
+                      onClick={() =>
+                        suggest(options ? undefined : alternatives(plan, day, at, scheduled))
+                      }
+                    >
+                      {options ? 'Hide alternatives' : 'See alternatives'}
+                    </button>
+                  )}
+                </div>
+                {options && (
+                  <div className="edit-options">
+                    <p className="trip-small">
+                      {options.length
+                        ? 'Distances are straight-line estimates. Check hours and prices before saving.'
+                        : 'No similar places fit this time. Try Replace to search the map.'}
+                    </p>
+                    {options.map((o) => (
+                      <button type="button" key={o.id} onClick={() => pick({ id: o.id })}>
+                        <span>
+                          {o.label}
+                          <em>{o.detail}</em>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
             {target &&
               target.id !== chosen.id &&
               (hotel ? target.kind === 'hotel' : target.kind !== 'hotel') && (

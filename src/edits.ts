@@ -32,15 +32,26 @@ import {
 } from './guide.ts'
 import { extraPlaces } from './cityData.ts'
 import { themeMatcher } from './theme.ts'
+import { conflictCount, interestsFor } from './suggestions.ts'
 import { routedIds } from './pedestrian.ts'
 
-export type Choices = { sourceDay?: number; index?: number; second?: number; id?: string }
+export type Reference = { day: number; index: number }
+export type Choices = { near?: string; sourceDay?: number; index?: number; second?: number; id?: string }
 type Option = { label: string; detail?: string; pick: Choices }
-export type Question = { kind: 'question'; message: string; options: Option[] }
+export type Question = {
+  unchanged?: boolean
+  step?: number
+  kind: 'question'
+  message: string
+  options: Option[]
+}
 export type Preview = {
   kind: 'preview'
   plan: Plan
   focus: number
+  affected: number[]
+  reference?: Reference
+  steps?: { scope: string; title: string; before: string; after: string }[]
   title: string
   scope: string
   before: string
@@ -55,6 +66,7 @@ const ask = (message: string, options: Option[] = []): Question => ({
   message,
   options,
 })
+const unchanged = (message: string): Question => ({ ...ask(message), unchanged: true })
 const clean = (str: string) =>
   str
     .normalize('NFD')
@@ -141,11 +153,13 @@ function findPlace(
   id?: string,
   when?: number,
   searches?: string[],
+  near?: string,
 ): Question | Item {
   const original = landmarkNames(clean(raw)).replace(/^(?:hotel|stay) (?:in|near|at) /, '')
   const meal = hotel ? undefined : mealIn(original)
   const stops = p.days[n]?.stops ?? []
-  const nearby = stops[index - 1]?.id ?? stops[index + 1]?.id ?? stayOn(p, n)?.id ?? stayOn(p, n - 1)?.id
+  const nearby =
+    near ?? stops[index - 1]?.id ?? stops[index + 1]?.id ?? stayOn(p, n)?.id ?? stayOn(p, n - 1)?.id
   const used = new Set(Object.values(p.days).flatMap((d) => d.stops.map((a) => clean(nameOf(a)))))
   const list = hotel
     ? hotels
@@ -244,6 +258,7 @@ function findPlace(
   if (matches.length === 1 && !related) return matches[0]
   const selected = matches.find((i) => i.id === id)
   if (selected) return selected
+  const reasons = interestsFor(p, n)
   return ask(
     hotel
       ? 'Which hotel should I use?'
@@ -258,6 +273,10 @@ function findPlace(
         meal && timing(i) !== undefined ? clock(timing(i)!) : '',
         i.place ? summary(i) : category(i),
         street(i),
+        hotel ? '' : reasons(i).join(' · '),
+        near && from
+          ? (distance(from, i.point) / 1000).toFixed(1) + ' km from ' + getItem(near).name
+          : '',
         used.has(placeName(i)) ? 'Already in trip' : '',
       ]
         .filter(Boolean)
@@ -267,6 +286,17 @@ function findPlace(
   )
 }
 type Route = ReturnType<typeof schedule>
+function stopMatch(q: string) {
+  const term = clean(q.replace(/\b(?:breakfast|lunch|dinner|supper|brunch)\b/g, ' '))
+  const score = themeMatcher({ theme: term })
+  return (a: Activity) =>
+    q.length >= 3 &&
+    (clean(nameOf(a)).includes(q) ||
+      (!!a.id &&
+        term.length >= 3 &&
+        score(getItem(a.id)) >= 4 &&
+        (!mealIn(q) || foodTypes.has(getItem(a.id).kind))))
+}
 function target(
   route: Route,
   raw: string,
@@ -281,19 +311,20 @@ function target(
   const q = landmarkNames(clean(raw))
   const cat = matchCategory(q)
   const exact = all.filter((s) => s.name === q)
+  const matchesStop = stopMatch(q)
   const matches =
     number !== undefined
       ? []
       : exact.length
         ? exact
-        : all.filter(({ name, stop }) =>
+        : all.filter(({ stop }) =>
             cat
               ? stop.id &&
                 (category(getItem(stop.id)) === cat ||
                   (cat === 'Restaurant' &&
                     foodTypes.has(getItem(stop.id).kind) &&
                     !treats.has(getItem(stop.id).kind)))
-              : q.length >= 3 && name.includes(q),
+              : matchesStop(stop),
           )
   if (matches.length === 1) return matches[0].i
   const options = matches.length ? matches : all
@@ -315,7 +346,7 @@ const label = (n: number) => 'Day ' + n
 const describe = (route: Route, i: number) =>
   nameOf(route.stops[i].stop) + ' · ' + clock(route.stops[i].time)
 const hasIssue = (s: Route) => s.conflict || s.stops.some((a) => a.warnings.length > 0)
-function review(
+export function review(
   old: Plan,
   plan: Plan,
   days: number[],
@@ -328,9 +359,17 @@ function review(
   if (!validPlan(plan)) return ask('I couldn’t verify this change. Try another time, place or amount.')
   const focus = days.at(-1)!
   const warnings: string[] = []
+  let reference: Reference | undefined
   for (const n of nights ? [] : days) {
     const base = schedule(old, n),
       next = schedule(plan, n)
+    if (n === focus) {
+      const originals = new Set(base.stops.map((s) => s.stop))
+      const changed = next.stops.flatMap(({ stop }, i) => (originals.has(stop) ? [] : [i]))
+      if (changed.length === 1) reference = { day: n, index: changed[0] }
+    }
+    if (next.late && !next.stops.some((a) => a.warnings.includes('Past your finish window')))
+      warnings.push(label(n) + ' · Return is past your finish window.')
     if (hasIssue(next)) {
       for (const a of next.stops)
         if (a.warnings.length)
@@ -375,6 +414,8 @@ function review(
     kind: 'preview',
     plan,
     focus,
+    affected: days,
+    reference,
     title,
     before,
     after,
@@ -487,16 +528,18 @@ export function resolveEdit(
   let n = parseDay(day, p.profile, current)
   // For a named place on a different day, ask before changing scope.
   const query = clean(intent.target)
+  const matchesStop = stopMatch(query)
+  const lockElsewhere = action === 'lock' && !!day && !!n && n > 0 && n <= p.profile.days!
   if (
-    !day &&
+    (!day || lockElsewhere) &&
     query.length >= 3 &&
     !matchCategory(query) &&
     stopNumber(query, 1) === undefined &&
-    !p.days[current]?.stops.some((a) => clean(nameOf(a)).includes(query))
+    !p.days[n ?? current]?.stops.some(matchesStop)
   ) {
     const matches = Object.entries(p.days).flatMap(([key, d]) =>
       d.stops.flatMap((a, index) =>
-        clean(nameOf(a)).includes(query)
+        matchesStop(a)
           ? [
               {
                 label: label(+key) + ' · ' + nameOf(a),
@@ -509,7 +552,34 @@ export function resolveEdit(
     )
     if (matches.length) {
       if (!matches.some((m) => m.pick.sourceDay === pick.sourceDay && m.pick.index === pick.index))
-        return ask('I found this on a different day. Is this what you meant?', matches)
+        return ask(
+          lockElsewhere
+            ? 'I found this on another day. Move it to day ' + n + ' and lock it there?'
+            : 'I found this on a different day. Is this what you meant?',
+          matches,
+        )
+      if (lockElsewhere && n && pick.sourceDay && pick.index !== undefined) {
+        const moved = resolveEdit(p, pick.sourceDay, {
+          action: 'move',
+          target: 'stop ' + (pick.index + 1),
+          day: '',
+          to: 'day ' + n,
+          time: '',
+          value: '',
+        })
+        if (moved.kind !== 'preview' || !moved.reference) return moved
+        const idx = moved.reference.index
+        const held = resolveEdit(moved.plan, n, {
+          action: 'lock',
+          target: 'stop ' + (idx + 1),
+          day: '',
+          to: '',
+          time: '',
+          value: '',
+        })
+        if (held.kind !== 'preview') return held
+        return review(p, held.plan, [pick.sourceDay, n], 'Move and lock', moved.before, held.after)
+      }
       n = pick.sourceDay
     }
   }
@@ -517,8 +587,7 @@ export function resolveEdit(
   const count = p.profile.days!
   const invalid = () => ask('Which day do you mean? Use a day number from 1 to ' + count + '.')
   if (!n || n < 1 || n > count) return invalid()
-  if (action === 'clarify')
-    return ask('Try one change at a time. You can name a stop or use its number.')
+  if (action === 'clarify') return ask('Which stop or day do you mean? Try including the stop number.')
   if (action === 'stay') return hotelEdit(p, n, intent, pick.id)
   if (to && action !== 'move') return invalid()
   const offset = action === 'move' ? offsetMinutes(time) : undefined
@@ -536,6 +605,7 @@ export function resolveEdit(
         ? list.reduce(
             (best, a, i) =>
               a.id &&
+              !a.locked &&
               a.time === undefined &&
               a.price === undefined &&
               !clean(landmarkNames(p.profile.must ?? '')).includes(clean(nameOf(a)))
@@ -554,6 +624,24 @@ export function resolveEdit(
   }
   const before = stop ? describe(route, index) : 'No stop here yet'
   const note = stop?.price !== undefined ? ['The old stop’s price will be removed.'] : []
+  if (action === 'lock' || action === 'unlock') {
+    const lock = action === 'lock'
+    if (lock === !!stop.locked)
+      return unchanged(nameOf(stop) + (lock ? ' is already locked.' : ' is already editable.'))
+    const at = route.stops[index].time
+    if (lock && at >= 1440) return ask('Move this visit before midnight to lock it.')
+    list[index] = lock ? { ...stop, time: at, locked: true } : { ...stop, locked: undefined }
+    return review(
+      p,
+      setDay(p, n, list),
+      [n],
+      lock ? 'Lock stop' : 'Unlock stop',
+      before,
+      nameOf(stop) + (lock ? ' · Locked at ' : ' · Editable at ') + clock(at),
+    )
+  }
+  if (stop?.locked && action !== 'price')
+    return ask(nameOf(stop) + ' is locked. Unlock it before changing this stop.')
   if (action === 'remove' || relaxed) {
     list.splice(index, 1)
     return review(
@@ -571,6 +659,7 @@ export function resolveEdit(
     if (typeof j !== 'number') return j
     if (j === index) return ask('Choose two different stops to swap.')
     const other = list[j]
+    if (other.locked) return ask(nameOf(other) + ' is locked. Unlock it before swapping stops.')
     list[index] = { ...other, time: stop.time }
     list[j] = { ...stop, time: other.time }
     const line = (r: Route) =>
@@ -583,7 +672,7 @@ export function resolveEdit(
   if (action === 'duration') {
     const minutes = parseDuration(value)
     if (!minutes) return ask('How long would you like to stay? Try “Make stop 2 45 minutes”.')
-    if (minutes === stop.duration) return ask('You already have that much time there.')
+    if (minutes === stop.duration) return unchanged('You already have that much time there.')
     list[index] = { ...stop, duration: minutes }
     return review(
       p,
@@ -630,8 +719,10 @@ export function resolveEdit(
     )
   }
   if (action === 'replace' || action === 'add') {
-    const item = findPlace(p, n, value, false, index, pick.id, when, searches)
+    const item = findPlace(p, n, value, false, index, pick.id, when, searches, pick.near)
     if ('options' in item) return item
+    const why = interestsFor(p, n)(item)
+    if (why.length) note.push('Matches ' + why.join(', ') + '.')
     const meal = mealIn(value)
     const duration = stop?.duration ?? timeFor(item)
     const fixed = when ?? stop?.time
@@ -646,7 +737,17 @@ export function resolveEdit(
     if (stop && suggested === undefined && when === undefined) list[i] = activity
     else {
       if (stop) list.splice(index, 1)
-      i = insertionPoint(stop ? setDay(p, n, list) : p, n, activity)
+      const near =
+        pick.near && !stop && activity.time === undefined
+          ? list.findIndex((s) => s.id === pick.near)
+          : -1
+      if (near >= 0) {
+        const score = (at: number) => {
+          const trial = schedule(setDay(p, n, [...list.slice(0, at), activity, ...list.slice(at)]), n)
+          return conflictCount(trial) * 10000 + trial.missing * 1000 + trial.minutes
+        }
+        i = score(near) <= score(near + 1) ? near : near + 1
+      } else i = insertionPoint(stop ? setDay(p, n, list) : p, n, activity)
       list.splice(i, 0, activity)
     }
     const next = setDay(p, n, list)
@@ -667,6 +768,9 @@ export function resolveEdit(
   list.splice(index, 1)
   const source = setDay(p, n, list)
   const rest = schedule(source, dest).stops
+  const meal = mealIn(intent.target)
+  if (when === undefined && meal && stop.time === undefined && stop.id)
+    when = mealTime(source, dest, meal, getItem(stop.id), stop.duration)
   const moved = when !== undefined ? { ...stop, time: when } : stop
   const i = insertionPoint(source, dest, moved)
   const targetList = rest.map((s) => s.stop)
@@ -674,7 +778,7 @@ export function resolveEdit(
   const next = setDay(source, dest, targetList)
   const after = describe(schedule(next, dest), i)
   if (dest === n && before === after && index === i && stop.time === when)
-    return ask('It’s already set for that time.')
+    return unchanged('It’s already set for that time.')
   return review(
     p,
     next,

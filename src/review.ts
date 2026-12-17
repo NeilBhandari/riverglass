@@ -1,17 +1,22 @@
 import type { Flag, ReviewRequest } from '../shared/review.ts'
 import { cash, clock, costOf, nameOf, schedule, type Plan } from './itinerary.ts'
 import { forecast } from './budget.ts'
-import { getItem } from './discovery.ts'
+import { getItem, distance } from './discovery.ts'
 import { foodTypes } from './guide.ts'
 import { orderStops } from './optimize.ts'
+import { repairDay } from './suggestions.ts'
 import { hoursOf } from './hours.ts'
 
 export type Finding = { key: Flag; text: string; day?: number; index?: number }
 export function reviewPlan(plan: Plan, day: number, today: ReturnType<typeof schedule>) {
   const p = plan.profile
   const tips = new Map<Flag, Finding>()
+  const others: Finding[] = []
+  const repair = repairDay(plan, day, today)
   function add(key: Flag, text: string, n?: number, index?: number) {
-    if (!tips.has(key)) tips.set(key, { key, text, day: n, index })
+    const item = { key, text, day: n, index }
+    if (!tips.has(key)) tips.set(key, item)
+    else if (n && others.length < 48) others.push(item)
   }
   let unknown = 0
   const seen = new Map<string, number>()
@@ -21,6 +26,22 @@ export function reviewPlan(plan: Plan, day: number, today: ReturnType<typeof sch
       .map(Number)
       .filter((n) => n !== day),
   ]
+  const populated = numbers.filter((n) => plan.days[n]?.stops.length).sort((a, b) => a - b)
+  const open = p.days! - populated.length
+  if (open) {
+    let gap = 1
+    for (const n of populated) {
+      if (n !== gap) break
+      gap++
+    }
+    add(
+      'empty',
+      open === 1
+        ? 'This day is open. Plan it or leave it free.'
+        : open + ' days are open. Check where you want free time.',
+      today.stops.length ? gap : day,
+    )
+  }
   for (const n of numbers) {
     // Other days are checked against listed hours and fixed times, not unseen routes.
     const view = n === day ? today : schedule(plan, n, () => undefined)
@@ -42,6 +63,24 @@ export function reviewPlan(plan: Plan, day: number, today: ReturnType<typeof sch
           n,
           i,
         )
+      const prev = view.stops[i - 1]
+      if (n !== day && prev?.stop.id && stop.id && stop.time !== undefined && !warnings.length) {
+        const meters = distance(getItem(prev.stop.id).point, getItem(stop.id).point)
+        const minutes = time - prev.time - prev.stop.duration
+        if (minutes < Math.ceil(meters / 1300))
+          add(
+            'travel',
+            'Only ' +
+              minutes +
+              ' min to cover at least ' +
+              (meters / 1000).toFixed(1) +
+              ' km before ' +
+              name +
+              '. Open this day to check routes.',
+            n,
+            i,
+          )
+      }
       if (stop.id && !hoursOf(stop.id)) unknown++
       if (stop.id) {
         const other = seen.get(stop.id)
@@ -57,6 +96,28 @@ export function reviewPlan(plan: Plan, day: number, today: ReturnType<typeof sch
         else seen.set(stop.id, n)
       }
     }
+    // Check adjacent swaps in linear time without requesting distant route tiles.
+    if (n !== day)
+      for (let i = 1; i + 2 < view.stops.length; i++) {
+        const [a, b, c, d] = view.stops.slice(i - 1, i + 3).map((r) => r.stop)
+        if (!a.id || !b.id || !c.id || !d.id || b.time !== undefined || c.time !== undefined) continue
+        const dist = (x: string, y: string) => distance(getItem(x).point, getItem(y).point)
+        const saved = dist(a.id, b.id) + dist(c.id, d.id) - dist(a.id, c.id) - dist(b.id, d.id)
+        if (saved > 1000) {
+          add(
+            'reorder',
+            'Swapping stops ' +
+              (i + 1) +
+              ' and ' +
+              (i + 2) +
+              ' could cut ' +
+              (saved / 1000).toFixed(1) +
+              ' km of straight-line backtracking. Check the route first.',
+            n,
+          )
+          break
+        }
+      }
     if (view.late)
       add(
         'overrun',
@@ -96,7 +157,6 @@ export function reviewPlan(plan: Plan, day: number, today: ReturnType<typeof sch
     add('hours', 'Hours still need checking at ' + unknown + (unknown === 1 ? ' stop.' : ' stops.'))
   if (!p.start || p.start === 'Flexible')
     add('flexible', 'Set dates to check weekday closures and train schedules.')
-  if (!today.stops.length) add('empty', 'This day is open. Add a stop or leave it free.', day)
   const order = orderStops(plan, day)
   if (order)
     add(
@@ -122,5 +182,5 @@ export function reviewPlan(plan: Plan, day: number, today: ReturnType<typeof sch
     buffer: today.timing.buffer,
     flags: [...tips.keys()],
   }
-  return { data, tips: [...tips.values()], order }
+  return { data, tips: [...tips.values(), ...others], order, repair }
 }

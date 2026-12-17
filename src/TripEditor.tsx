@@ -28,6 +28,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react'
+import type { Preview, Reference } from './edits.ts'
 import { type Item, getItem } from './discovery.ts'
 import {
   colorFor,
@@ -125,6 +126,11 @@ export function TripEditor({
 }: Props) {
   const [explaining, setExplaining] = useState(explain)
   const [reviewing, setReviewing] = useState(false)
+  const memories = useRef(new WeakMap<Plan, Reference>())
+  const pendingPreview = useRef<Preview | undefined>(undefined)
+  const rememberPreview = useCallback((preview?: Preview) => {
+    pendingPreview.current = preview
+  }, [])
   const [request, setRequest] = useState<EditSession>()
   const assistant = request?.source === plan && request.day === day ? request : undefined
   const usingCloud = cloud && providers.length > 0
@@ -257,6 +263,18 @@ export function TripEditor({
   }
   function commit(next: Plan, text: string, n = day) {
     setUndo((h) => [...h.slice(-19), { plan, day }])
+    if (!memories.current.has(next)) {
+      const remembered = memories.current.get(plan)
+      const original = remembered && plan.days[remembered.day]?.stops[remembered.index]
+      const rows = next.days[n]?.stops ?? []
+      const old = new Set(plan.days[n]?.stops ?? [])
+      const updated = rows.flatMap((s, i) => (old.has(s) ? [] : [i]))
+      if (updated.length === 1) memories.current.set(next, { day: n, index: updated[0] })
+      else if (original && remembered) {
+        const index = next.days[remembered.day]?.stops.indexOf(original) ?? -1
+        if (index >= 0) memories.current.set(next, { day: remembered.day, index })
+      }
+    }
     change(next)
     setFlight(String(next.flights ?? ''))
     setMessage(text)
@@ -323,13 +341,25 @@ export function TripEditor({
     if (/^(?:my |show )?(hotels?|stays?|lodging)$/i.test(text) && showStays) return section('Stays')
     if (/^(add |find )?(a |another )?hotel\b/i.test(text) && !/\bnights?\b/i.test(text))
       return anotherStay(undefined, text.replace(/^(add |find )?(a |another )?hotel\s*/i, ''))
-    if (!usingCloud && /^(?:find|show me)\s+/i.test(text))
+    if (
+      !usingCloud &&
+      !/\b(?:nearby|then|my|and|also)\b/i.test(text) &&
+      /^(?:find|show me)\s+/i.test(text)
+    )
       return editStop(undefined, undefined, text.replace(/^(?:find|show me)\s+(?:an? )?/i, ''))
     askTrip(text)
   }
   function askTrip(text: string) {
     setMessage('')
-    setRequest({ source: plan, day, text, cloud: usingCloud, selected: target?.id })
+    setRequest({
+      source: plan,
+      day,
+      text,
+      cloud: usingCloud,
+      selected: target?.id,
+      memory: memories.current.get(plan),
+      pending: assistant ? pendingPreview.current : undefined,
+    })
   }
   function returnToInput(value: string) {
     setRequest(undefined)
@@ -437,10 +467,22 @@ export function TripEditor({
           }}
           onClose={() => setRequest(undefined)}
           onDraft={returnToInput}
+          onPreview={rememberPreview}
           onApply={(result) => {
             if (plan !== assistant.source || day !== assistant.day) return
             setTab(result.hotel ? 'Stays' : 'Itinerary')
-            commit(result.plan, 'Change applied. ' + result.scope + '.', result.focus)
+            const ref = result.reference
+            if (ref) memories.current.set(result.plan, ref)
+            commit(
+              result.plan,
+              (result.steps ? 'Changes applied. ' : 'Change applied. ') +
+                result.scope +
+                '.' +
+                (ref
+                  ? ' “It” refers to ' + nameOf(result.plan.days[ref.day].stops[ref.index]) + '.'
+                  : ''),
+              result.focus,
+            )
           }}
           onMinimize={() => {
             setRequest(undefined)
@@ -566,6 +608,11 @@ export function TripEditor({
             plan={plan}
             day={day}
             view={form}
+            scheduled={
+              form.kind === 'activity' && form.index !== undefined && !walks.loading
+                ? today.stops[form.index]?.time
+                : undefined
+            }
             target={target}
             commit={commit}
             back={closeForm}
@@ -788,7 +835,7 @@ export function TripEditor({
                     onDrop={(e) => {
                       e.preventDefault()
                       const source = dragging.current
-                      if (source !== null && source !== i)
+                      if (source !== null && source !== i && !today.stops[source]?.stop.locked)
                         commit(moveStop(plan, day, source, day, i), 'Order updated.')
                       dragging.current = null
                     }}
@@ -802,6 +849,7 @@ export function TripEditor({
                         onClick={() => (stop.id ? locate(getItem(stop.id)) : editStop(i))}
                       >
                         <em>
+                          {stop.locked ? 'Locked · ' : ''}
                           {clock(time)} · {stop.duration} min
                           {stop.price !== undefined
                             ? ' · ' + cash(stop.price, plan) + (stop.perPerson ? ' each' : '')
@@ -830,7 +878,8 @@ export function TripEditor({
                       <span
                         className="handle"
                         title="Drag to reorder"
-                        draggable
+                        draggable={!stop.locked}
+                        hidden={!!stop.locked}
                         onDragStart={(e) => {
                           dragging.current = i
                           e.dataTransfer.effectAllowed = 'move'

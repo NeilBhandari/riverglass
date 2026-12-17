@@ -2,27 +2,34 @@ import { citywide, cityPlaces, cityBuilding, guideAdditions } from './cityData.t
 import directory from './data/neighborhoods.json' with { type: 'json' }
 import data from './data/chicago.json' with { type: 'json' }
 import { projection, type City, type Point, type Place, type Building } from './geo.ts'
-export function unpackSurfaces(polys: number[][][]): Point[][][] {
-  return polys.map((poly) =>
-    poly.map((ring) => {
-      let x = 0,
-        y = 0
-      const pts: Point[] = []
-      for (let i = 0; i < ring.length; i += 2) {
-        const a = ring[i],
-          b = ring[i + 1]
-        if (!Number.isInteger(a) || !Number.isInteger(b)) pts.push([a, b])
-        else {
-          x += a
-          y += b
-          pts.push([x / 1e7, y / 1e7])
-        }
-      }
-      return pts
-    }),
-  )
+function unpackRing(ring: number[]): Point[] {
+  let x = 0,
+    y = 0
+  const pts: Point[] = []
+  for (let i = 0; i < ring.length; i += 2) {
+    const a = ring[i],
+      b = ring[i + 1]
+    if (!Number.isInteger(a) || !Number.isInteger(b)) pts.push([a, b])
+    else {
+      x += a
+      y += b
+      pts.push([x / 1e7, y / 1e7])
+    }
+  }
+  return pts
 }
-export const city = data as unknown as City & { surfaces?: number[][][][] }
+export function unpackSurfaces(polys: number[][][]): Point[][][] {
+  return polys.map((poly) => poly.map(unpackRing))
+}
+type Streets = [string, number | null, boolean, number[]][]
+export function unpackRoads(streets: Streets): City['roads'] {
+  return streets.map(([type, width, bridge, path]) => [type, width, bridge, unpackRing(path)])
+}
+export const city = data as unknown as City & { surfaces?: number[][][][]; streets?: Streets }
+if (city.streets) {
+  city.roads = unpackRoads(city.streets)
+  delete city.streets
+}
 if (city.surfaces) {
   const [water, greens, bridges] = city.surfaces.map(unpackSurfaces)
   Object.assign(city, { water, greens, bridges })

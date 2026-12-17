@@ -45,6 +45,7 @@ The Wicker Park to Chinatown test covers 8.75 km on foot, checks both directions
 - [x] **6b. Verify provider access.** Test live, validated preference extraction through each provider separately. Check provider selection in the local Worker.
 - [x] **6c. Deployment preparation.** Create a separate AI-only Worker, persistent daily cap, origin checks and a configurable static build.
 - [x] **6d. Conversational edits.** Preview targeted changes, resolve places locally, retain unrelated days and undo changes.
-- [ ] **6e. Publish and verify.** Connect the approved site, deploy and verify against the real HTTPS origin.
+- [x] **6e. Phase 14.** Remember a visit during editing, preview grouped requests, lock appointments, suggest personalized alternatives, detect trip-wide issues and preview timing fixes.
+- [ ] **6f. Publish and verify.** Connect the approved site, deploy and verify against the real HTTPS origin.
 - [ ] **7. Live inventory.** Require suitable provider terms and authorized credentials before connecting. Keep those services off by default.
 - [ ] **8. Portfolio.** Add approved profile content, complete accessibility and device QA and obtain approval before publishing. The repository runs automated checks. Hosting is a separate step.

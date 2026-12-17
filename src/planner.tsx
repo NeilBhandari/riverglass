@@ -356,6 +356,13 @@ function Workspace({
     if (!complete || busy) return
     if (
       plan &&
+      Object.entries(plan.days).some(([n, d]) => +n > p.days! && d.stops.some((s) => s.locked))
+    ) {
+      setNotice('A later day contains a locked visit. Keep that day or unlock the visit first.')
+      return
+    }
+    if (
+      plan &&
       !shrink &&
       (plan.profile.days! > p.days! || (plan.profile.currency ?? 'USD') !== (p.currency ?? 'USD'))
     ) {

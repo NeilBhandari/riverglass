@@ -11,17 +11,25 @@ import {
   Pencil,
   Sparkles,
 } from 'lucide-react'
-import { type Intent, validEditRequest } from '../shared/edits.ts'
+import { splitEdits, editLimit, type Intent, validEditRequest } from '../shared/edits.ts'
 import { loadGuide, preferences } from './guide.ts'
 import { localScope, type Proposal } from './conversation.ts'
 import { chicagoDate } from '../shared/stay.ts'
 import { readEdit, readWithAI } from './plannerAI.ts'
-import type { Plan } from './itinerary.ts'
+import {
+  follows,
+  adjustedPreview,
+  readOperations,
+  runEdits,
+  type Operation,
+  type Answers,
+  type Turn,
+} from './requests.ts'
 import { localIntent, multipleEdits, priceRequest } from './editLanguage.ts'
-import { mealIn, resolveEdit, type Choices, type Decision, type Preview } from './edits.ts'
+import { mealIn, type Decision, type Preview } from './edits.ts'
 import './edits.css'
 
-export type EditSession = { source: Plan; day: number; cloud: boolean; text: string; selected?: string }
+export type EditSession = Turn & { cloud: boolean; text: string }
 type Props = {
   session: EditSession
   onClose: () => void
@@ -29,9 +37,11 @@ type Props = {
   onExplain: () => void
   onPlan: (fresh: boolean, proposal?: Proposal) => void
   onApply: (p: Preview) => void
+  onPreview: (p?: Preview) => void
   onMinimize: () => void
 }
 type Answer = {
+  operations?: Operation[]
   searches?: string[]
   explain?: boolean
   proposal?: Proposal
@@ -44,18 +54,41 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
   const local = 'On device'
   let origin = local
   const parsed = localIntent(text)
-  if (!parsed || ['replace', 'add', 'stay'].includes(parsed.action)) await loadGuide()
+  const scope = localScope(text)
+  const pieces = splitEdits(text)
+  const multiple = pieces.length > 1 && scope !== 'new'
+  const missing =
+    'I couldn’t resolve every change. Nothing has been applied. Include a stop and a day for each change.'
+  if (multiple && pieces.length > editLimit)
+    return { origin, error: 'Try up to ' + editLimit + ' changes at a time.' }
+  if (multiple || !parsed || ['replace', 'add', 'stay'].includes(parsed.action)) await loadGuide()
   if (signal.aborted) return { origin: local }
   const criteria = preferences(parsed?.value ?? '')
   if (cloud && validEditRequest({ edit: true, text })) {
     try {
       // For an explicit new trip, use the same extraction as the initial
       // questionnaire. No competing single-stop instructions or second call.
-      if (localScope(text) === 'new') {
+      if (scope === 'new') {
         const { change, provider } = await readWithAI(text, 'intro', chicagoDate(), signal)
         return { origin: provider, proposal: { scope: 'new', change, provider } }
       }
       const reply = await readEdit(text, signal)
+      if ('changes' in reply || multiple) {
+        const fromModel = 'changes' in reply ? readOperations(text, reply.changes) : undefined
+        const operations = fromModel ?? readOperations(text)
+        return {
+          origin: fromModel ? reply.provider + ' + on device' : local,
+          operations,
+          error: operations ? undefined : missing,
+        }
+      }
+      if (parsed && follows(parsed) && scope === undefined) {
+        return {
+          intent: parsed,
+          origin: reply.provider + ' + on device',
+          searches: 'intent' in reply ? reply.searches : undefined,
+        }
+      }
       // Some providers classify a request for a single meal as a new trip
       // preference. Its day and time still belong to this one stop.
       if (parsed && (parsed.action === 'add' || parsed.action === 'replace') && mealIn(parsed.value)) {
@@ -116,12 +149,15 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
           : 'On device · AI unavailable'
     }
   } else if (cloud) origin = 'Kept on device'
-  const scope = localScope(text)
+  if (multiple) {
+    const operations = readOperations(text)
+    return { origin, operations, error: operations ? undefined : missing }
+  }
   if (scope) return { origin, proposal: { scope, provider: origin, change: {} } }
   if (multipleEdits(text) || /\b(?:don't|do not|never|except)\b/i.test(text))
     return {
       origin: local,
-      error: 'Let’s do one change at a time. Which stop would you like to edit first?',
+      error: missing,
     }
   if (priceRequest(text))
     return {
@@ -131,26 +167,15 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
     }
   return { origin, intent: parsed }
 }
-function decide(session: EditSession, answer: Answer, choices: Choices): Decision {
-  const { intent, error } = answer
-  if (!intent)
-    return {
-      kind: 'question',
-      options: [],
-      message: error ?? 'Should I use this to start a new trip or update your current trip?',
-    }
-  const { source, day, selected } = session
-  const pick = { ...choices }
-  if (
-    selected &&
-    pick.index === undefined &&
-    !intent.day &&
-    /^(?:it|that|this|this stop|that stop|the selected stop)$/i.test(intent.target)
-  ) {
-    const hits = source.days[day]?.stops.flatMap((a, i) => (a.id === selected ? [i] : [])) ?? []
-    if (hits.length === 1) pick.index = hits[0]
+function decide(session: EditSession, answer: Answer, choices: Answers): Decision {
+  if (answer.operations) return runEdits(session, answer.operations, choices)
+  if (answer.intent)
+    return runEdits(session, [{ intent: answer.intent, searches: answer.searches }], choices)
+  return {
+    kind: 'question',
+    options: [],
+    message: answer.error ?? 'Should I use this to start a new trip or update your current trip?',
   }
-  return resolveEdit(source, day, intent, pick, answer.searches)
 }
 
 export function TripAssistant({
@@ -160,11 +185,13 @@ export function TripAssistant({
   onClose,
   onDraft,
   onApply,
+  onPreview,
   onMinimize,
 }: Props) {
   const { source, day, text } = session
   const [result, setResult] = useState<Answer>()
-  const [picks, setPicks] = useState<Choices[]>([{}])
+  const [fixing, setFixing] = useState(false)
+  const [picks, setPicks] = useState<Answers[]>([{}])
   const scroll = useRef<HTMLDivElement>(null)
   const explain = useEffectEvent(onExplain)
   const propose = useEffectEvent((p: Proposal) => onPlan(p.scope === 'new', p))
@@ -188,14 +215,30 @@ export function TripAssistant({
   const review = useWalking(
     useCallback(() => result && decide(session, result, picks.at(-1)!), [session, result, picks]),
   )
-  const decision = review.loading || review.failed ? undefined : review.value
+  const requested = review.loading || review.failed ? undefined : review.value
+  const adjusted = useWalking(
+    useCallback(
+      () => (fixing && requested?.kind === 'preview' ? adjustedPreview(source, requested) : undefined),
+      [fixing, requested, source],
+    ),
+  )
+  const fixed = fixing && !adjusted.failed && adjusted.value
+  const decision = adjusted.loading ? undefined : fixed || requested
+  useLayoutEffect(() => {
+    onPreview(decision?.kind === 'preview' ? decision : undefined)
+  }, [decision, onPreview])
   const count = source.days[day]?.stops.length ?? 0
   const examples = [
     ...(count
       ? ['Move stop 1 to 10:30 am', 'Replace the last stop with a café', 'Make stop 1 45 minutes']
       : []),
     ...(count > 1
-      ? ['Swap stops 1 and 2', 'Make day ' + day + ' less busy', 'Reduce walking on day ' + day]
+      ? [
+          'Lock stop 1 and make stop 2 50 minutes',
+          'Swap stops 1 and 2',
+          'Make day ' + day + ' less busy',
+          'Reduce walking on day ' + day,
+        ]
       : []),
     'Plan me a new trip',
     'Make this trip 3 days',
@@ -221,7 +264,8 @@ export function TripAssistant({
           <>
             <h2>What would you like to plan?</h2>
             <p>
-              Start a separate trip, adjust your plans or edit a stop. I’ll keep your current trip saved.
+              Start a new trip or ask for up to six changes together. Say “move it” to refer to your last
+              edit.
             </p>
             <div className="edit-options">
               {examples.map((s) => (
@@ -248,7 +292,9 @@ export function TripAssistant({
               <Sparkles size={15} />
               {result?.origin ?? 'Checking your request…'}
             </div>
-            {review.loading && <p role="status">Checking travel times for this change…</p>}
+            {(review.loading || adjusted.loading) && (
+              <p role="status">Checking travel times for this change…</p>
+            )}
             {!review.loading && review.failed && (
               <p role="status">
                 I couldn’t load the route data.{' '}
@@ -261,7 +307,7 @@ export function TripAssistant({
               <>
                 <h2>{decision.message}</h2>
                 <div className="edit-options">
-                  {!result?.intent && !result?.error && (
+                  {!result?.intent && !result?.operations && !result?.error && (
                     <>
                       <button onClick={() => onPlan(true)}>
                         Start a new trip
@@ -276,7 +322,13 @@ export function TripAssistant({
                   {decision.options.map(({ label, detail, pick }, i) => (
                     <button
                       key={i}
-                      onClick={() => setPicks((list) => [...list, { ...list.at(-1), ...pick }])}
+                      onClick={() =>
+                        setPicks((list) => {
+                          const previous = list.at(-1)!
+                          const index = decision.step ?? 0
+                          return [...list, { ...previous, [index]: { ...previous[index], ...pick } }]
+                        })
+                      }
                     >
                       <span>
                         {label}
@@ -292,23 +344,56 @@ export function TripAssistant({
               <>
                 <h2>{decision.title}</h2>
                 <div className="edit-scope">{decision.scope}</div>
-                <div className="edit-diff">
-                  <div>
-                    <em>Now</em>
-                    {decision.before}
+                {decision.steps ? (
+                  <ol className="edit-steps">
+                    {decision.steps.map((s, i) => (
+                      <li key={i}>
+                        <strong>
+                          {s.title} · {s.scope}
+                        </strong>
+                        <span>
+                          {s.before} → {s.after}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <div className="edit-diff">
+                    <div>
+                      <em>Now</em>
+                      {decision.before}
+                    </div>
+                    <ArrowDown size={16} />
+                    <div>
+                      <em>{fixed ? 'Originally requested' : 'Proposed'}</em>
+                      {decision.after}
+                    </div>
                   </div>
-                  <ArrowDown size={16} />
-                  <div>
-                    <em>Proposed</em>
-                    {decision.after}
-                  </div>
-                </div>
+                )}
                 {decision.warnings.map((s, i) => (
                   <p className="edit-warning" key={i}>
                     <TriangleAlert size={16} />
                     {s}
                   </p>
                 ))}
+                {(decision.warnings.length > 0 || fixing) && !decision.hotel && (
+                  <>
+                    {fixing && !fixed && (
+                      <p className="trip-small">
+                        I couldn’t fit every stop on a conflicting day. Try a different place or adjust
+                        the day’s hours.
+                      </p>
+                    )}
+                    {fixed && (
+                      <p>
+                        <strong>Revised times</strong>
+                      </p>
+                    )}
+                    <button className="small-action" onClick={() => setFixing(!fixing)}>
+                      {fixing ? 'Back to requested times' : 'Suggest a time fix'}
+                    </button>
+                  </>
+                )}
                 {decision.notes.map((note, i) => (
                   <p key={i}>{note}</p>
                 ))}
@@ -321,7 +406,13 @@ export function TripAssistant({
               </>
             )}
             {picks.length > 1 && (
-              <button className="text-action" onClick={() => setPicks((t) => t.slice(0, -1))}>
+              <button
+                className="text-action"
+                onClick={() => {
+                  setFixing(false)
+                  setPicks((t) => t.slice(0, -1))
+                }}
+              >
                 Choose again
               </button>
             )}
@@ -345,7 +436,7 @@ export function TripAssistant({
         {decision?.kind === 'preview' ? (
           <button className="primary" onClick={() => onApply(decision)}>
             <Check size={17} />
-            Apply change
+            {fixed ? 'Apply with fix' : decision.steps ? 'Apply all' : 'Apply change'}
           </button>
         ) : decision || !text ? (
           <button className="primary" onClick={() => onDraft(text)}>

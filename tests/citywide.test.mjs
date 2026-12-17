@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { regionalRouter, network } from '../src/regionalRouting.ts'
 import { overviewAssets, packSurfaces } from '../scripts/overview-assets.mjs'
-import { unpackSurfaces } from '../src/district.ts'
+import { unpackSurfaces, unpackRoads } from '../src/district.ts'
 import region from '../src/data/citywide.json' with { type: 'json' }
 import streets from '../src/data/streets.json' with { type: 'json' }
 import { additions } from '../src/venues.ts'
@@ -76,6 +76,7 @@ test('every community area has a jump point and the regional directory retains a
 })
 test('opening polygons round trip without changing a clipped vertex', () => {
   const { city } = overviewAssets()
+  assert.deepEqual(unpackRoads(JSON.parse(JSON.stringify(packSurfaces(city).streets))), city.roads)
   assert.deepEqual(packSurfaces(city).surfaces.map(unpackSurfaces), [
     city.water,
     city.greens,

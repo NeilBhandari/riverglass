@@ -2,7 +2,16 @@ import { storyRequest, storyPrompt, storySchema, validStory } from '../shared/st
 import categories from './categories.json' with { type: 'json' }
 import { chicagoDate } from '../shared/stay.ts'
 import { reviewRequest, reviewAdvice, reviewPrompt, reviewSchema } from '../shared/review.ts'
-import { editPrompt, editSchema, providerIntent, validEditRequest } from '../shared/edits.ts'
+import {
+  editPrompt,
+  editSchema,
+  splitEdits,
+  editLimit,
+  fragmentSchema,
+  validFragments,
+  providerIntent,
+  validEditRequest,
+} from '../shared/edits.ts'
 import {
   currencies,
   interests,
@@ -143,12 +152,13 @@ const instruction = [
 // independent of saved journeys, geographic data and on-device notes.
 const assistantSchema = {
   ...editSchema,
-  required: [...editSchema.required, 'fields', 'wishes'],
+  required: [...editSchema.required, 'fields', 'wishes', 'changes'],
   properties: {
     ...editSchema.properties,
+    changes: { type: 'array', items: fragmentSchema },
     action: {
       type: 'string',
-      enum: [...editSchema.properties.action.enum, 'new_trip', 'update_trip', 'explain_trip'],
+      enum: [...editSchema.properties.action.enum, 'batch', 'new_trip', 'update_trip', 'explain_trip'],
     },
     ...schema.properties,
   },
@@ -160,6 +170,7 @@ const assistantPrompt = [
   instruction,
   'For individual edits use the following rules. Leave fields and wishes empty except as specified below.',
   editPrompt,
+  'For 2 to 6 individual edits, including locks and edits on separate days, use action batch with changes in user order. Each change includes quote, the complete exact clause (cover the entire message, leaving out only joining punctuation or conjunctions). Extract each change using only that quote. Preserve pronouns like it and that as targets. Use find something nearby as an add. Leave top-level strings except action empty. Otherwise changes must be []. For more than six edits use clarify. Never silently discard a requested change.',
   'A request to add one place or meal is always add, never update_trip. For add and replace, keep the full requested place description including the meal in value. Omit the command verb, day and clock time from value. For descriptive searches include one wish: quote the distinctive interest from value as theme, give useful synonyms as terms and a directory category. These search hints can use related words. Leave wishes empty for exact venue names.',
   'Do not use clarify just because the user wants a new trip, multiple interests or several trip-wide preferences. Never confuse a targeted change with a new trip.',
 ].join(' ')
@@ -370,6 +381,20 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
     const explaining = 'explain' in body
     const editing = 'edit' in body
     const reviewing = 'review' in body
+    const parts = editing ? splitEdits(body.text) : []
+    if (parts.length > editLimit) return reply(400, { error: 'input' })
+    // One structured completion for the full message. Separate schema slots
+    // keep independently worded commands in order without sharing references.
+    const keys = parts.map((_, i) => 'edit' + (i + 1))
+    const batch = parts.length > 1
+    const batchSchema = batch
+      ? {
+          type: 'object',
+          additionalProperties: false,
+          required: keys,
+          properties: Object.fromEntries(keys.map((k) => [k, editSchema])),
+        }
+      : undefined
     if (!adapters.length) return reply(503, { error: 'offline' })
     if (busy || now() < next || calls >= 20) return reply(429, { error: 'wait' })
     busy = true
@@ -394,15 +419,23 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
               messages: [
                 {
                   role: 'system',
-                  content: explaining
-                    ? storyPrompt
-                    : reviewing
-                      ? reviewPrompt
-                      : editing
-                        ? assistantPrompt + ' Today in Chicago is ' + chicagoDate() + '.'
-                        : instruction,
+                  content: batch
+                    ? editPrompt +
+                      ' The input is an object of independent commands. Parse each into the corresponding edit key. Quote only from that command. A pronoun always refers to a real stop. Preserve the literal pronoun as target. For a pronoun plus a length, action is duration and value is just the length. Destination days go in to. Do not copy values or day numbers from other keys. Keep the entire meal description in value.'
+                    : explaining
+                      ? storyPrompt
+                      : reviewing
+                        ? reviewPrompt
+                        : editing
+                          ? assistantPrompt + ' Today in Chicago is ' + chicagoDate() + '.'
+                          : instruction,
                 },
-                { role: 'user', content: JSON.stringify(body) },
+                {
+                  role: 'user',
+                  content: JSON.stringify(
+                    batch ? Object.fromEntries(keys.map((k, i) => [k, parts[i]])) : body,
+                  ),
+                },
               ],
               ...(groq
                 ? { max_completion_tokens: reviewing ? 1024 : 1800, reasoning_effort: 'low' }
@@ -418,19 +451,21 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
                         ? 'itinerary_edit'
                         : 'preferences',
                   strict: true,
-                  schema: explaining
-                    ? storySchema
-                    : reviewing
-                      ? {
-                          ...reviewSchema,
-                          properties: {
-                            ...reviewSchema.properties,
-                            focus: { type: 'string', enum: body.flags },
-                          },
-                        }
-                      : editing
-                        ? assistantSchema
-                        : schema,
+                  schema: batch
+                    ? batchSchema
+                    : explaining
+                      ? storySchema
+                      : reviewing
+                        ? {
+                            ...reviewSchema,
+                            properties: {
+                              ...reviewSchema.properties,
+                              focus: { type: 'string', enum: body.flags },
+                            },
+                          }
+                        : editing
+                          ? assistantSchema
+                          : schema,
                 },
               },
             }),
@@ -461,7 +496,53 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
                 }
               } else if (editing) {
                 if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-                  const { fields: details = [], wishes = [], ...edit } = raw
+                  if (batch) {
+                    if (Object.keys(raw).length !== keys.length) continue
+                    const fragments = keys.map((key, i) => {
+                      const row = providerIntent(raw[key], parts[i])
+                      // An unresolved part can only be filled by the on-device
+                      // parser for this same span, never by a neighboring edit.
+                      return row && row.action !== 'clarify'
+                        ? { ...row, quote: parts[i] }
+                        : {
+                            action: 'clarify',
+                            target: '',
+                            day: '',
+                            time: '',
+                            to: '',
+                            value: '',
+                            quote: parts[i],
+                          }
+                    })
+                    if (
+                      fragments.some((r) => r.action !== 'clarify') &&
+                      validFragments(fragments, body.text)
+                    )
+                      return reply(200, { changes: fragments, provider: name })
+                    continue
+                  }
+                  const { fields: details = [], wishes = [], changes = [], ...edit } = raw
+                  if (edit.action === 'batch' || !Array.isArray(changes) || changes.length) {
+                    // Providers sometimes replace a pronoun with its earlier noun.
+                    // Restore the actual quoted reference and resolve it only on device.
+                    const pieces = Array.isArray(changes)
+                      ? changes.map((row) => {
+                          if (
+                            typeof row?.target !== 'string' ||
+                            typeof row.quote !== 'string' ||
+                            !row.target ||
+                            row.quote.includes(row.target) ||
+                            !body.text.includes(row.target)
+                          )
+                            return row
+                          const ref = row.quote.match(/\b(?:it|that|this)(?: stop| place| one)?\b/i)
+                          return ref ? { ...row, target: ref[0] } : row
+                        })
+                      : []
+                    if (edit.action === 'batch' && validFragments(pieces, body.text))
+                      return reply(200, { changes: pieces, provider: name })
+                    continue
+                  }
                   if (edit.action === 'explain_trip')
                     return reply(200, { explain: true, provider: name })
                   if (edit.action === 'new_trip' || edit.action === 'update_trip') {

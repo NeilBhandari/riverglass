@@ -22,6 +22,8 @@ With dates, Riverglass checks the weekday and makes room for the full visit. Fle
 
 **Review trip** checks the active day with loaded travel times and screens other planned days without loading additional routes. The local planner compares short stop sequences by proximity, opening windows, meals and hotel locations. When a better order is available, select **Preview order** to check the travel times before applying it. Undo restores the previous day. Custom stops and selected travel modes prevent automatic resequencing. The optimizer skips days with more than twelve stops. A proposed order is a suggestion and may still require adjustments.
 
+Watch for open days, repeats, missed meals, tight connections, backtracking and late finishes. For other days, these checks use the schedule and straight-line estimates. Open a day to load its routes. **Preview fix** in the review and **Suggest a time fix** in the assistant can propose new times for days with up to 48 stops. The scheduler accounts for known opening windows, available travel estimates and breaks. It preserves locked visits and tries to keep fixed times first. If the conflict cannot be resolved in the existing order, try a different visit or change the day’s hours.
+
 For an optional second opinion, enable **Use AI** and select **Ask AI to review**. The existing free-only Worker sends the trip length, current stop count, travel minutes, break duration, pace and issue categories. The summary omits dates, titles, names, exact prices and notes. The provider chooses an existing finding to prioritize and can suggest a short action. No AI action changes a booking or edits a trip. If the provider is unavailable, the on-device findings remain.
 
 **Budget → Adjust allowances** changes the assumptions used to project spending. The starting USD examples are $25 per meal or snack, $15 per other mapped stop, $8 per person per day for transportation ($0 for walking trips) and $150 per group night. These are sample planning amounts. A price you enter, including zero, takes precedence. Missing flights and unpriced custom stops are outside the estimate. Other currencies need your own allowances. Private backups keep settings and estimates. Public share links omit them.
@@ -90,9 +92,15 @@ The dot shows a preview along the selected path. It does not use GPS. Playback s
 
 [Desktop route preview](qa/Route-jump.png) · [Mobile route preview](qa/Route-jump-390.png)
 
-## Change one part of the itinerary
+## Change the itinerary in conversation
 
-Use the message field at the bottom of the itinerary. The sparkle button offers examples. Ask for one change at a time. The assistant uses the day on screen unless you name a day. You can also select a stop on the map and say “Move it to 3 pm”.
+Use the message field at the bottom of the itinerary. The sparkle button offers examples. Ask for up to six edits at once. The assistant uses the day on screen unless you name a day. Stop numbers refer to the original schedule for that message, even after a removal. If a request needs clarification, choose the right day or place before reviewing the group.
+
+Try “Lock stop 1, move stop 2 to Friday and make it 50 minutes”. Follow up with “Actually, move that to 4 pm” while reviewing or after applying the change. The editor remembers the last stop you changed. Selecting a stop on the map takes priority over a previous edit. The reference stays on this device for this editing session and clears when you leave the editor. When a follow-up has no clear target, name the stop.
+
+Use the pencil to **Lock stop** or **Unlock stop**. Locking fixes the day number, start time, location and duration. A revised brief keeps days with locked visits. Unlocking keeps the time editable and fixed until you clear it. Private backups include locks. Shared itineraries omit them.
+
+For an unlocked mapped visit, try **See alternatives**. Compare up to three unused places by fit with your brief, straight-line distance and listed hours. Choose one and save it to replace the stop. Check availability, age restrictions and prices with the venue.
 
 | Try asking | What happens |
 | --- | --- |
@@ -106,7 +114,7 @@ Use the message field at the bottom of the itinerary. The sparkle button offers 
 | Reduce walking on day 3 | Checks whether swapping a pair of flexible stops shortens a mapped walk on a day with up to 20 visits. |
 | Stay at The Langham for nights 2–3 | Changes those two nights with checkout on day 4. All activities stay in the plan. |
 
-Confirm the right place if asked. Review the proposal and any changes to flexible times, walking or costs. **Apply change** updates the working copy. **Cancel** leaves it alone. You can undo up to 20 changes while in the editor. Undo also updates your saved trip. The city stays interactive throughout. Hotel changes also affect the walks to and from the hotel. No bookings are made.
+Confirm the right place if asked. Review the proposal and any changes to flexible times, walking or costs. **Apply change** updates one visit. **Apply all** accepts a group in one step. Undo restores the whole group. **Cancel** leaves it alone. You can undo up to 20 changes while in the editor. Undo also updates your saved trip. The city stays interactive throughout. Hotel changes also affect the walks to and from the hotel. No bookings are made.
 
 The editor keeps the AI setting from the current planning session. Reopened trips start on device. With **Use AI**, interpreting an edit sends the current message and an edit flag. The on-device planner validates proposed changes and uses the local map. When the assistant needs clarification, you can choose a new trip or revise the current one. Keep private information out of your messages.
 
@@ -136,7 +144,7 @@ For manual configuration, set `AI_FREE_ONLY=true` only after verifying free-only
 
 The local Worker reports which adapters are configured without contacting the providers. Configuration alone does not verify credentials. After you enable AI, longer free-text answers and unclear phrases can go to [Groq GPT-OSS 20B](https://console.groq.com/docs/model/openai/gpt-oss-20b) and, if needed, [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/models/gpt-oss-20b/) through its [chat completions endpoint](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/). A successful reply is labeled with the provider. For the questionnaire the app sends only that message, the question category and today's date. Buttons, notes and detected sensitive answers stay local. Detection is limited. Keep personal details, medical information and credentials out of cloud messages.
 
-The Worker validates brief updates and single edit requests separately. The model has no tools, booking access or control of the map. Prompts are limited to 600 characters and inbound provider responses to 32 KiB. Each local Worker instance allows one active request, a six-second interval between submissions, up to 20 provider attempts total and a 6.5-second timeout per attempt. A transient failure pauses the affected provider for 30 seconds. Status 401, 402, 403 or 429 disables it for the remaining instance lifetime. There is no automatic retry on that provider. The local planner remains available.
+The Worker validates brief updates and itinerary edits separately. It asks the provider to interpret a group in one request without sending earlier chat turns. If a provider misses a step, the local parser tries to resolve the full message. Unclear steps block the preview. The model has no tools, booking access or control of the map. Prompts are limited to 600 characters and inbound provider responses to 32 KiB. Each local Worker instance allows one active request, a six-second interval between submissions, up to 20 provider attempts total and a 6.5-second timeout per attempt. A transient failure pauses the affected provider for 30 seconds. Status 401, 402, 403 or 429 disables it for the remaining instance lifetime. There is no automatic retry on that provider. The local planner remains available.
 
 The local Worker accepts only loopback requests and resets its counters on restart. A separate [hosted Worker](DEPLOY.md) supports a single configured HTTPS site, an edge rate limit and a shared daily budget across regions and restarts. The public build uses on-device planning until you configure a Worker address. Neither setup controls other activity on your provider accounts.
 

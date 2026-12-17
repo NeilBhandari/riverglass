@@ -245,6 +245,9 @@
   background: var(--wash);
   color: var(--blue);
 }
+.handle[hidden] {
+  display: none;
+}
 .handle {
   display: flex;
   cursor: grab;

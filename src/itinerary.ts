@@ -31,6 +31,7 @@ import { coreIds, routedIds, walkingLeg, trainUnavailable } from './pedestrian.t
 
 export type PlaceRef = { id?: string; custom?: string }
 export type Activity = PlaceRef & {
+  locked?: boolean
   duration: number
   time?: number
   price?: number
@@ -126,6 +127,7 @@ export function validPlan(value: unknown, pins?: Map<string, string>): value is 
       d.stops.every(
         (a) =>
           refOK(a, false, pins) &&
+          (a.locked === undefined || (a.locked === true && a.time !== undefined)) &&
           dayOK(a.duration, 1440) &&
           rateOK(a.price) &&
           (a.perPerson === undefined || typeof a.perPerson === 'boolean') &&
@@ -187,7 +189,7 @@ export function moveStop(p: Plan, from: number, i: number, to: number, index: nu
   if (!dayOK(to, p.profile.days!)) return p
   const source = [...p.days[from].stops]
   const [activity] = source.splice(i, 1)
-  if (!activity) return p
+  if (!activity || activity.locked) return p
   const next = setDay(p, from, source)
   const dest = [...(next.days[to]?.stops ?? [])]
   dest.splice(index, 0, activity)
@@ -428,7 +430,10 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan, only?: nu
   }
   const refresh = previous && newActivities(profile, previous.profile)
   for (const [key, old] of Object.entries(previous?.days ?? {})) {
-    const keep = only !== undefined ? +key !== only : old.edited && (old.stops.length || !refresh)
+    const keep =
+      only !== undefined
+        ? +key !== only
+        : old.stops.some((s) => s.locked) || (old.edited && (old.stops.length || !refresh))
     if (keep && +key <= count) {
       days[+key] = old
       for (const a of old.stops) if (a.id) remember(a.id, +key)
@@ -821,6 +826,29 @@ export function chooseMode(plan: Plan, day: number, key: string, mode: Mode): Pl
   else modes[key] = mode
   return { ...plan, days: { ...plan.days, [day]: { ...current, modes, edited: true } } }
 }
+export function plannedSlot(
+  p: Plan,
+  day: number,
+  stop: Activity,
+  i: number,
+  ready: number,
+  dow: number | undefined,
+  timing: Timing,
+) {
+  const first = timing.start,
+    deadline = cutoff(timing),
+    pace = p.profile.pace
+  const spacing = pace === 'Packed' ? 85 : pace === 'Relaxed' ? 165 : 125
+  // Leave enough time for later stops, reducing optional gaps before
+  // cutting into a visitor's breaks. Confirmed bookings always win.
+  const gap = Math.min(spacing, (deadline - first) / Math.max(1, p.days[day].stops.length))
+  const anchor = i ? 5 * Math.round((first + i * gap) / 5) : first
+  const evening =
+    stop.id && (music.has(typeOf(getItem(stop.id))) || typeOf(getItem(stop.id)) === 'nightclub')
+  const target = Math.max(anchor, mealTarget(stop, i, timing), evening ? 1080 : 0)
+  return slotFor(stop, ready, target, dow, deadline)
+}
+
 export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walkingLeg) {
   const date = p.profile.start && p.profile.start !== 'Flexible' ? after(p.profile.start, day - 1) : ''
   const connections: (Connection | undefined)[] = []
@@ -829,7 +857,6 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
   const start = stayOn(p, day - 1),
     end = stayOn(p, day)
   let prev: PlaceRef | undefined = start
-  const pace = p.profile.pace
   const timing = dayTiming(p, day)
   const first = timing.start
   const deadline = cutoff(timing)
@@ -920,15 +947,7 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
     const leg = travel(stop)
     const earliest = next + (leg?.minutes ?? 0)
     const ready = Math.ceil((earliest + (i ? timing.buffer : 0)) / 5) * 5
-    const spacing = pace === 'Packed' ? 85 : pace === 'Relaxed' ? 165 : 125
-    // Leave enough time for later stops, reducing optional gaps before
-    // cutting into a visitor's breaks. Confirmed bookings always win.
-    const gap = Math.min(spacing, (deadline - first) / Math.max(1, p.days[day].stops.length))
-    const anchor = i ? 5 * Math.round((first + i * gap) / 5) : first
-    const evening =
-      stop.id && (music.has(typeOf(getItem(stop.id))) || typeOf(getItem(stop.id)) === 'nightclub')
-    const target = Math.max(anchor, mealTarget(stop, i, timing), evening ? 1080 : 0)
-    const slot = slotFor(stop, ready, target, dow, deadline)
+    const slot = plannedSlot(p, day, stop, i, ready, dow, timing)
     const time = slot.time
     const warnings: string[] = []
     if ((i || start) && time < earliest) warnings.push('Too close to the previous stop')

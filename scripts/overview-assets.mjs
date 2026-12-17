@@ -161,26 +161,25 @@ export function compactDirectory(directory) {
 
 // Preserve sub-grid clipping intersections verbatim. Only integer 1e-7°
 // offsets participate in each ring's running sum.
+function packRing(ring) {
+  let x = 0,
+    y = 0
+  return ring.flatMap(([a, b]) => {
+    const u = Math.round(a * 1e7),
+      v = Math.round(b * 1e7)
+    if (u / 1e7 !== a || v / 1e7 !== b) return [a, b]
+    const delta = [u - x, v - y]
+    x = u
+    y = v
+    return delta
+  })
+}
 export function packSurfaces(city) {
-  const { water, greens, bridges, ...rest } = city
-  const surfaces = [water, greens, bridges].map((polys) =>
-    polys.map((poly) =>
-      poly.map((ring) => {
-        let x = 0,
-          y = 0
-        return ring.flatMap(([a, b]) => {
-          const u = Math.round(a * 1e7),
-            v = Math.round(b * 1e7)
-          if (u / 1e7 !== a || v / 1e7 !== b) return [a, b]
-          const delta = [u - x, v - y]
-          x = u
-          y = v
-          return delta
-        })
-      }),
-    ),
-  )
-  return { ...rest, surfaces }
+  const { water, greens, bridges, roads, ...rest } = city
+  const surfaces = [water, greens, bridges].map((polys) => polys.map((poly) => poly.map(packRing)))
+  // Road paths can use the same lossless coordinate deltas as shorelines.
+  const streets = roads.map(([type, width, bridge, path]) => [type, width, bridge, packRing(path)])
+  return { ...rest, surfaces, streets }
 }
 
 /** @returns {import('vite').Plugin} */

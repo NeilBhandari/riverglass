@@ -27,7 +27,7 @@ For the full offline map, run `npm run build:city` and open `dist-city/index.htm
 
 **My trips.** Open the folder in the planner to switch between saved itineraries and drafts. Accepted changes autosave on this device. Use **…** to duplicate a plan, download a private backup, print a PDF or create a limited sharing link or file. Choose **Import trip** to preview a file and save it as a separate trip. See [storage and sharing](PLANNER.md).
 
-**Change one part of the trip.** In the itinerary, type “Move stop 2 to day 3 at 4 pm” or “Replace lunch on day 2 with a café”. The sparkle button shows more examples. Review the affected stops and walks, then apply or cancel. Use the undo arrow to reverse a change. The local Worker has a separate **Use AI** switch in the editor.
+**Edit the trip in conversation.** Try “Lock stop 1 and move stop 2 to day 3 at 4 pm”, then “Make it 50 minutes”. Review up to six edits together, apply or cancel, and use one undo for the group. The pencil on a stop lets you lock a visit or compare alternatives. **Review trip** can suggest timing fixes. The local Worker has a separate **Use AI** switch in the editor.
 
 ![Reviewing a proposed change in Chicago](qa/Trip-edit-preview.png)
 
@@ -96,7 +96,7 @@ The [checks workflow](.github/workflows/checks.yml) runs lint, tests, a local Wo
 - [src/district.ts](src/district.ts) binds the local extract to the four stops and retains multiple places per building. [src/discovery.ts](src/discovery.ts) provides local search, hotel ordering and bookmarks. Listings reflect map tags and have no live pricing.
 - [src/walk.ts](src/walk.ts) and [src/viewer.ts](src/viewer.ts) follow the precomputed pedestrian line. Blue dashes indicate occlusion. The walk takes roughly 12 minutes excluding stops. Its 22-second preview uses GSAP, with a fixed-camera alternative when the system requests reduced motion.
 - [src/itinerary.ts](src/itinerary.ts) schedules stops, maintains non-overlapping hotel stays and tracks known costs. [src/TripEditor.tsx](src/TripEditor.tsx) links the daily schedule to the map.
-- [src/edits.ts](src/edits.ts) resolves one change against the current plan. [src/TripAssistant.tsx](src/TripAssistant.tsx) handles choices and review. Both local and cloud requests use [a constrained edit format](shared/edits.ts).
+- [src/requests.ts](src/requests.ts) tracks follow-ups and groups [individual edits](src/edits.ts) for review in [the assistant](src/TripAssistant.tsx). [src/suggestions.ts](src/suggestions.ts) compares alternative stops and proposes new times. Both local and cloud requests use [a constrained edit format](shared/edits.ts).
 - [src/planner.tsx](src/planner.tsx) manages the dialogue and editable trip brief. [src/preferences.ts](src/preferences.ts) handles local input and corrections. [worker/ai.ts](worker/ai.ts) connects the two optional language models with shared validation and local request limits.
 - [worker/index.ts](worker/index.ts) handles sandbox rates on loopback. [src/match.ts](src/match.ts) matches by name and distance. [src/stays.tsx](src/stays.tsx) displays clearly labeled, temporary test totals and optional ratings.
 - [ROADMAP.md](ROADMAP.md) covers remaining milestones. [MILESTONE.md](MILESTONE.md) records the upstream investigation, limits and QA evidence. [COSTS.md](COSTS.md) describes the free-tier decisions.

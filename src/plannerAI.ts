@@ -1,7 +1,13 @@
 import { validStory, type Story, type StoryRequest } from '../shared/story.ts'
 import type { Proposal } from './conversation.ts'
 import { reviewAdvice, type ReviewRequest, type ReviewAdvice } from '../shared/review.ts'
-import { validEditRequest, validIntent, type Intent } from '../shared/edits.ts'
+import {
+  validEditRequest,
+  validFragments,
+  type Fragment,
+  validIntent,
+  type Intent,
+} from '../shared/edits.ts'
 import { askPath, sensitive, validTrip, validSearch, type Trip, type Topic } from '../shared/profile.ts'
 import { siteOrigin, sitePath, siteEndpoint } from '../shared/origin.ts'
 import { sandboxOrigin } from '../shared/stay.ts'
@@ -99,12 +105,14 @@ export async function readEdit(
   signal: AbortSignal,
 ): Promise<
   | { intent: Intent; provider: string; searches?: string[] }
+  | { changes: Fragment[]; provider: string }
   | Proposal
   | { explain: true; provider: string }
 > {
   const body = { edit: true, text }
   if (!validEditRequest(body)) throw Error('Local only')
   const reply = await request(body, AbortSignal.any([signal, AbortSignal.timeout(32000)]))
+  if (provider(reply?.provider) && validFragments(reply.changes, text)) return reply
   if (provider(reply?.provider) && reply.explain === true) return reply
   if (
     provider(reply?.provider) &&

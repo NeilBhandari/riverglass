@@ -145,7 +145,10 @@ export function localIntent(text: string): Intent | undefined {
   let s = text
     .trim()
     .replace(/[.!?]+$/, '')
-    .replace(/^(?:(?:could|can|would) (?:you|we) |please |let.s )+/i, '')
+    .replace(
+      /^(?:(?:could|can|would) (?:you|we) |please |let.s |actually[, ]+|instead[, ]+|then |also )+/i,
+      '',
+    )
     .replace(/,?\s+please$/i, '')
     .replace(/\s+instead$/i, '')
     .replace(/^swap out\s+/i, 'replace ')
@@ -159,6 +162,8 @@ export function localIntent(text: string): Intent | undefined {
     ...parts,
   })
   if (!s || multipleEdits(s) || /\b(?:don't|do not|except|without changing)\b/i.test(s)) return
+  if (/^(?:at |to )?(?:\d{1,2}(?::\d\d)?\s*[ap]m|\d{1,2}:\d\d|noon)$/i.test(s))
+    s = 'move it to ' + s.replace(/^(?:at|to) /i, '')
   const range = s.match(/\bnights?\s*(\d+)(?:\s*(?:to|through|–|-|and)\s*(\d+))?\b/i)
   if (range && /\b(?:stay|hotel|sleep|switch|book|lodging)\b/i.test(s)) {
     const value = s
@@ -194,6 +199,8 @@ export function localIntent(text: string): Intent | undefined {
       ' ',
     )
     .trim()
+  const hold = s.match(/^(lock|keep|pin|unlock|unpin)\s+(.+?)(?:\s+(?:in place|as is|fixed|locked))?$/i)
+  if (hold) return intent(/^un/i.test(hold[1]) ? 'unlock' : 'lock', { day, target: hold[2].trim() })
   if (
     (day &&
       /\b(?:relax|relaxed|relaxing|less busy|less packed|lighter|slow(?:er)?|easier|more free time)\b/i.test(
@@ -239,7 +246,7 @@ export function localIntent(text: string): Intent | undefined {
   )
   if (m && /[$£€¥₹]|\bcost\b|\bprice\b/.test(s))
     return intent('price', { ...parts, target: m[1], value: m[2] })
-  m = s.match(/^(?:add|include|schedule|fit in|visit)\s+(.+)$/i)
+  m = s.match(/^(?:add|include|schedule|fit in|visit|find me|find us|find)\s+(.+)$/i)
   if (m) return intent('add', { ...parts, value: m[1] })
   m = s.match(/^(?:move|push|reschedule|set|change|start|shift|transfer|put)\s+(.+)$/i)
   if (m && (time || to)) return intent('move', { ...parts, target: m[1] })

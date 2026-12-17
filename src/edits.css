@@ -72,6 +72,20 @@
   font-size: 13px;
   margin: 5px 0 15px;
 }
+.edit-steps {
+  padding-left: 22px;
+  line-height: 1.45;
+  font-size: 14px;
+}
+.edit-steps li {
+  margin: 12px 0;
+}
+.edit-steps span {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
 .edit-diff {
   margin: 10px 0 17px;
   font-size: 15px;
