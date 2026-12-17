@@ -23,7 +23,9 @@ For the full offline map, run `npm run build:city` and open `dist-city/index.htm
 
 **Build my itinerary.** Ask for a five-day trip with two hotels, finish the brief, then choose **Build my itinerary**. Edit stops, switch days, plan hotel changes, add your own expenses and save the trip on this device. Each day has a walking route where data is available. Keep exploring the city while you plan.
 
-**Daily schedule.** Choose a start, finish, break length and extra time in the brief or on one day. Use **Review trip** to check the schedule, preview route changes or request optional AI advice. **Budget** keeps known prices and editable estimates separate. See [scheduling and review](PLANNER.md).
+**Visitor details.** Tap a stop or use the pencil to see why a place fits, check visitor rules and open available sources. Try “a trip for stargazing enthusiasts” or “add a rooftop restaurant for dinner”. Each saved trip remembers its last confirmed visit for follow-ups. Public shares omit this reference.
+
+**Daily schedule.** Choose a start, finish, break length and extra time in the brief or on one day. Under **Trip default**, set travel times, hotel check-in and the youngest visitor’s age. Use **Review trip** to check the schedule, preview route changes or request optional AI advice. **Budget** keeps known prices and editable estimates separate. See [scheduling and review](PLANNER.md).
 
 **My trips.** Open the folder in the planner to switch between saved itineraries and drafts. Accepted changes autosave on this device. Use **…** to duplicate a plan, download a private backup, print a PDF or create a limited sharing link or file. Choose **Import trip** to preview a file and save it as a separate trip. See [storage and sharing](PLANNER.md).
 

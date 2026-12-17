@@ -11,6 +11,7 @@ import {
   Pencil,
   Sparkles,
 } from 'lucide-react'
+import { readTravel } from './travel.ts'
 import { splitEdits, editLimit, type Intent, validEditRequest } from '../shared/edits.ts'
 import { loadGuide, preferences } from './guide.ts'
 import { localScope, type Proposal } from './conversation.ts'
@@ -55,6 +56,8 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
   let origin = local
   const parsed = localIntent(text)
   const scope = localScope(text)
+  if (scope === 'brief' && Object.keys(readTravel(text)).length)
+    return { origin: local, proposal: { scope, provider: local, change: {} } }
   const pieces = splitEdits(text)
   const multiple = pieces.length > 1 && scope !== 'new'
   const missing =

@@ -615,7 +615,10 @@ function Workspace({
                 {complete && (
                   <TimeOptions
                     value={p.timing ?? timingFor(p.pace)}
-                    save={(timing) => update('Daily schedule', { timing })}
+                    travel={p.travel}
+                    save={(timing, _, travel) =>
+                      update('Daily schedule', { timing, ...(travel ? { travel } : {}) })
+                    }
                   />
                 )}
                 <div className="options actions">

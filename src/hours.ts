@@ -1,3 +1,6 @@
+import type { Trip } from '../shared/profile.ts'
+import { withChildren } from './theme.ts'
+import { visitor } from './visitor.ts'
 import { rawHours } from './guide.ts'
 import { after } from '../shared/stay.ts'
 
@@ -64,9 +67,11 @@ export function parseWeek(raw: string): Week | null {
   })
   return full
 }
-export function hoursOf(id?: string) {
+export function hoursOf(id?: string, kitchen = false) {
   if (!id) return null
-  const raw = supplemental.get(id) ?? rawHours(id)
+  const data = visitor(id)
+  const raw =
+    (kitchen ? data?.kitchen : undefined) ?? data?.hours ?? supplemental.get(id) ?? rawHours(id)
   if (!raw) return null
   if (!cache.has(raw)) cache.set(raw, parseWeek(raw))
   return cache.get(raw)!
@@ -76,8 +81,8 @@ export function weekday(start?: string, day = 1) {
     ? undefined
     : new Date(after(start, day - 1) + 'T12:00Z').getUTCDay()
 }
-export function windows(id: string | undefined, d: number | undefined) {
-  const hours = hoursOf(id)
+export function windows(id: string | undefined, d: number | undefined, kitchen = false) {
+  const hours = hoursOf(id, kitchen)
   if (!hours) return
   if (d !== undefined) return hours[d]
   // Flexible dates: look for a viable time on a possible day, never claim a
@@ -88,6 +93,23 @@ export function windows(id: string | undefined, d: number | undefined) {
     flexible.set(hours, ranges)
   }
   return ranges
+}
+export function visitHours(
+  id: string | undefined,
+  d: number | undefined,
+  p?: Trip,
+  kitchen = false,
+): Interval[] | undefined {
+  const open = windows(id, d, kitchen)
+  const end = id ? visitor(id)?.adultFrom : undefined
+  if (
+    !p ||
+    !end ||
+    !open ||
+    !(p.travel?.youngest !== undefined ? p.travel.youngest < 21 : withChildren(p))
+  )
+    return open
+  return open.filter(([a]) => a > 0 && a < end).map(([a, b]) => [a, Math.min(end, b)])
 }
 export function fit(open: Interval[] | undefined, earliest: number, duration: number, latest = 1440) {
   if (!open) return earliest + duration <= latest ? earliest : undefined

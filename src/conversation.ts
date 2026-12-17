@@ -1,3 +1,4 @@
+import { readTravel } from './travel.ts'
 import { periods, type Period, type Trip, type Wish } from '../shared/profile.ts'
 import { digit } from './editLanguage.ts'
 import { after } from '../shared/stay.ts'
@@ -60,6 +61,13 @@ export function localScope(input: string): Scope | undefined {
       s,
     ) &&
     !/\b(?:minutes?|hours?|am|pm|later|earlier)\b/.test(s)
+  )
+    return 'brief'
+  if (
+    /^(?:(?:we|i)(?:'m|'re| are| am)? |our |my )?(?:arrival|departure|check[ -]?in|arriv|leav|depart|land|youngest)/i.test(
+      s,
+    ) &&
+    Object.keys(readTravel(s)).length
   )
     return 'brief'
   if (timingPhrase(s) && /\b(?:want|would like|include|interested in)\b/.test(s)) return 'brief'

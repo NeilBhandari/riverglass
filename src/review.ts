@@ -3,7 +3,7 @@ import { cash, clock, costOf, nameOf, schedule, type Plan } from './itinerary.ts
 import { forecast } from './budget.ts'
 import { getItem, distance } from './discovery.ts'
 import { foodTypes } from './guide.ts'
-import { orderStops } from './optimize.ts'
+import { dayTiming, orderStops } from './optimize.ts'
 import { repairDay } from './suggestions.ts'
 import { hoursOf } from './hours.ts'
 
@@ -26,7 +26,16 @@ export function reviewPlan(plan: Plan, day: number, today: ReturnType<typeof sch
       .map(Number)
       .filter((n) => n !== day),
   ]
-  const populated = numbers.filter((n) => plan.days[n]?.stops.length).sort((a, b) => a - b)
+  const reserved = new Set<number>()
+  if (p.travel) {
+    for (const n of [1, p.days!, ...plan.stays.map((s) => s.from)]) {
+      const t = dayTiming(plan, n)
+      if (t.end + t.flex - t.start < 45) reserved.add(n)
+    }
+  }
+  const populated = [
+    ...new Set([...reserved, ...numbers.filter((n) => plan.days[n]?.stops.length)]),
+  ].sort((a, b) => a - b)
   const open = p.days! - populated.length
   if (open) {
     let gap = 1
@@ -39,7 +48,7 @@ export function reviewPlan(plan: Plan, day: number, today: ReturnType<typeof sch
       open === 1
         ? 'This day is open. Plan it or leave it free.'
         : open + ' days are open. Check where you want free time.',
-      today.stops.length ? gap : day,
+      today.stops.length || reserved.has(day) ? gap : day,
     )
   }
   for (const n of numbers) {
@@ -118,7 +127,7 @@ export function reviewPlan(plan: Plan, day: number, today: ReturnType<typeof sch
           break
         }
       }
-    if (view.late)
+    if (view.late && view.stops.length)
       add(
         'overrun',
         'The day ends around ' + clock(view.finish) + '. Shorten a visit or adjust the finish window.',

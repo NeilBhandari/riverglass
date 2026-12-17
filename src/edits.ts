@@ -17,7 +17,7 @@ import {
   type Activity,
 } from './itinerary.ts'
 import { cutoff } from '../shared/timing.ts'
-import { fit, weekday, windows } from './hours.ts'
+import { fit, weekday, visitHours } from './hours.ts'
 import { dayTiming } from './optimize.ts'
 import {
   matching,
@@ -31,7 +31,7 @@ import {
   cuisinePhrase,
 } from './guide.ts'
 import { extraPlaces } from './cityData.ts'
-import { themeMatcher } from './theme.ts'
+import { themeMatcher, fact, eligible, seasonalMismatch, withChildren, bookingFit } from './theme.ts'
 import { conflictCount, interestsFor } from './suggestions.ts'
 import { routedIds } from './pedestrian.ts'
 
@@ -113,7 +113,7 @@ export function mealIn(text: string) {
   return text.toLowerCase().match(/\b(breakfast|brunch|lunch|dinner|supper)\b/)?.[1] as Meal | undefined
 }
 function mealTime(p: Plan, n: number, meal: Meal, item: Item, duration: number, fixed?: number) {
-  const open = windows(item.id, weekday(p.profile.start, n))
+  const open = visitHours(item.id, weekday(p.profile.start, n), p.profile, true)
   if (fixed !== undefined) return fit(open, fixed, duration, fixed + duration)
   const [target, start, end] = meals[meal].map((h) => h * 60)
   const timing = dayTiming(p, n)
@@ -165,6 +165,11 @@ function findPlace(
     ? hotels
     : [...mapped, ...Array.from(extraPlaces.keys(), getItem)].filter((i) => i.id !== stops[index]?.id)
   const exact = list.filter((i) => placeName(i) === original)
+  const dow = weekday(p.profile.start, n)
+  const allowed = (item: Item) =>
+    eligible(item, p.profile, dow) && !seasonalMismatch(item, p.profile, n, original)
+  if (!hotel && exact.length && !exact.some(allowed))
+    return ask('That visit conflicts with the date, age policy or group size. Try another place or day.')
   const normalized = clean(
     original
       .replace(
@@ -191,7 +196,7 @@ function findPlace(
     meal &&
     mealTime(p, n, meal, item, stops[index]?.duration ?? timeFor(item), when ?? stops[index]?.time)
   let related = false
-  let matches = exact
+  let matches = hotel ? exact : exact.filter(allowed)
   if (!matches.length && hotel) {
     matches = area
       ? matching(q, list, true)
@@ -201,6 +206,7 @@ function findPlace(
     const pool = list.filter(
       (i) =>
         (!area || within(i, area)) &&
+        allowed(i) &&
         (!meal || i.kind === 'restaurant' || (!dining && treats.has(i.kind))),
     )
     const named = pool.filter((i) => placeName(i) === focus)
@@ -234,6 +240,14 @@ function findPlace(
       matches = pool.filter((i) => score(i) > 0)
       related = true
     }
+    if (!meal && when !== undefined && matches.length) {
+      const fitting = matches.filter(
+        (i) =>
+          fit(visitHours(i.id, dow, p.profile), when, stops[index]?.duration ?? timeFor(i)) === when,
+      )
+      if (fitting.length) matches = fitting
+      else return ask('Those visits don’t fit the listed hours at that time. Try another time or day.')
+    }
     if (meal && matches.length) {
       matches = matches.filter((i) => timing(i) !== undefined)
       if (!matches.length)
@@ -247,7 +261,24 @@ function findPlace(
     }
   }
   const from = nearby && getItem(nearby).point
-  const score = (i: Item) => (used.has(placeName(i)) ? 100000 : 0) + (from ? distance(from, i.point) : 0)
+  const rank =
+    !hotel && !cat && focus.length > 1
+      ? themeMatcher({ ...p.profile, theme: focus, searches })
+      : undefined
+  const dinner = meal === 'dinner' || meal === 'supper'
+  const costs = new Map(
+    matches.map((i) => {
+      const v = fact(i)
+      const bonus = hotel
+        ? 0
+        : bookingFit(i, p.profile) +
+          (dinner && v?.dinner ? 950 : 0) +
+          (rank?.(i) ?? 0) * (near ? 100 : 240) +
+          (v?.hours ? 150 : 0)
+      return [i, (used.has(placeName(i)) ? 100000 : 0) + (from ? distance(from, i.point) : 0) - bonus]
+    }),
+  )
+  const score = (i: Item) => costs.get(i)!
   matches.sort((a, b) => score(a) - score(b))
   if (!matches.length)
     return ask(
@@ -274,6 +305,15 @@ function findPlace(
         i.place ? summary(i) : category(i),
         street(i),
         hotel ? '' : reasons(i).join(' · '),
+        dinner ? (fact(i)?.dinner ? 'Dinner listed' : 'Check dinner service') : '',
+        dinner && (withChildren(p.profile) || fact(i)?.minAge)
+          ? fact(i)?.allAges
+            ? 'All ages'
+            : fact(i)?.minAge
+              ? 'Ages ' + fact(i)!.minAge + '+'
+              : 'Check age policy'
+          : '',
+        fact(i)?.indoorMonths ? 'Seasonal terrace' : '',
         near && from
           ? (distance(from, i.point) / 1000).toFixed(1) + ' km from ' + getItem(near).name
           : '',
@@ -730,7 +770,12 @@ export function resolveEdit(
     if (meal) {
       if (suggested !== undefined)
         note.push('I suggested ' + clock(suggested) + ' for ' + meal + '. You can change the time.')
-      note.push('Check meal service, hours and any age restrictions with the venue.')
+      const v = fact(item)
+      note.push(
+        v?.dinner && (meal === 'dinner' || meal === 'supper')
+          ? 'Dinner listed · ' + v.detail + '. Confirm meal service for your date.'
+          : 'Check meal service, hours and any age restrictions with the venue.',
+      )
     }
     const activity = { id: item.id, duration, time: fixed ?? suggested }
     let i = index

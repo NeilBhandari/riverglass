@@ -1,15 +1,16 @@
-import { cutoff, type Timing, timingFor } from '../shared/timing.ts'
+import { travelWindow } from './travel.ts'
+import { cutoff, type Timing } from '../shared/timing.ts'
 import { distance, getItem } from './discovery.ts'
-import { fit, weekday, windows } from './hours.ts'
+import { fit, weekday, visitHours } from './hours.ts'
 import type { Activity, Plan, PlaceRef } from './itinerary.ts'
 import { fact } from './theme.ts'
 
 export function dayTiming(plan: Plan, n: number) {
-  return plan.days[n]?.timing ?? plan.profile.timing ?? timingFor(plan.profile.pace)
+  return travelWindow(plan.profile, n, plan.stays, plan.days[n]?.timing)
 }
 export function mealTarget(stop: Activity, index: number, timing: Timing) {
   if (!stop.id || getItem(stop.id)?.kind !== 'restaurant') return 0
-  if (timing.start >= 930 || index >= 4) return 1080
+  if ((timing.start >= 840 && cutoff(timing) >= 1080 + stop.duration) || index >= 4) return 1080
   return index > 0 || timing.start >= 600 ? 720 : 0
 }
 export function slotFor(
@@ -18,8 +19,9 @@ export function slotFor(
   target: number,
   day: number | undefined,
   deadline: number,
+  profile?: Plan['profile'],
 ) {
-  const open = windows(stop.id, day)
+  const open = visitHours(stop.id, day, profile)
   const floor = Math.max(earliest, stop.id ? (fact({ id: stop.id })?.earliest ?? 0) : 0)
   const ideal = Math.max(target, floor)
   const time =
@@ -58,7 +60,7 @@ export function orderStops(plan: Plan, n: number, generated = false) {
       total += m
       const arrive = at + travel(m) + (i ? timing.buffer : 0)
       const meal = mealTarget(s, i, timing)
-      const { time, outside } = slotFor(s, arrive, meal, date, deadline)
+      const { time, outside } = slotFor(s, arrive, meal, date, deadline, plan.profile)
       if (outside) penalty += 100000
       if (time < arrive) penalty += 100000 + (arrive - time) * 500
       if (meal) penalty += Math.max(0, meal - time, time - meal - 120) * 90

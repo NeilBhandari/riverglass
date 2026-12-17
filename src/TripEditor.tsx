@@ -55,6 +55,8 @@ import {
   PriceInput,
   amount,
 } from './tripForms.tsx'
+import { travelSummary } from './travel.ts'
+import { VisitCard } from './VisitCard.tsx'
 import { TimeOptions } from './TimeOptions.tsx'
 import { Spending, Review } from './TripReview.tsx'
 import { TripLeg } from './TripLeg.tsx'
@@ -126,7 +128,6 @@ export function TripEditor({
 }: Props) {
   const [explaining, setExplaining] = useState(explain)
   const [reviewing, setReviewing] = useState(false)
-  const memories = useRef(new WeakMap<Plan, Reference>())
   const pendingPreview = useRef<Preview | undefined>(undefined)
   const rememberPreview = useCallback((preview?: Preview) => {
     pendingPreview.current = preview
@@ -261,20 +262,12 @@ export function TripEditor({
     changeDay(n)
     overview()
   }
-  function commit(next: Plan, text: string, n = day) {
+  function commit(next: Plan, text: string, n = day, ref?: Reference) {
     setUndo((h) => [...h.slice(-19), { plan, day }])
-    if (!memories.current.has(next)) {
-      const remembered = memories.current.get(plan)
-      const original = remembered && plan.days[remembered.day]?.stops[remembered.index]
-      const rows = next.days[n]?.stops ?? []
-      const old = new Set(plan.days[n]?.stops ?? [])
-      const updated = rows.flatMap((s, i) => (old.has(s) ? [] : [i]))
-      if (updated.length === 1) memories.current.set(next, { day: n, index: updated[0] })
-      else if (original && remembered) {
-        const index = next.days[remembered.day]?.stops.indexOf(original) ?? -1
-        if (index >= 0) memories.current.set(next, { day: remembered.day, index })
-      }
-    }
+    const old = new Set(plan.days[n]?.stops ?? [])
+    const updated = (next.days[n]?.stops ?? []).flatMap((s, i) => (old.has(s) ? [] : [i]))
+    const memory = ref ?? (updated.length === 1 ? { day: n, index: updated[0] } : next.memory)
+    if (memory) next = { ...next, memory }
     change(next)
     setFlight(String(next.flights ?? ''))
     setMessage(text)
@@ -357,7 +350,7 @@ export function TripEditor({
       text,
       cloud: usingCloud,
       selected: target?.id,
-      memory: memories.current.get(plan),
+      memory: plan.memory,
       pending: assistant ? pendingPreview.current : undefined,
     })
   }
@@ -472,7 +465,6 @@ export function TripEditor({
             if (plan !== assistant.source || day !== assistant.day) return
             setTab(result.hotel ? 'Stays' : 'Itinerary')
             const ref = result.reference
-            if (ref) memories.current.set(result.plan, ref)
             commit(
               result.plan,
               (result.steps ? 'Changes applied. ' : 'Change applied. ') +
@@ -482,6 +474,7 @@ export function TripEditor({
                   ? ' “It” refers to ' + nameOf(result.plan.days[ref.day].stops[ref.index]) + '.'
                   : ''),
               result.focus,
+              ref,
             )
           }}
           onMinimize={() => {
@@ -662,10 +655,11 @@ export function TripEditor({
                     value={today.timing}
                     plan={plan}
                     day={day}
-                    save={(timing, scope) => {
+                    travel={p.travel}
+                    save={(timing, scope, travel) => {
                       if (scope === 'trip') {
                         commit(
-                          { ...plan, profile: { ...p, timing } },
+                          { ...plan, profile: { ...p, timing, ...(travel ? { travel } : {}) } },
                           'Updated the trip schedule. Custom days keep their own hours.',
                         )
                       } else {
@@ -709,6 +703,9 @@ export function TripEditor({
                     Review trip
                   </button>
                 </div>
+                {travelSummary(p.travel) && (
+                  <p className="trip-small travel-note">{travelSummary(p.travel)}</p>
+                )}
                 {explaining && open && guideReady !== undefined && (
                   <TripStory
                     plan={plan}
@@ -751,27 +748,31 @@ export function TripEditor({
                             : p.pace === 'Packed'
                               ? 'I kept the breaks short. '
                               : 'Here’s a first pass at your day. '
-                        : 'No stops yet. '}
-                    {!walks.loading && !today.stops.length && (
-                      <button
-                        type="button"
-                        className="route-open"
-                        disabled={guideReady === undefined}
-                        onClick={() => {
-                          const next = fillOpenDay(plan, day)
-                          if (next === plan)
-                            setMessage(
-                              'I couldn’t fit any more places. Try changing the hours or adding a stop.',
-                            )
-                          else {
-                            setExplaining(false)
-                            commit(next, 'Planned day ' + day + '. You can undo this change.')
-                          }
-                        }}
-                      >
-                        Plan day {day}
-                      </button>
-                    )}
+                        : today.timing.end + today.timing.flex - today.timing.start < 45
+                          ? 'I kept this day open for travel. '
+                          : 'No stops yet. '}
+                    {!walks.loading &&
+                      !today.stops.length &&
+                      today.timing.end + today.timing.flex - today.timing.start >= 45 && (
+                        <button
+                          type="button"
+                          className="route-open"
+                          disabled={guideReady === undefined}
+                          onClick={() => {
+                            const next = fillOpenDay(plan, day)
+                            if (next === plan)
+                              setMessage(
+                                'I couldn’t fit any more places. Try changing the hours or adding a stop.',
+                              )
+                            else {
+                              setExplaining(false)
+                              commit(next, 'Planned day ' + day + '. You can undo this change.')
+                            }
+                          }}
+                        >
+                          Plan day {day}
+                        </button>
+                      )}
                     {!walks.loading && themeNote(p, plan.days[day], day)}
                     {!walks.loading && today.minutes > 0 && (
                       <b>
@@ -890,6 +891,15 @@ export function TripEditor({
                         <GripVertical size={16} />
                       </span>
                     </div>
+                    {activeStop === i && stop.id && (
+                      <VisitCard
+                        key={stop.id}
+                        item={getItem(stop.id)}
+                        plan={plan}
+                        day={day}
+                        edit={() => editStop(i)}
+                      />
+                    )}
                   </div>
                 )
               })}

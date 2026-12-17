@@ -1,3 +1,5 @@
+import { travelSummary } from './travel.ts'
+import { validTravel, type Travel } from '../shared/profile.ts'
 import { useState } from 'react'
 import { Clock3, ChevronDown } from 'lucide-react'
 import { type Timing, validTiming, timingFor } from '../shared/timing.ts'
@@ -13,12 +15,23 @@ export function TimeOptions({
   save,
   day,
   plan,
+  travel,
 }: {
   value: Timing
-  save: (t: Timing, scope: 'day' | 'trip' | 'reset') => void
+  travel?: Travel
+  save: (t: Timing, scope: 'day' | 'trip' | 'reset', travel?: Travel) => void
   day?: number
   plan?: Plan
 }) {
+  const [limits, setLimits] = useState<Travel>(travel ?? {})
+  const defaults =
+    day && plan ? (plan.days[day]?.timing ?? plan.profile.timing ?? timingFor(plan.profile.pace)) : value
+  const change = (key: keyof Travel, val: number | undefined) => {
+    const t = { ...limits }
+    if (val === undefined) delete t[key]
+    else t[key] = val
+    setLimits(t)
+  }
   const [expanded, open] = useState(false)
   const [scope, setScope] = useState<'day' | 'trip'>(day ? 'day' : 'trip')
   const [start, setStart] = useState(time(value.start)),
@@ -27,7 +40,7 @@ export function TimeOptions({
     [flex, setFlex] = useState(value.flex)
   const minutes = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3))
   const next = { start: minutes(start), end: minutes(end), buffer: Number(buffer), flex }
-  const valid = start && end && buffer && validTiming(next)
+  const valid = start && end && buffer && validTiming(next) && validTravel(limits)
   const load = (v: Timing) => {
     setStart(time(v.start))
     setEnd(time(v.end))
@@ -42,7 +55,8 @@ export function TimeOptions({
         aria-label="Daily schedule"
         aria-expanded={expanded}
         onClick={() => {
-          load(value)
+          setLimits(travel ?? {})
+          load(defaults)
           setScope(day ? 'day' : 'trip')
           open(!expanded)
         }}
@@ -50,10 +64,11 @@ export function TimeOptions({
         <Clock3 size={15} />
         <span>
           {!day ? 'Daily schedule · ' : ''}
-          {short(value.start)} – {short(value.end)}
+          {value.end - value.start < 45 ? 'Travel day' : short(value.start) + ' – ' + short(value.end)}
         </span>
         <ChevronDown size={14} />
       </button>
+      {!day && travelSummary(travel) && <p className="trip-small">{travelSummary(travel)}</p>}
       {expanded && (
         <div className="plan-box">
           <strong>How should your day flow?</strong>
@@ -64,7 +79,7 @@ export function TimeOptions({
                 aria-pressed={scope === 'day'}
                 onClick={() => {
                   setScope('day')
-                  load(value)
+                  load(defaults)
                 }}
               >
                 Day {day}
@@ -112,6 +127,64 @@ export function TimeOptions({
               </select>
             </label>
           </div>
+          {scope === 'trip' ? (
+            <details className="travel-options" open={!!travelSummary(travel)}>
+              <summary>Arrival, hotel & group</summary>
+              <div className="plan-fields">
+                {(
+                  [
+                    ['arrival', 'Arrive in Chicago'],
+                    ['departure', 'Leave Chicago'],
+                    ['checkIn', 'Check in before plans'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key}>
+                    {label}
+                    <input
+                      type="time"
+                      value={limits[key] === undefined ? '' : time(limits[key]!)}
+                      onChange={(e) => change(key, e.target.value ? minutes(e.target.value) : undefined)}
+                    />
+                  </label>
+                ))}
+                <label>
+                  Transfer (min)
+                  <input
+                    type="number"
+                    min={0}
+                    max={360}
+                    value={limits.transfer ?? ''}
+                    placeholder="60"
+                    onChange={(e) =>
+                      change('transfer', e.target.value === '' ? undefined : +e.target.value)
+                    }
+                  />
+                </label>
+                <label>
+                  Youngest age
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    placeholder="Optional"
+                    value={limits.youngest ?? ''}
+                    onChange={(e) =>
+                      change('youngest', e.target.value === '' ? undefined : +e.target.value)
+                    }
+                  />
+                </label>
+              </div>
+              <p>
+                Chicago time. Leave transfer time after arrival and before departure. An optional hotel
+                check-in reserves 30 minutes before exploring on each new stay.
+              </p>
+              <button type="button" className="text-action" onClick={() => setLimits({})}>
+                Clear travel details
+              </button>
+            </details>
+          ) : (
+            <p>Choose Trip default to edit arrival, departure, check-in or age.</p>
+          )}
           <p>
             {valid
               ? 'Chicago time. Breaks are extra time between visits. Fixed appointments stay put.'
@@ -124,7 +197,7 @@ export function TimeOptions({
               type="button"
               disabled={!valid}
               onClick={() => {
-                save(next, scope)
+                save(next, scope, scope === 'trip' ? limits : undefined)
                 open(false)
               }}
             >

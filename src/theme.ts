@@ -1,3 +1,4 @@
+import { after } from '../shared/stay.ts'
 import { additions } from './venues.ts'
 import type { Trip } from '../shared/profile.ts'
 import type { Item } from './discovery.ts'
@@ -5,22 +6,13 @@ import { areaOf, features, fold, typeOf, foodTypes } from './guide.ts'
 
 // Curated evidence supplements OSM categories. Provider search ideas are never
 // shown as facts, used as external links or accepted as map coordinates.
-type Fact = {
-  label: string
-  keywords: string
-  detail: string
-  site: string
-  minAge?: number
-  related?: string
-  preview: string
-  duration: number
-  earliest?: number
-  closed?: number[]
-  maxGroup?: number
-}
+import { visitors, type Visitor as Fact } from './visitor.ts'
 const evidence: Record<string, Fact> = {
+  ...visitors,
   'way/210326664': {
     label: 'The Catcade',
+    entry: 'Tickets',
+    booking: 'Reserve ahead. Everyone must be at least 12.',
     keywords: 'cat cafe cat rescue lounge kittens adoption felines arcade',
     preview: 'a cat café and rescue for ages 12+',
     duration: 55,
@@ -31,6 +23,8 @@ const evidence: Record<string, Fact> = {
   },
   'node/11167197705': {
     label: 'Tree House Cat Café',
+    entry: 'Tickets',
+    booking: 'Appointment required for the cats. Under 15s must bring an adult guardian.',
     keywords: 'cat cafe cat lounge rescue shelter adoption kittens felines',
     preview: 'reserve a visit to meet the cats',
     duration: 30,
@@ -42,31 +36,70 @@ const evidence: Record<string, Fact> = {
   },
   'relation/5328430': {
     label: 'Lincoln Park Zoo',
+    entry: 'Free entry',
+    booking: 'General admission needs no reservation. Check seasonal hours.',
     keywords: 'lions snow leopards lynx wildlife animal exhibits',
     related: 'big cats felines',
     preview: 'big cats at the Pepper Family Wildlife Center',
     duration: 120,
     detail: 'See the big cats at the Pepper Family Wildlife Center.',
-    site: 'https://www.lpzoo.org/exhibits/pepper-family-wildlife-center/',
+    site: 'https://www.lpzoo.org/visit/',
   },
 }
 for (const item of additions) evidence[item.id] = { ...item, label: item.name }
+export function withChildren(p: Trip) {
+  return p.travel?.youngest !== undefined
+    ? p.travel.youngest < 18
+    : !!p.interests?.includes('Family fun')
+}
+export function suitableAge(i: Item, p: Trip) {
+  const f = fact(i)
+  if (!f?.minAge) return true
+  return p.travel?.youngest !== undefined ? p.travel.youngest >= f.minAge : !withChildren(p)
+}
+export function bookingFit(i: Item, p: Trip) {
+  const v = fact(i)
+  if (!v) return 0
+  // Known free entry gets more weight as the per-person daily budget shrinks.
+  // Never compare USD reference costs directly with another currency.
+  const usd = (p.currency ?? 'USD') === 'USD'
+  const amount =
+    typeof p.budget === 'number' ? p.budget / ((p.travelers ?? 1) * (p.days ?? 1)) : Infinity
+  const lowBudget =
+    (usd && amount <= 90) ||
+    /\b(?:affordable|budget|cheap|free)\b/i.test([p.must, p.theme, ...(p.interests ?? [])].join(' '))
+  return Number(!!v.allAges && withChildren(p)) * 450 + (v.entry === 'Free entry' && lowBudget ? 650 : 0)
+}
+// A seasonal facility can be unavailable even when its building is open.
+export function seasonalMismatch(i: Pick<Item, 'id'>, p: Trip, day: number, q: string) {
+  const info = fact(i)
+  if (info?.season) {
+    if (!p.start || p.start === 'Flexible') return true
+    const date = after(p.start, day - 1)
+    if (date < info.season[0] || date > info.season[1]) return true
+  }
+  const closed = info?.indoorMonths
+  if (!closed || !p.start || p.start === 'Flexible' || !/\b(?:rooftop|terrace|outdoor|patio)\b/i.test(q))
+    return false
+  return closed.includes(Number(after(p.start, day - 1).slice(5, 7)))
+}
 export function eligible(i: Item, p: Trip, weekday?: number) {
   const info = fact(i)
   if (
-    p.interests?.includes('Family fun') &&
+    withChildren(p) &&
+    !info?.allAges &&
     (['nightclub', 'pub', 'bar', 'jazz', 'blues'].includes(typeOf(i)) ||
       /\b(?:bar|tavern|pub|nightclub)\b/i.test(i.name))
   )
     return false
   if (!info) return true
-  if (info.minAge && p.interests?.includes('Family fun')) return false
+  if (!suitableAge(i, p)) return false
   if (info.maxGroup && (p.travelers ?? 1) > info.maxGroup) return false
   return weekday === undefined || !info.closed?.includes(weekday)
 }
 export const fact = (i: Pick<Item, 'id'>) => (Object.hasOwn(evidence, i.id) ? evidence[i.id] : undefined)
 const filler = new Set(
-  'a an the i we me my our chicago trip tour day days getaway holiday vacation for with and of to about around centered themed theme lovers lover love enthusiasts enthusiast fans fan buffs buff who interested in like enjoy things places spots attractions visiting visit experience experiences'.split(
+  'a an the i we me my our chicago trip tour day days getaway holiday vacation for with and of to about around centered themed theme lovers lover love enthusiasts enthusiast fans fan buffs buff who interested in like enjoy things places spots attractions visiting visit experience experiences something someone some somewhere find near nearby nice go fun explore seeing really cool please into want place favorite inspired obsessed people kids children adults activities activity do looking by loves enjoys weekend'.split(
     ' ',
   ),
 )
@@ -137,10 +170,12 @@ function tokens(item: Item, kind: string, known?: Fact) {
 }
 export function themeMatcher(p: Trip) {
   const theme = fold(p.theme ?? '')
-  const core = words(theme)
+  const core = [...new Set(words(theme))]
   const animalTheme = animal.test(theme)
   const avoid = fold(p.avoid ?? '')
-  const hints = (p.searches ?? []).map(words).filter((q) => q.length && q.some((w) => !generic.has(w)))
+  const hints = (p.searches ?? [])
+    .map((s) => [...new Set(words(s))])
+    .filter((q) => q.length && q.some((w) => !generic.has(w)))
   const distinctive = core.filter((w) => !generic.has(w))
   const shops = hints
     .filter((h) => h.at(-1) === 'store' || h.at(-1) === 'shop')
@@ -181,16 +216,25 @@ export function themeMatcher(p: Trip) {
     if (exactType) return 6
     if (foodTypes.has(item.kind) && !known && !concept && core.length === 1 && generic.has(core[0]))
       return 0
-    if (contains(name, distinctive) && distinctive.length < core.length) return 5
+    if (contains(name, distinctive) && distinctive.length < core.length)
+      return contains(direct, core) ? 5.5 : 5
     if (shops.some((h) => h.every((w) => kindTerms.includes(w)))) return 4
     const directMatch = contains(name, core) || contains(direct, core)
-    if (directMatch) return 5 + Number(!!concept)
+    if (directMatch) return 5 + Number(!!concept) + (known && contains(direct, core) ? 0.5 : 0)
     if (contains(related, core)) return concept ? 4 : 3
     if (contains(full, core)) return 4
+    // Compare the distinctive terms of a description against multiple fields.
+    // Related suggestions require two independent pieces of local evidence.
+    const overlap = (q: string[]) =>
+      q.length > 1 && q.filter((w) => full.has(w)).length >= Math.max(2, Math.ceil(q.length * 0.66))
+    if (distinctive.length >= 2 && overlap(distinctive)) return 2.75
+    if (!concept && hints.some(overlap)) return 2.25
     if (concept)
-      return hints.some((h) => h.length === kindTerms.length && h.every((w) => kindTerms.includes(w)))
-        ? 3.5
-        : 3
+      return (
+        (hints.some((h) => h.length === kindTerms.length && h.every((w) => kindTerms.includes(w)))
+          ? 3.5
+          : 3) + Math.min(0.4, 0.2 * (hints.filter((h) => contains(full, h)).length - 1))
+      )
     return 0
   }
 }

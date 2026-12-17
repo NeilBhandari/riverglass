@@ -95,7 +95,9 @@ export function runEdits(turn: Turn, ops: Operation[], choices: Answers = {}): D
   const pending = follows(ops[0].intent) ? turn.pending : undefined
   const base = pending?.plan ?? source
   let plan = base
-  let focus = pending ? pending.reference : (selectedStop(plan, day, selected) ?? memory)
+  let focus = pending
+    ? pending.reference
+    : (selectedStop(plan, day, selected) ?? memory ?? source.memory)
   const previews: Preview[] = pending ? [pending] : []
   const unchanged: string[] = []
   const changed = new Map<Activity, Activity>()

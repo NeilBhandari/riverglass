@@ -1,4 +1,6 @@
 import { type Point, type Building, type Place, title } from './geo.ts'
+import { themeMatcher } from './theme.ts'
+import { visitors } from './visitor.ts'
 import { guideText } from './guide.ts'
 import { extraPlaces, saveCityBuildings } from './cityData.ts'
 import { buildings, city, neighborhoods, placeLinks, stops, local } from './district.ts'
@@ -109,6 +111,20 @@ export function searchIds(filter: string, activityCategory?: (item: Item) => str
       if (name.includes(q) || guideText(id).includes(q))
         (name === q ? exact : name.startsWith(q) ? prefix : rest).push(id)
     }
+  // Search the reviewed descriptions too, including phrases with reordered
+  // words. Keep exact names first. Never scan every building a second time.
+  if (q.length >= 4 && /\s/.test(q)) {
+    const rank = themeMatcher({ theme: q })
+    const related = Object.keys(visitors)
+      .flatMap((id) => {
+        const item = getItem(id)
+        if (!item || exact.includes(id) || prefix.includes(id) || rest.includes(id)) return []
+        const score = rank(item)
+        return score > 0 ? [{ id, score }] : []
+      })
+      .sort((a, b) => b.score - a.score)
+    if (related.length) return [...exact, ...prefix, ...related.map((i) => i.id), ...rest]
+  }
   return [...exact, ...prefix, ...rest]
 }
 export const results = (filter: string) => searchIds(filter).map(getItem)

@@ -1,4 +1,5 @@
 import type { Plan } from './itinerary.ts'
+import { fact } from './theme.ts'
 import { costOf } from './itinerary.ts'
 import { getItem } from './discovery.ts'
 import { foodTypes } from './guide.ts'
@@ -48,6 +49,7 @@ export function forecast(plan: Plan, day: number, settings = allowanceDefaults(p
         if (+key === day) dayCost += cents(s.price) * (s.perPerson ? people : 1)
         continue
       }
+      if (s.id && fact({ id: s.id })?.entry === 'Free entry') continue
       if (!settings || !s.id) {
         unpriced++
         continue

@@ -3,6 +3,7 @@ import { citywide, readCity, extraPlaces } from './cityData.ts'
 import { byId } from './venues.ts'
 import type { Item } from './discovery.ts'
 import areas from './data/areas.json' with { type: 'json' }
+import { visitors } from './visitor.ts'
 import { neighborhoods } from '../shared/areas.ts'
 
 type Detail = [string, string, string, string, string?, string?, string?, string?]
@@ -15,7 +16,10 @@ let keywords = new Map<string, string>()
 const addedText = new Map(
   [...byId].map(([id, v]) => [id, [v.area, v.address, v.keywords, v.related].join(' ').toLowerCase()]),
 )
-export const guideText = (id: string) => keywords.get(id) ?? addedText.get(id) ?? ''
+for (const [id, info] of Object.entries(visitors))
+  addedText.set(id, [info.keywords, info.related].join(' '))
+export const guideText = (id: string) =>
+  (keywords.get(id) ?? '') + (addedText.has(id) ? ' ' + addedText.get(id) : '')
 export function installGuide(raw: Uint8Array) {
   const table = JSON.parse(strFromU8(gunzipSync(raw)))
   if (

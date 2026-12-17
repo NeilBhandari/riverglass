@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useEffect, useRef } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -10,7 +10,8 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
-import { alternatives, interestsFor, type Alternative } from './suggestions.ts'
+import { VisitCard } from './VisitCard.tsx'
+import { nearbyOptions, interestsFor, type Alternative } from './suggestions.ts'
 import { after } from '../shared/stay.ts'
 import { centers, areaNames } from '../shared/areas.ts'
 import { summary, sectionOf, street, within } from './guide.ts'
@@ -287,6 +288,25 @@ export function EditPlace({ plan, day, view, back, target, commit, focus, schedu
   const [each, setEach] = useState(!!activity?.perPerson)
   const [options, suggest] = useState<Alternative[]>()
   const [finding, setFinding] = useState(!chosen)
+  const pending = useRef<AbortController | undefined>(undefined)
+  const [loading, wait] = useState(false)
+  useEffect(() => () => pending.current?.abort(), [])
+  async function compare(index: number, at: number) {
+    pending.current?.abort()
+    if (options || loading) {
+      suggest(undefined)
+      wait(false)
+      return
+    }
+    const controller = new AbortController()
+    pending.current = controller
+    wait(true)
+    const result = await nearbyOptions(controller.signal, plan, day, index, at)
+    if (!controller.signal.aborted) {
+      wait(false)
+      suggest(result)
+    }
+  }
   const why = useMemo(
     () => (!hotel && chosen?.id ? interestsFor(plan, day)(getItem(chosen.id)) : []),
     [plan, day, chosen, hotel],
@@ -308,6 +328,8 @@ export function EditPlace({ plan, day, view, back, target, commit, focus, schedu
   const overlaps =
     hotel && plan.stays.filter((s) => s !== original && s.from < +until && s.until > +date)
   function pick(ref: PlaceRef) {
+    pending.current?.abort()
+    wait(false)
     suggest(undefined)
     setChosen(ref)
     setFinding(false)
@@ -377,6 +399,7 @@ export function EditPlace({ plan, day, view, back, target, commit, focus, schedu
           <p>
             {nameOf(activity)} · Day {day} · {clock(activity.time!)}
           </p>
+          {activity.id && <VisitCard item={getItem(activity.id)} plan={plan} day={day} />}
           <p>Unlock to change this visit. The scheduled time will stay fixed.</p>
           <button className="primary" type="button" onClick={lock}>
             Unlock stop
@@ -403,6 +426,14 @@ export function EditPlace({ plan, day, view, back, target, commit, focus, schedu
               Replace
             </button>
             {why.length > 0 && <p className="trip-small">Matches {why.join(' · ')}</p>}
+            {chosen.id && !hotel && (
+              <VisitCard
+                key={chosen.id}
+                item={getItem(chosen.id)}
+                plan={plan}
+                day={Number(date) || day}
+              />
+            )}
             {activity && chosen === activity && at !== undefined && scheduled !== undefined && (
               <>
                 <div className="options">
@@ -413,11 +444,9 @@ export function EditPlace({ plan, day, view, back, target, commit, focus, schedu
                     <button
                       type="button"
                       aria-expanded={!!options}
-                      onClick={() =>
-                        suggest(options ? undefined : alternatives(plan, day, at, scheduled))
-                      }
+                      onClick={() => compare(at, scheduled)}
                     >
-                      {options ? 'Hide alternatives' : 'See alternatives'}
+                      {loading ? 'Comparing…' : options ? 'Hide alternatives' : 'See alternatives'}
                     </button>
                   )}
                 </div>

@@ -59,7 +59,35 @@ export function validPeriod(v: unknown): v is Period {
   return (typeof v === 'number' && Number.isSafeInteger(v) && v > 0) || periods.some((x) => x === v)
 }
 export type Wish = { who?: string; theme: string; searches?: string[]; when?: Period }
+export type Travel = {
+  arrival?: number
+  departure?: number
+  checkIn?: number
+  transfer?: number
+  youngest?: number
+}
+export function validTravel(value: unknown): value is Travel {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.entries(value).every(
+      ([key, v]) =>
+        Number.isInteger(v) &&
+        v >= 0 &&
+        v <=
+          (key === 'youngest'
+            ? 120
+            : key === 'transfer'
+              ? 360
+              : ['arrival', 'departure', 'checkIn'].includes(key)
+                ? 1439
+                : -1),
+    )
+  )
+}
 export type Trip = {
+  travel?: Travel
   wishes?: Wish[]
   timing?: Timing
   days?: number
@@ -90,6 +118,9 @@ export function validTrip(value: unknown): value is Trip {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   for (const [key, v] of Object.entries(value)) {
     switch (key) {
+      case 'travel':
+        if (!validTravel(v)) return false
+        break
       case 'timing':
         if (!validTiming(v)) return false
         break

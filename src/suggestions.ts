@@ -10,8 +10,8 @@ import {
   setDay,
   clock,
 } from './itinerary.ts'
-import { fit, windows, weekday } from './hours.ts'
-import { eligible, fact, themeMatcher } from './theme.ts'
+import { fit, visitHours, weekday } from './hours.ts'
+import { bookingFit, eligible, fact, themeMatcher, seasonalMismatch } from './theme.ts'
 import { fitsDay } from './conversation.ts'
 import { typeOf, fold, summary, sectionOf } from './guide.ts'
 import { routedIds } from './pedestrian.ts'
@@ -37,7 +37,12 @@ export function interestsFor(plan: Plan, n: number) {
 
 export type Alternative = { id: string; label: string; detail: string }
 // Called only on demand. No route requests for rejected candidates.
-export function alternatives(plan: Plan, n: number, index: number, at: number): Alternative[] {
+function* comparePlaces(
+  plan: Plan,
+  n: number,
+  index: number,
+  at: number,
+): Generator<void, Alternative[]> {
   const stop = plan.days[n]?.stops[index]
   if (!stop?.id || stop.locked) return []
   const item = getItem(stop.id)
@@ -49,13 +54,17 @@ export function alternatives(plan: Plan, n: number, index: number, at: number): 
   const best: { item: Item; score: number; detail: string }[] = []
   const label = category(item),
     kind = typeOf(item)
+  let i = 0
+  const goal = old.join(' ')
   for (const id of [...routedIds, ...extraPlaces.keys()]) {
+    if (++i % 96 === 0) yield
     const other = getItem(id)
     if (
       !other.place ||
       other.kind === 'hotel' ||
       !sectionOf(other) ||
-      !eligible(other, plan.profile, when)
+      !eligible(other, plan.profile, when) ||
+      seasonalMismatch(other, plan.profile, n, goal)
     )
       continue
     const type = typeOf(other)
@@ -71,15 +80,17 @@ export function alternatives(plan: Plan, n: number, index: number, at: number): 
           fold(other.name).includes(excluded)))
     )
       continue
-    const open = windows(id, when)
+    const open = visitHours(id, when, plan.profile, other.kind === 'restaurant')
     if ((fact(other)?.earliest ?? 0) > at || fit(open, at, stop.duration) !== at) continue
     const overlap = reasons(other).filter((x) => old.includes(x))
     if (!same && !overlap.length) continue
-    const score = meters - (overlap.length ? 10000 : 0) - (open ? 350 : 0)
+    const score =
+      meters - bookingFit(other, plan.profile) - (overlap.length ? 10000 : 0) - (open ? 350 : 0)
     if (best.length === 3 && best[2].score <= score) continue
     const detail = [
       overlap.length ? 'Matches ' + overlap.join(', ') : 'Similar stop',
       summary(other),
+      ...(fact(other)?.entry === 'Free entry' ? ['Free entry'] : []),
       meters < 1000 ? Math.round(meters) + ' m away' : (meters / 1000).toFixed(1) + ' km away',
       open ? (when === undefined ? 'Check the date' : 'Within listed hours') : 'Hours unknown',
     ].join(' · ')
@@ -88,6 +99,24 @@ export function alternatives(plan: Plan, n: number, index: number, at: number): 
     best.length = Math.min(3, best.length)
   }
   return best.map(({ item, detail }) => ({ id: item.id, label: item.name, detail }))
+}
+
+export function alternatives(...args: Parameters<typeof comparePlaces>) {
+  const iterator = comparePlaces(...args)
+  let result = iterator.next()
+  while (!result.done) result = iterator.next()
+  return result.value
+}
+export async function nearbyOptions(signal: AbortSignal, ...args: Parameters<typeof comparePlaces>) {
+  const iterator = comparePlaces(...args)
+  while (!signal.aborted) {
+    const end = performance.now() + 6
+    do {
+      const result = iterator.next()
+      if (result.done) return result.value
+    } while (performance.now() < end)
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  }
 }
 
 type Route = ReturnType<typeof schedule>
@@ -106,7 +135,7 @@ export function repairDay(plan: Plan, n: number, view: Route) {
     let end = limit
     for (let i = view.stops.length - 1; i >= 0; i--) {
       const { stop, leg } = view.stops[i]
-      const open = windows(stop.id, date) ?? [[0, 1440]]
+      const open = visitHours(stop.id, date, plan.profile) ?? [[0, 1440]]
       let last = -1
       for (const [a, b] of open) {
         const t = Math.min(end, b) - stop.duration
@@ -120,7 +149,7 @@ export function repairDay(plan: Plan, n: number, view: Route) {
     const changes: string[] = []
     let next = timing.start
     for (const [i, { stop, time, leg }] of view.stops.entries()) {
-      const open = windows(stop.id, date)
+      const open = visitHours(stop.id, date, plan.profile)
       const ready = Math.ceil((next + (leg?.minutes ?? 0) + (i ? timing.buffer : 0)) / 5) * 5
       const start = Math.max(
         next + (leg?.minutes ?? 0) + (i ? timing.buffer : 0),

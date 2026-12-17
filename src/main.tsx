@@ -611,7 +611,11 @@ function App() {
             Use in my trip
           </button>
         )}
-        {official && <p>{official.detail}</p>}
+        {official && (
+          <p>
+            {official.detail} {official.booking}
+          </p>
+        )}
         {item.place && !item.id.startsWith('station/') && (
           <p className="opening-times">{weeklyLabel(item.id)} · Confirm before visiting.</p>
         )}
@@ -644,7 +648,7 @@ function App() {
           <div>
             <dt>OpenStreetMap</dt>
             <dd>
-              <a href={'https://www.openstreetmap.org/' + item.id} {...external}>
+              <a href={'https://www.openstreetmap.org/' + item.id.replace(/^poi\//, '')} {...external}>
                 {item.id} ↗
               </a>
             </dd>

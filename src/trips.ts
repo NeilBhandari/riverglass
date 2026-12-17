@@ -136,7 +136,7 @@ export function checkJourney(j: Journey) {
     !validPlan(p, pins) ||
     p.title !== j.title ||
     j.day > p.profile.days! ||
-    !keys(p, 'title profile stays staysEdited days flights allowances') ||
+    !keys(p, 'title profile stays staysEdited days flights allowances memory') ||
     !p.stays.every((s) => keys(s, 'id custom from until rate'))
   )
     return false

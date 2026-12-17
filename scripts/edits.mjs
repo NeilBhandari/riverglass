@@ -43,6 +43,8 @@ async function check(width, height, online = false, repair = false) {
         ...plan,
         profile: {
           ...plan.profile,
+          // Tue in May. Both seasonal and all-year choices can serve dinner.
+          start: '2028-05-02',
           interests: ['Family fun'],
           wishes: [
             { theme: 'cute things', who: 'daughter', searches: ['toy shop'] },
@@ -199,6 +201,40 @@ async function check(width, height, online = false, repair = false) {
       assert.equal(edited.days[1].stops[0].time, 1080)
       assert.deepEqual(edited.days[2], plan.days[2])
       assert.deepEqual(calls, [{ edit: true, text: dinner }])
+      assert.equal(edited.days[1].stops[0].id, 'node/8561339618')
+      await p.reload()
+      await start()
+      await p.locator('.visit').first().waitFor()
+      await ask('Make it 60 minutes')
+      await click('Apply change')
+      await click('Save trip')
+      assert.equal((await saved()).days[1].stops[0].duration, 60)
+      assert.deepEqual(calls, [{ edit: true, text: dinner }])
+      await p.getByRole('button', { name: /Locate stop 1 Cindy/ }).click()
+      await p.locator('.visitor .visit-toggle').click()
+      const visitor = p.locator('.visitor-body')
+      assert.match(await visitor.innerText(), /All ages/)
+      assert.equal(
+        await visitor.locator('a').first().getAttribute('href'),
+        'https://cindysrooftop.com/contact',
+      )
+      await visitor.scrollIntoViewIfNeeded()
+      await shot('Visitor-card')
+      await click('Daily schedule')
+      await click('Trip default')
+      await p.locator('.travel-options summary').click()
+      await p.getByLabel('Arrive in Chicago').fill('14:30')
+      await p.getByLabel('Leave Chicago').fill('13:45')
+      await p.getByLabel('Youngest age').fill('12')
+      await p.getByLabel('Youngest age').blur()
+      await shot('Travel-options')
+      await click('Apply schedule')
+      await click('Save trip')
+      assert.deepEqual((await saved()).profile.travel, { arrival: 870, departure: 825, youngest: 12 })
+      await click('Review trip')
+      await click('Forget this stop')
+      await click('Save trip')
+      assert.equal((await saved()).memory, undefined)
       return
     }
     if (online) {
@@ -292,6 +328,7 @@ async function check(width, height, online = false, repair = false) {
     newPlan.days[3].stops[1].price = 15
     newPlan.days[3].stops[1].perPerson = true
     newPlan.days[3].edited = true
+    newPlan.memory = { day: 3, index: 1 }
     assert.deepEqual(result, newPlan)
     await p.reload()
     await start()

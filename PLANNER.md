@@ -28,6 +28,20 @@ For an optional second opinion, enable **Use AI** and select **Ask AI to review*
 
 **Budget → Adjust allowances** changes the assumptions used to project spending. The starting USD examples are $25 per meal or snack, $15 per other mapped stop, $8 per person per day for transportation ($0 for walking trips) and $150 per group night. These are sample planning amounts. A price you enter, including zero, takes precedence. Missing flights and unpriced custom stops are outside the estimate. Other currencies need your own allowances. Private backups keep settings and estimates. Public share links omit them.
 
+## Venue details and discovery
+
+Select a stop, tap **Visitor details** or use the pencil. Look for the match to your brief, address, hours, admission type, visitor rules and website when available. The pencil also offers a comparison of nearby alternatives. Only the chosen place enters your itinerary. Riverglass makes no booking and never purchases admission.
+
+The December 2026 pass added 21 sourced listings to the five existing visitor notes. Each reviewed entry has a link in the [local records](src/visitor.ts) or [theme directory](src/theme.ts). For example, [Cindy’s](https://cindysrooftop.com/contact) welcomes families and publishes a [dinner menu](https://cindysrooftop.com/dinner-menu). [Raised](https://www.raisedbarchicago.com/faqs) requires age 21 and lists an earlier kitchen close. [Pancho’s](https://www.panchoschicago.com/rooftop-experience) switches to indoor dining in January and February. [Knuckleheads](https://knuckleheadsboxing.com/faqs/) describes group classes that welcome children. A suggested class time still needs confirmation. [10pin](https://www.10pinchicago.com/location/10pin-bowling-lounge/) restricts evening access from 8 PM. The planner only recommends the [McCormick Tribune Ice Rink](https://chicago.gov/city/en/depts/dca/supp_info/millennium_park_ice_rink.html) within its published winter season. Regular hours can change for events or holidays.
+
+Try “I love graphic novels and vintage comics”, “a trip for stargazing enthusiasts” or “fans of strategy and tabletop games”. The planner compares the request and optional AI suggestions with mapped names, venue types, features and reviewed descriptions. Partial matches can suggest a related activity. Check the details for the specific experience you want. The app does no live web searches and will not invent a listing or ticket price. Known free general admission skips the visit allowance in the budget forecast. Enter extras such as rides or purchases separately.
+
+## Arrival and departure
+
+Under **Daily schedule** open **Arrival, hotel & group** in the brief, or choose **Trip default** in the itinerary. Enter optional Chicago arrival and departure times, a transfer allowance, a hotel check-in time and the youngest traveler’s age. Confirm the interpreted times in the brief. “Morning”, “afternoon” and “evening” default to 10 AM, 2 PM and 6 PM. Set the transfer time to suit the actual journey. The default is 60 minutes on each end. When specified, a hotel check-in adds 30 minutes before sightseeing on the first day and on new stays. A short travel day may be kept open. Existing visits can still need adjustment after a time change.
+
+The youngest age helps filter known restrictions. A family brief without ages conservatively skips age-limited options. Unknown age policies, class availability and seating still need checking. Age and travel controls are optional. If you type these details directly into a message with AI enabled, the message can go to a provider.
+
 ## Building your trip
 
 Try “I want a trip for cat lovers.” With **Use AI** enabled, the planner can turn a theme into up to six related search phrases. Riverglass checks those ideas against the Chicago guide on your device. It looks for a different strong match each day and groups nearby activities around it. If the AI is offline, the planner can still search for words you used and ask for ideas when it needs more detail.
@@ -96,7 +110,7 @@ The dot shows a preview along the selected path. It does not use GPS. Playback s
 
 Use the message field at the bottom of the itinerary. The sparkle button offers examples. Ask for up to six edits at once. The assistant uses the day on screen unless you name a day. Stop numbers refer to the original schedule for that message, even after a removal. If a request needs clarification, choose the right day or place before reviewing the group.
 
-Try “Lock stop 1, move stop 2 to Friday and make it 50 minutes”. Follow up with “Actually, move that to 4 pm” while reviewing or after applying the change. The editor remembers the last stop you changed. Selecting a stop on the map takes priority over a previous edit. The reference stays on this device for this editing session and clears when you leave the editor. When a follow-up has no clear target, name the stop.
+Try “Lock stop 1, move stop 2 to Friday and make it 50 minutes”. Follow up with “Actually, move that to 4 pm” while reviewing or after applying the change. The editor remembers the last stop you changed. Selecting a stop on the map takes priority over a previous edit. The last confirmed stop reference is saved with that trip, including in private backups. **Review trip → Forget this stop** clears the reference. Public copies omit it and travel details. The app keeps your brief and decisions locally without saving the conversation transcript. When a follow-up has no clear target, name the stop.
 
 Use the pencil to **Lock stop** or **Unlock stop**. Locking fixes the day number, start time, location and duration. A revised brief keeps days with locked visits. Unlocking keeps the time editable and fixed until you clear it. Private backups include locks. Shared itineraries omit them.
 
@@ -122,7 +136,7 @@ The editor keeps the AI setting from the current planning session. Reopened trip
 
 ## What the planner can verify
 
-The quick action field supports day navigation, “budget”, “stays” and searches like “find a café”. The scheduler runs locally. It uses mapped places, interests, pace, proximity, hotel locations, walking comfort and recognizable place names. It leaves time open once it runs out of distinct suggestions. Free-text requests, restrictions and match quality need your review. Opening hours, availability, accessibility and dietary suitability are unverified.
+The quick action field supports day navigation, “budget”, “stays” and searches like “find a café”. The scheduler runs locally. It uses mapped places, interests, pace, proximity, hotel locations, walking comfort and recognizable place names. It leaves time open once it runs out of distinct suggestions. Free-text requests, restrictions and match quality need your review. Opening times reflect available records. Check current hours, availability, accessibility and dietary suitability directly with the venue.
 
 Walks between original downtown destinations use precomputed Valhalla geometry. Routes to the additional downtown locations use an on-device search over mapped streets and footpaths. Times are estimates rounded up to the next minute per leg. On the map, a dashed section indicates an obstruction between the camera and the route. Routes may include stairs and the closest routable street can differ from an entrance. Overlapping stops, late finishes, repeated stops and known costs over budget are flagged. Personal stops, travel outside the model and missing legs have no invented paths.
 

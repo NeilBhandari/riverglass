@@ -1,3 +1,4 @@
+import { readTravel } from './travel.ts'
 import { parse } from 'chrono-node/en'
 import { chicagoDate, after } from '../shared/stay.ts'
 import { validSearch, sensitive, validTrip, type Trip, type Topic } from '../shared/profile.ts'
@@ -169,7 +170,12 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
       text,
     )
   ) {
-    const date = parse(text.replace(/\bthrough\b/gi, 'to'), new Date(today + 'T12:00:00'), {
+    // A relative duration ("four days") is not the arrival date.
+    const dates = text.replace(
+      /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)[ -]+(?:days?|nights?|weeks?)\b(?!\s+(?:from|after|before))/gi,
+      (m, at) => (/\bin\s+$/i.test(text.slice(0, at)) ? m : ' '),
+    )
+    const date = parse(dates.replace(/\bthrough\b/gi, 'to'), new Date(today + 'T12:00:00'), {
       forwardDate: true,
     }).find(
       (t) =>
@@ -321,10 +327,14 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
   if (p.avoid === 'Tourist traps' && !tags.includes('Local spots')) tags.push('Local spots')
   // Preserve a short theme from the traveler's own words when offline too.
   if ((q === 'intro' || q === 'interests' || q === 'review') && !sensitive(text)) {
+    const passion = positive
+      .match(/\b(?:fans?|lovers?|enthusiasts?|buffs?) of ([^,.!?]{2,48})/i)?.[1]
+      ?.trim()
     const phrase = positive.match(
       /\b(?:for |of |into |about |around |^)([^,.!?]{1,40}?\s+(?:lovers?|enthusiasts?|fans?|buffs?))\b/i,
     )?.[1]
     const topic =
+      passion ??
       phrase
         ?.split(/\b(?:for|of|about|around|and)\s+/i)
         .at(-1)
@@ -342,7 +352,11 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
     if (
       topic &&
       validSearch(topic) &&
-      (!tags.length || phrase || /\b(?:cats?|felines?|kitties|kittens?)\b/i.test(topic))
+      (!tags.length ||
+        passion ||
+        phrase ||
+        (topic.split(/\s+/).length > 1 && !area && !food && !themes.length) ||
+        /\b(?:cats?|felines?|kitties|kittens?)\b/i.test(topic))
     ) {
       p.theme = topic
       if (!tags.some((t) => t.toLowerCase() === topic.toLowerCase())) tags.unshift(topic)
@@ -383,6 +397,8 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
         p.travelers = roles.size + 1
     }
   }
+  const travel = readTravel(s)
+  if (Object.keys(travel).length) p.travel = { ...prior.travel, ...travel }
   if (tags.length) p.interests = [...new Set(tags)].slice(0, 16)
   if (
     /\b(?:multiple|different|several|[2-9]) (?:hotels|neighbou?rhoods)|split (?:my |our |the )?stay\b/.test(

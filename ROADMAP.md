@@ -5,7 +5,7 @@
 The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversational trip brief. It supports multiple hotels, walking, driving, train and bike estimates, price entry, on-device saving and reviewed conversational edits. It stays interactive while you explore the city.
 
 1. **Physical phone testing.** Chicago now covers all 77 community areas. Profile cross-city trips and rapid jumps on lower-memory phones with slow connections.
-2. **Venue verification.** Review sparse neighborhoods and validate source permissions and freshness before showing hours, ticketed experiences or prices.
+2. **Venue verification.** Expand the 26 visitor notes beyond the current sample, starting with sparse neighborhoods. Recheck dated records, accessibility, admission, kitchen hours and links at the venue source.
 
 ## Keeping routes usable as the map grows
 
@@ -46,6 +46,7 @@ The Wicker Park to Chinatown test covers 8.75 km on foot, checks both directions
 - [x] **6c. Deployment preparation.** Create a separate AI-only Worker, persistent daily cap, origin checks and a configurable static build.
 - [x] **6d. Conversational edits.** Preview targeted changes, resolve places locally, retain unrelated days and undo changes.
 - [x] **6e. Phase 14.** Remember a visit during editing, preview grouped requests, lock appointments, suggest personalized alternatives, detect trip-wide issues and preview timing fixes.
-- [ ] **6f. Publish and verify.** Connect the approved site, deploy and verify against the real HTTPS origin.
+- [x] **6f. Phase 15.** Add sourced visitor cards, interest matching, per-trip follow-up memory, optional age and transfer controls and incremental comparison on mobile.
+- [ ] **6g. Publish and verify.** Connect the approved site, deploy and verify against the real HTTPS origin.
 - [ ] **7. Live inventory.** Require suitable provider terms and authorized credentials before connecting. Keep those services off by default.
 - [ ] **8. Portfolio.** Add approved profile content, complete accessibility and device QA and obtain approval before publishing. The repository runs automated checks. Hosting is a separate step.

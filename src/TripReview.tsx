@@ -240,6 +240,25 @@ export function Review({ plan, day, today, ai, focus, commit, close }: ReviewPro
         Day {day} uses loaded routes. Other days use planned times without travel. Check holiday hours
         before visiting.
       </p>
+      {plan.memory && (
+        <div className="finding">
+          <b>Conversation memory</b>
+          <p>
+            “It” refers to {nameOf(plan.days[plan.memory.day].stops[plan.memory.index])} on day{' '}
+            {plan.memory.day}. Only this reference is saved with the trip.
+          </p>
+          <button
+            className="small-action"
+            onClick={() => {
+              const next = { ...plan }
+              delete next.memory
+              commit(next, 'Forgot the last stop reference.')
+            }}
+          >
+            Forget this stop
+          </button>
+        </div>
+      )}
       {answer ? (
         <div className="coach" role="status">
           <b>{answer.provider}</b> · {answer.review.advice || 'Priority shown first below.'}
