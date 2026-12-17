@@ -37,7 +37,7 @@ const ready = new Map<string, Walk | undefined>()
 // Current paths are pinned by the active sheet and route player. Bound the
 // extra geometry kept for revisiting old days, including alternate CTA legs.
 const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
-const pointLimit = memory && memory <= 4 ? 35000 : 80000
+const pointLimit = memory && memory <= 2 ? 20000 : memory && memory <= 4 ? 35000 : 80000
 let points = 0
 type Result = { walk?: Walk; failed?: boolean }
 type Task = {

@@ -49,7 +49,7 @@ export function view(
   const mobile = () => host.clientWidth <= 900
   // Cap only the 3D drawing buffer. Keep text, controls and input in CSS pixels.
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
-  const pixelBudget = memory && memory <= 4 ? 440000 : 560000
+  const pixelBudget = memory && memory <= 2 ? 360000 : memory && memory <= 4 ? 440000 : 560000
   let adaptive = false
   function resolution() {
     const density = window.devicePixelRatio || 1

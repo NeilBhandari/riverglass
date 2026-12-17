@@ -16,6 +16,7 @@ export type Info = {
   accessSource?: string
 }
 const menus = new Map([
+  ['node/5968013418', ['Vegan', 'Vegetarian']],
   ['node/10034726486', ['Vegan', 'Vegetarian']],
   ['way/163944704', ['Vegan', 'Vegetarian', 'Gluten-free']],
   ['way/210862931', ['Vegan', 'Vegetarian']],

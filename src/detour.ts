@@ -7,10 +7,11 @@ import { parseDay, stopNumber } from './editLanguage.ts'
 import { amountOfDelay, revise } from './replan.ts'
 import { target } from './edits.ts'
 import { getItem } from './discovery.ts'
-import { outside, findIdeas } from './dayIdeas.ts'
+import { outside, findIdeas, dining } from './dayIdeas.ts'
 import { profileRequirements } from './venueInfo.ts'
 import { conditions, forecastRange, loadForecast } from './forecast.ts'
 import { after } from '../shared/stay.ts'
+import { fitMissed, readDeferral } from './defer.ts'
 import type { RideStep, Walk } from './walkEngine.ts'
 
 export type DetourRequest = {
@@ -21,6 +22,8 @@ export type DetourRequest = {
   skip?: boolean
   indoor?: boolean
   weather?: boolean
+  defer?: number
+  nearby?: boolean
   avoid?: Avoid
   service?: string
   keep?: string[]
@@ -63,12 +66,19 @@ export function readDetour(
 ): DetourRequest | undefined {
   const ops = Array.isArray(model) ? model : model ? [model] : []
   const ai = ops.find((o) => o.action === 'reroute')
+  const shelter = ops.find((o) => o.action === 'indoors')
+  if (/\b(?:new trip|another trip)\b/i.test(text)) return
+  const deferral = readDeferral(text, plan, day, ops)
+  if (deferral?.error) return { kind: 'detour', error: deferral.error }
+  if (deferral?.main) text = deferral.main
   const transit =
     rail.test(text) || bus.test(text) || /\b(station|elevator|train|subway|cta|bus)\b/i.test(text)
   const weather = /\b(?:rain\w*|weather|storm\w*|snow\w*)\b/i.test(text)
-  const indoor = /\b(?:indoor[s]?|inside)\b/i.test(text)
+  const indoor = !!shelter || /\b(?:indoor[s]?|inside|out of the (?:rain|cold|heat|snow))\b/i.test(text)
   if (
     !ai &&
+    !deferral &&
+    !shelter &&
     !/\b(?:re-?route|detour|another way|alternative route|different route|route around)\b/i.test(text) &&
     !(
       transit &&
@@ -79,11 +89,17 @@ export function readDetour(
     !(indoor && weather && time.test(text))
   )
     return
-  if (/\b(?:new trip|another trip)\b/i.test(text)) return
-  const req: DetourRequest = { kind: 'detour' }
+  const req: DetourRequest = { kind: 'detour', defer: deferral?.to }
   const fail = (error: string) => ({ ...req, error })
   if (
-    /\b(?:don't|don’t|do not|never)\s+(?:re-?route|avoid|change|skip|drop|remove)|\b(?:add|replace|reschedule|swap|book me|cancel|unlock)\b|\bmove (?!indoors|inside)/i.test(
+    indoor &&
+    /\b(?:no|do not|don['’]t|never|avoid|without)\b[^.,!?]{0,26}\b(?:indoors?|inside|shelter)\b/i.test(
+      text,
+    )
+  )
+    return fail('Please confirm whether to find an indoor alternative or keep the outdoor visit.')
+  if (
+    /\b(?:don't|don’t|do not|never)\s+(?:re-?route|avoid|change|skip|drop|remove|move|defer)|\b(?:add|replace|reschedule|swap|book me|cancel|unlock)\b|\bmove (?!indoors|inside)/i.test(
       text,
     )
   )
@@ -92,6 +108,7 @@ export function readDetour(
     )
   const date =
     ai?.day ||
+    shelter?.day ||
     text.match(/\b(day \d+|tomorrow|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i)?.[0]
   if (date && !/^(today|this day)$/i.test(date) && parseDay(date, plan.profile, day) !== day)
     return fail('Open that day before rerouting it.')
@@ -101,8 +118,9 @@ export function readDetour(
     if (!req.after || req.after > (plan.days[day]?.stops.length ?? 0))
       return fail('Which stop did you complete?')
   }
-  const delay = ai?.value || ops.find((o) => o.action === 'replan')?.value || text.match(time)?.[0]
-  if (delay && (ai?.value || /\b(?:late|delay(?:ed)?|behind|lost|held up)\b/i.test(text))) {
+  const quotedDelay = ai?.value || shelter?.value || ops.find((o) => o.action === 'replan')?.value
+  const delay = quotedDelay || text.match(time)?.[0]
+  if (delay && (quotedDelay || /\b(?:late|delay(?:ed)?|behind|lost|held up)\b/i.test(text))) {
     req.minutes = amountOfDelay(delay)
     if (!req.minutes || req.minutes > 1439 || (text.match(new RegExp(time, 'gi'))?.length ?? 0) > 1)
       return fail('Give one total delay in minutes.')
@@ -114,6 +132,7 @@ export function readDetour(
   if (!req.skip && /\b(?:drop|skip|remove)\b/i.test(text))
     return fail('Use “skip a flexible stop if needed” or edit a specific stop separately.')
   req.indoor = indoor
+  req.nearby = indoor && /\b(?:nearby|close by|short walk|near us|tired|exhausted)\b/i.test(text)
   req.weather = weather && !indoor && /\b(?:check|consider|forecast|account for|adapt to)\b/i.test(text)
   const keep = [
     ...text.matchAll(
@@ -186,7 +205,14 @@ export async function detour(
   const slot = request.slot
   if (slot !== undefined && (slot < done || !available(before.connections[slot]).length))
     return fail('Choose a remaining transit leg.')
-  if (!avoid.length && !request.indoor && !request.weather) {
+  if (
+    request.defer !== undefined &&
+    (!Number.isSafeInteger(request.defer) || request.defer <= day || request.defer > plan.profile.days!)
+  )
+    return fail('Choose a later day within this trip.')
+  if (!avoid.length && !request.indoor && !request.weather && request.defer && !request.minutes)
+    return fail('Tell me the delay or disruption so I can check which visits need moving.')
+  if (!avoid.length && !request.indoor && !request.weather && !request.defer) {
     const first = future.flatMap(available)[0]
     if (!first)
       return fail(
@@ -204,12 +230,17 @@ export async function detour(
   const fixed = new Set<number>()
   for (const raw of request.keep ?? []) {
     const ref = raw.replace(/\s+(?:reservations?|bookings?|appointments?|tickets?)$/i, '')
-    let i = target(before, ref, day)
+    const match = target(before, ref, day)
+    let i =
+      typeof match === 'number' && (!/^dinner$/i.test(ref) || before.stops[match].time >= 1020)
+        ? match
+        : undefined
     if (typeof i !== 'number' && /\b(?:dinner|reservation|appointment|booking|tickets?)\b/i.test(raw)) {
       const candidates = before.stops.flatMap((s, j) =>
         j >= done &&
         (s.stop.locked || s.stop.time !== undefined) &&
-        (!/dinner/i.test(raw) || s.time >= 1020)
+        (!/dinner/i.test(raw) ||
+          (s.time >= 1020 && (s.stop.id ? dining(getItem(s.stop.id)) : /dinner/i.test(nameOf(s.stop)))))
           ? [j]
           : [],
       )
@@ -268,6 +299,7 @@ export async function detour(
         before,
         [{ index: i, time: before.stops[i].time + mins, duration: stops[i].duration }],
         signal,
+        request.nearby ? 1000 : undefined,
       )
       if (!best) return fail('I couldn’t verify an indoor replacement. Your plan is unchanged.')
       notes.push(
@@ -283,7 +315,7 @@ export async function detour(
   }
   const base = plan.days[day]
   const options = [-1]
-  if (request.skip && slot === undefined && stops.length > 1) {
+  if ((request.skip || request.defer) && slot === undefined && stops.length > 1) {
     // Try the uncut day first. Bound further timetable searches on phones.
     options.push(
       ...stops
@@ -292,8 +324,7 @@ export async function detour(
           (i) =>
             i !== swapped &&
             flexible(i) &&
-            (i > 0 || before.start) &&
-            (i < stops.length - 1 || before.end),
+            (request.defer || ((i > 0 || before.start) && (i < stops.length - 1 || before.end))),
         )
         .sort((a, b) => stops[b].duration - stops[a].duration)
         .slice(0, 3),
@@ -392,7 +423,46 @@ export async function detour(
           )
           .join(' · '),
       )
-    if (skip >= 0) changes.push('Skip ' + nameOf(stops[skip]) + ' to make the day fit.')
+    const displaced = before.stops.filter((_, i) => i === skip || i === swapped).map((s) => s.stop)
+    let nextPlan = result.plan
+    let later: Proposal['later']
+    const more: Proposal['diff'] = []
+    if (request.defer && displaced.length) {
+      notify('Checking missed visits against day ' + request.defer)
+      const fit = await fitMissed(result.plan, request.defer, displaced, evaluate, signal, lookup)
+      if (!fit) {
+        reason =
+          'I couldn’t fit the missed visits into day ' +
+          request.defer +
+          ' around existing plans. Try another day. Both days are unchanged.'
+        if (skip < 0) return fail(reason)
+        continue
+      }
+      nextPlan = fit.plan
+      const destinationSlot = fit.view.connections.findIndex((c) => !!c?.leg?.points.length)
+      if (destinationSlot >= 0) later = { view: fit.view, slot: destinationSlot, day: request.defer }
+      more.push(fit.diff)
+      changes.push(
+        'Move ' +
+          displaced.map((s) => nameOf(s)).join(' and ') +
+          ' to day ' +
+          request.defer +
+          '. Keep the existing appointments and stays.',
+      )
+      const extra = fit.diff.to.minutes - fit.diff.from.minutes
+      changes.push(
+        'Day ' +
+          request.defer +
+          ' · ' +
+          (extra > 0 ? '+' : '') +
+          extra +
+          ' min travel · finish at ' +
+          clock(fit.diff.to.finish) +
+          '.',
+      )
+    } else if (request.defer)
+      changes.push('Everything still fits. Day ' + request.defer + ' stays as planned.')
+    else if (skip >= 0) changes.push('Skip ' + nameOf(stops[skip]) + ' to make the day fit.')
     for (const c of rest) {
       if (!c || !c.leg) continue
       const old = before.connections.find((o) => o?.key === c.key)
@@ -416,11 +486,12 @@ export async function detour(
     )
     return {
       preview: first >= 0 ? { view: final, slot: first } : undefined,
-      plan: result.plan,
+      later,
+      plan: nextPlan,
       notes: changes,
-      diff: [{ from: snapshot(plan, day, before), to }],
-      checked: 1,
-      remaining: to.issues.length ? 1 : 0,
+      diff: [{ from: snapshot(plan, day, before), to }, ...more],
+      checked: 1 + more.length,
+      remaining: Number(!!to.issues.length) + more.filter((m) => m.to.issues.length).length,
     }
   }
   return fail(reason)

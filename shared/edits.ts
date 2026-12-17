@@ -17,6 +17,8 @@ export const verbs = [
   'shorten_walk',
   'replan',
   'reroute',
+  'defer',
+  'indoors',
   'optimize',
   'clarify',
 ] as const
@@ -48,6 +50,8 @@ export const editSchema = {
   },
 }
 export const editPrompt = [
+  'Use indoors when the traveler wants to swap an outdoor stop for a sheltered activity. Quote the exact request in target. Use value for the exact delay including units if stated. Preserve separate lock and defer instructions. Never infer that a visit may be dropped.',
+  'Use defer only for a conditional request to carry missed or displaced activities to a later day. Quote the exact group of missed visits in target and the destination day in to. Preserve separate delay, protected bookings and reroute instructions. For a specific named visit use move instead.',
   'Use reroute for transit disruptions, unavailable lines, inaccessible stations or finding an alternate route. Put the exact line, bus or station reference in target, or leave empty if unspecified. Put any stated delay including units in value. Preserve separate keep/lock requests. Do not convert "skip if necessary" to an unconditional removal.',
   'Use optimize only to rebalance or improve the entire itinerary across days. For a delay plus other changes, return separate operations. Distinguish replan (delay), lock (keep a visit at its current time), move (change day) and add (keep criteria such as nearby and interests in value).',
   'Use replan for a delay or disruption affecting the remaining day, including a question about whether a booking still fits. Put the exact delay duration in value, including units. Use target only for a numbered stop the traveler explicitly says they finished. Never infer progress. Use an empty value for an unspecified delay.',
@@ -94,7 +98,13 @@ export function validIntent(raw: unknown, text: string): raw is Intent {
     )
       return false
   }
-  if (intent.to && !['move', 'stay'].includes(intent.action)) return false
+  if (intent.to && !['move', 'stay', 'defer'].includes(intent.action)) return false
+  if (
+    intent.action === 'defer' &&
+    (!intent.to || !intent.target || intent.day || /\bstop\s*\d+\b/i.test(intent.target))
+  )
+    return false
+  if (intent.action === 'indoors' && !intent.target) return false
   if (intent.time && !['move', 'add', 'replace'].includes(intent.action)) return false
   if (
     intent.target &&
@@ -109,12 +119,16 @@ export function validIntent(raw: unknown, text: string): raw is Intent {
       'unlock',
       'replan',
       'reroute',
+      'defer',
+      'indoors',
     ].includes(intent.action)
   )
     return false
   if (
     intent.value &&
-    !['add', 'replace', 'swap', 'duration', 'price', 'stay', 'replan', 'reroute'].includes(intent.action)
+    !['add', 'replace', 'swap', 'duration', 'price', 'stay', 'replan', 'reroute', 'indoors'].includes(
+      intent.action,
+    )
   )
     return false
   if (['add', 'replace', 'swap', 'duration', 'price', 'stay'].includes(intent.action) && !intent.value)

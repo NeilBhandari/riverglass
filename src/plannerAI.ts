@@ -38,7 +38,24 @@ export async function fetchAlerts(signal: AbortSignal) {
   })
   if (!response.ok) throw Error('No service information')
   const data = await response.json()
-  if (!data?.asOf || !Array.isArray(data.notices) || !data.status) throw Error('No service information')
+  if (
+    typeof data?.asOf !== 'string' ||
+    !data.asOf ||
+    !Array.isArray(data.notices) ||
+    !data.status ||
+    typeof data.status !== 'object' ||
+    Object.values(data.status).some((s) => typeof s !== 'string') ||
+    data.notices.some(
+      (n: import('../shared/alerts.ts').Notice) =>
+        !n ||
+        typeof n.title !== 'string' ||
+        (n.text !== undefined && typeof n.text !== 'string') ||
+        !Array.isArray(n.lines) ||
+        !Array.isArray(n.stations) ||
+        ![...n.lines, ...n.stations].every((s) => typeof s === 'string'),
+    )
+  )
+    throw Error('No service information')
   return data as import('../shared/alerts.ts').Bulletin
 }
 const provider = (s: unknown) => s === 'Groq' || s === 'Cloudflare'

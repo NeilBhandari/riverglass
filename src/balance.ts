@@ -45,7 +45,8 @@ export function snapshot(plan: Plan, day: number, view: Today) {
 export type Summary = ReturnType<typeof snapshot>
 export type Difference = { from: Summary; to: Summary }
 export type Proposal = {
-  preview?: { view: Today; slot: number }
+  preview?: { view: Today; slot: number; day?: number }
+  later?: { view: Today; slot: number; day: number }
   plan?: Plan
   diff: Difference[]
   notes: string[]

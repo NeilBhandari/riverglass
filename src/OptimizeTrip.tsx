@@ -64,7 +64,8 @@ export function OptimizeTrip({
   const auto = request.kind === 'balance'
   const route = request.kind === 'detour'
   const [original, showOriginal] = useState(false)
-  const map = original ? undefined : result?.preview
+  const [second, showSecond] = useState(false)
+  const map = original ? undefined : second ? result?.later : result?.preview
   useLayoutEffect(() => {
     mapView(map)
     return () => mapView(undefined)
@@ -104,6 +105,7 @@ export function OptimizeTrip({
     }
   }, [plan, day, request, include, done, attempt])
   function reset() {
+    showSecond(false)
     showOriginal(false)
     show(undefined)
     fail(false)
@@ -116,7 +118,13 @@ export function OptimizeTrip({
   return (
     <section className="plan-box optimize-trip" aria-label="Compare itinerary">
       <div className="opt-head">
-        <strong>{auto ? 'Optimize whole trip' : route ? 'Compare detour' : 'Your revised plan'}</strong>
+        <strong>
+          {auto
+            ? 'Optimize whole trip'
+            : route && !request.defer
+              ? 'Compare detour'
+              : 'Your revised plan'}
+        </strong>
         <button onClick={close}>{result || error ? 'Keep original' : 'Cancel'}</button>
       </div>
       {prompt && (
@@ -163,15 +171,56 @@ export function OptimizeTrip({
           </select>
         </label>
       )}
-      {result?.preview && (
+      {(result?.preview || result?.later) && (
         <div className="detour-map">
-          <b>{original ? 'Original route' : 'Proposed route'} on map</b>
-          <button type="button" onClick={() => showOriginal(!original)}>
-            {original ? 'Show detour' : 'Show original'}
-          </button>
+          <b>
+            {original ? 'Original route' : 'Proposed route'} on map
+            {result.later ? ' · Day ' + (map?.day ?? day) : ''}
+          </b>
+          {result.later ? (
+            <>
+              <button
+                type="button"
+                aria-pressed={original}
+                onClick={() => {
+                  showOriginal(true)
+                  showSecond(false)
+                }}
+              >
+                Original day {day}
+              </button>
+              {result.preview && (
+                <button
+                  type="button"
+                  aria-pressed={!second && !original}
+                  onClick={() => {
+                    showOriginal(false)
+                    showSecond(false)
+                  }}
+                >
+                  Day {day}
+                </button>
+              )}
+              <button
+                type="button"
+                aria-pressed={second && !original}
+                onClick={() => {
+                  showOriginal(false)
+                  showSecond(true)
+                }}
+              >
+                Day {result.later.day}
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => showOriginal(!original)}>
+              {original ? 'Show detour' : 'Show original'}
+            </button>
+          )}
           {map && (
             <button type="button" onClick={() => jump(map.slot)}>
-              Jump to detour <ArrowRight size={14} />
+              {result.later ? 'Jump to day ' + (map.day ?? day) + ' route' : 'Jump to detour'}{' '}
+              <ArrowRight size={14} />
             </button>
           )}
         </div>
@@ -196,7 +245,7 @@ export function OptimizeTrip({
           <p role="status">
             {result.issue ??
               (route && result.plan
-                ? 'Timed visits kept · Day ' + day
+                ? 'Timed visits kept · ' + changes.map((c) => 'Day ' + c.to.day).join(' + ')
                 : result.plan
                   ? changes.length +
                     (changes.length === 1 ? ' day changes' : ' days change') +
@@ -221,7 +270,7 @@ export function OptimizeTrip({
                   </b>
                 </span>
               </div>
-              {!route && <small>Totals for changed days only</small>}
+              {(!route || changes.length > 1) && <small>Totals for changed days only</small>}
               {result.notes.slice(0, limit * 2).map((s, i) => (
                 <p key={i}>{s}</p>
               ))}

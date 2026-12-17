@@ -29,6 +29,7 @@
     "test:visual": "node --experimental-strip-types scripts/visual.mjs",
     "test:field": "node --experimental-strip-types scripts/field.mjs",
     "test:detours": "node --experimental-strip-types scripts/detours.mjs",
+    "test:companion": "node --experimental-strip-types scripts/companion.mjs",
     "test:coordination": "node --experimental-strip-types scripts/coordination.mjs",
     "test:touch": "node --experimental-strip-types scripts/touch.mjs",
     "test:routes": "node --experimental-strip-types scripts/routes.mjs",

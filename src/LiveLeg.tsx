@@ -160,6 +160,29 @@ export function Alerts({
   )
 }
 
+// Find a public starting point near the fix without storing raw coordinates
+// or submitting them to a directions service. Let the traveler confirm it.
+function nearbyStart(coords: GeolocationCoordinates, to?: string) {
+  let meters = 180,
+    id = ''
+  const point: [number, number] = [coords.longitude, coords.latitude]
+  for (const key of routedIds) {
+    if (key === to) continue
+    const item = getItem(key)
+    if (
+      !item?.name ||
+      Math.abs(item.point[1] - point[1]) > 0.002 ||
+      Math.abs(item.point[0] - point[0]) > 0.003
+    )
+      continue
+    const d = distance(point, item.point)
+    if (d < meters) {
+      meters = d
+      id = key
+    }
+  }
+  if (id) return { id, meters: Math.round(meters) }
+}
 function stationAt(leg: RouteLeg, index: number) {
   const point = world(leg.points[index])
   let best = 145,
@@ -187,8 +210,11 @@ type Props = {
   to?: string
   seek: (f: number) => void
   delay: (n: number) => void
+  appointment?: number
 }
 function Transfer({
+  appointment,
+  mode,
   avoid,
   id,
   to,
@@ -196,6 +222,8 @@ function Transfer({
   plan,
   date,
 }: {
+  appointment?: number
+  mode?: 'walk'
   avoid?: string[]
   id: string
   to: string
@@ -210,38 +238,54 @@ function Transfer({
         walkingLeg(
           id,
           to,
-          p.routeBy ?? 'fastest',
+          mode ?? p.routeBy ?? 'fastest',
           date,
           at,
           p.maxWalk,
           profileRequirements(p).access,
           avoid,
         ),
-      [id, to, p, date, at, avoid],
+      [id, to, p, date, at, avoid, mode],
     ),
   )
   const next = result.value
   if (result.loading) return <p role="status">Finding another departure…</p>
   if (result.failed) return <button onClick={result.retry}>Retry connection</button>
   if (!next) return <p>No scheduled connection found from here. Check service at the station.</p>
+  if (
+    (profileRequirements(p).access && next.steps) ||
+    (next.walkMinutes ?? (mode === 'walk' ? next.minutes : 0)) >
+      (p.maxWalk ?? (p.walking === 'Short walks' ? 10 : Infinity))
+  )
+    return <p>No match within your walking and access preferences.</p>
   return (
     <div role="status">
       <strong>
         From {getItem(id).name} · {clock(at)}
       </strong>
       <p>
-        {next.minutes} min · arrival {clock(at + next.minutes)} · {next.service || 'Estimate'}
+        {next.minutes} min · arrival {clock(at + next.minutes)} ·{' '}
+        {next.service || (mode === 'walk' ? 'Walking estimate' : 'Estimate')}
       </p>
       {next.rides?.map((r, i) => (
         <p key={i}>
           {r.approach} · {r.line} at {r.board} · {r.from} → {r.to}
         </p>
       ))}
+      {appointment !== undefined && (
+        <p className={at + next.minutes > appointment ? 'trip-warn' : ''}>
+          {at + next.minutes > appointment
+            ? at + next.minutes - appointment + ' min late for '
+            : appointment - at - next.minutes + ' min to spare before '}
+          {clock(appointment)}
+        </p>
+      )}
       <p>For this connection only. Your itinerary is unchanged.</p>
     </div>
   )
 }
 function Missed({
+  appointment,
   avoid,
   leg,
   plan,
@@ -304,7 +348,15 @@ function Missed({
         {from ? 'Find next connection' : 'Replan from here'}
       </button>
       {start !== undefined && from && to && (
-        <Transfer id={from} to={to} at={start} plan={plan} date={date} avoid={avoid} />
+        <Transfer
+          id={from}
+          to={to}
+          at={start}
+          plan={plan}
+          date={date}
+          avoid={avoid}
+          appointment={appointment}
+        />
       )}
     </details>
   )
@@ -314,6 +366,8 @@ export function LiveLeg(props: Props) {
   const rides = leg.sections.flatMap((s) => (s.ride ? [s.ride] : []))
   const [active, start] = useState(false)
   const [pin, show] = useState<ReturnType<typeof matchPosition>>()
+  const [near, nearby] = useState<ReturnType<typeof nearbyStart>>()
+  const [startAt, confirm] = useState<{ id: string; at: number }>()
   const [remind, enable] = useState(false)
   const [now, tick] = useState(() => new Date())
   const date =
@@ -348,7 +402,21 @@ export function LiveLeg(props: Props) {
           const refresh = () => {
             if (closed) return
             last = Date.now()
-            show(matchPosition(leg, position.coords, nowInChicago()))
+            tick(new Date())
+            if (
+              !Number.isFinite(position.coords.latitude) ||
+              !Number.isFinite(position.coords.longitude)
+            ) {
+              stop('Location unavailable. Use the progress selector to follow this route.')
+              return
+            }
+            const match = matchPosition(leg, position.coords, nowInChicago())
+            show(match)
+            nearby(
+              'error' in match && position.coords.accuracy <= 60 && position.coords.accuracy >= 0
+                ? nearbyStart(position.coords, props.to)
+                : undefined,
+            )
           }
           const wait = 4000 - (Date.now() - last)
           if (wait > 0) timer = window.setTimeout(refresh, wait)
@@ -361,6 +429,8 @@ export function LiveLeg(props: Props) {
           // A temporary loss of signal can be followed by a valid fix from the
           // same watch. Do not discard that reading or keep showing an old pin.
           window.clearTimeout(timer)
+          nearby(undefined)
+          confirm(undefined)
           show({ error: 'Waiting for a better location signal…' })
           loss ??= window.setTimeout(() => stop(unavailable), 15000)
         },
@@ -376,7 +446,13 @@ export function LiveLeg(props: Props) {
       if (watch !== undefined) gps.clearWatch(watch)
       document.removeEventListener('visibilitychange', hide)
     }
-  }, [active, leg])
+  }, [active, leg, props.to])
+  useEffect(() => {
+    if (!active) {
+      nearby(undefined)
+      confirm(undefined)
+    }
+  }, [active])
   useEffect(() => {
     if (!remind) return
     const timer = setInterval(() => tick(new Date()), 15000)
@@ -414,7 +490,46 @@ export function LiveLeg(props: Props) {
         {active && !pin && <p role="status">Finding your position…</p>}
         {pin &&
           ('error' in pin ? (
-            <p>{pin.error}</p>
+            <div role="status">
+              <p>{pin.error}</p>
+              {pin.rejoin && (
+                <>
+                  <p>
+                    The nearest walking section is about {pin.rejoin.meters} m {pin.rejoin.direction} in
+                    a straight line. Check streets and crossings before rejoining.
+                  </p>
+                  <button className="small-action" onClick={() => seek(pin.rejoin!.fraction)}>
+                    Show walking section
+                  </button>
+                </>
+              )}
+              {active && near && props.to && date === current && (
+                <>
+                  <p>
+                    Near {getItem(near.id).name} · {near.meters} m straight line. Check the route from
+                    there once you arrive.
+                  </p>
+                  <button
+                    className="small-action"
+                    onClick={() => confirm({ id: near.id, at: nowInChicago() })}
+                  >
+                    Check from this place
+                  </button>
+                  {startAt?.id === near.id && (
+                    <Transfer
+                      id={near.id}
+                      to={props.to}
+                      date={date}
+                      at={startAt.at}
+                      plan={plan}
+                      appointment={props.appointment}
+                      avoid={props.avoid}
+                      mode={plan.profile.transport === 'Walk' ? 'walk' : undefined}
+                    />
+                  )}
+                </>
+              )}
+            </div>
           ) : (
             <>
               <p>
@@ -422,6 +537,14 @@ export function LiveLeg(props: Props) {
                 {pin.eta !== undefined ? ' · estimated arrival ' + clock(pin.eta) : ''}
               </p>
               {pin.warning && <p className="trip-warn">{pin.warning}</p>}
+              {pin.eta !== undefined && date === current && props.appointment !== undefined && (
+                <p className={pin.eta > props.appointment ? 'trip-warn' : ''}>
+                  {pin.eta > props.appointment
+                    ? pin.eta - props.appointment + ' min late for '
+                    : props.appointment - pin.eta + ' min to spare before '}
+                  {clock(props.appointment)}
+                </p>
+              )}
               {pin.left <= 65 && props.arrived && (
                 <button className="small-action" onClick={props.arrived}>
                   I’ve finished this stop

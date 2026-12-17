@@ -13,6 +13,7 @@ import {
 } from './replan.ts'
 import { RouteRibbon } from './RouteRibbon.tsx'
 import { LiveLeg } from './LiveLeg.tsx'
+import { DayWatch } from './DayWatch.tsx'
 import type { Today } from './tripCheck.ts'
 import type { RouteLeg } from './routeTrack.ts'
 import './travelMode.css'
@@ -302,6 +303,7 @@ export function TravelMode(props: Props) {
               ))}
             </select>
           </label>
+          {props.visible && <DayWatch today={today} done={done} reroute={props.reroute} />}
           {from && (
             <p>
               From <strong>{nameOf(from)}</strong>
@@ -341,6 +343,9 @@ export function TravelMode(props: Props) {
                   day={day}
                   leg={leg}
                   to={to.id}
+                  appointment={
+                    next?.stop.locked || next?.stop.time !== undefined ? next.time : undefined
+                  }
                   plan={props.plan}
                   departure={departure}
                   reroute={props.reroute}

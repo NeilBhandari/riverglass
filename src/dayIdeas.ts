@@ -178,6 +178,7 @@ export async function findIdeas(
   today: Today,
   slots: Slot[],
   signal: AbortSignal,
+  nearbyMeters?: number,
 ) {
   if (!slots.length || signal.aborted) return []
   const meal = slots[0].meal
@@ -241,7 +242,8 @@ export async function findIdeas(
       let time = slot.time
       const ds = anchors.map((pt) => distance(pt, item.point))
       const meters = original ? distance(original.point, item.point) : ds.length ? Math.min(...ds) : 0
-      if (meters > (p.walking === 'Short walks' ? 1200 : 4500)) continue
+      if (meters > (nearbyMeters ?? (p.walking === 'Short walks' ? 1200 : 4500))) continue
+      if (nearbyMeters && ds.length && ds[0] > nearbyMeters && (index || today.start)) continue
       // Reserve both walks and the chosen buffer. Actual station and road
       // times are checked again before the user can confirm a preview.
       if (meal) {

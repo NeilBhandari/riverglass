@@ -1,5 +1,17 @@
 # The Chicago trip planner
 
+## Watch the rest of the day
+
+The online CTA watch is optional. It reads one citywide report every five minutes while the Travel mode panel is visible and has remaining CTA rides. It pauses while hidden or offline, and ends when you leave the view. The browser matches line and station notices locally, including service status changes without separate notices. Reports older than fifteen minutes or from another Chicago date are marked unavailable for matching. Treat a notice as a reason to verify direction, time and location. Travel times come from schedules.
+
+Off route, a sufficiently precise fix can show the closest walking section within 800 m. The displayed distance is straight-line distance. Check for safe public access. For a trip today, if a mapped starting point is within 180 m, choose **Check from this place** once you reach it. The new estimate starts at that place. It excludes time reaching it. This check leaves the saved route alone. The location stays in memory and is cleared on stop, loss of signal or hiding the view.
+
+## Move missed visits together
+
+Ask to put missed visits on tomorrow or a later numbered day. Tomorrow means the day after the selected day. Riverglass tries the full schedule first. An indoor swap can carry the displaced outing forward. When a delay requires more space it can also move one flexible visit, trying up to three candidates. The planner tries up to five insertion points on the destination day and checks the resulting schedule, existing appointments, travel, walking and known hours. It does not move a completed, priced, timed or locked visit. Unknown hours require confirmation. If a day cannot be verified, no partial change is applied.
+
+Tap a proposed day in the comparison to inspect its route when available. Route jumps reuse the computed path. Apply or undo both days in one step. Groq or Cloudflare can interpret a request when AI is enabled. The local scheduler validates quoted references and computes the proposal.
+
 ## Compare a detour
 
 Open **Find a detour** on a transit connection. Select one or more bus or train lines, stations, or the option to require CTA-listed rail entrances. A notice badge signals a possible match from the latest check. Check the official notice for direction and timing. A future itinerary can use today’s notice for a scenario, and the planner never treats it as proof of a future disruption.

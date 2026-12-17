@@ -53,6 +53,9 @@ assert.ok(
     'Jump to detour',
     'Close-up route view',
     'Use my location',
+    'Watch remaining CTA rides',
+    'Show walking section',
+    'Check from this place',
   ].every((label) => html.includes(label)) && !html.includes('https://www.transitchicago.com/api/'),
   'Rebuild the domain version',
 )

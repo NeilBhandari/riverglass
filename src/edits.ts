@@ -626,6 +626,9 @@ export function resolveEdit(
 ): Decision {
   const { action, day, to, value, time } = intent
   if (action === 'optimize') return ask('Choose Optimize whole trip in Review trip to compare days.')
+  if (action === 'defer') return ask('Include a delay or disruption and a later day for missed visits.')
+  if (action === 'indoors')
+    return ask('Try an indoor alternative for a flexible outdoor stop in Travel mode.')
   if (action === 'reroute')
     return ask('Choose Find a detour on a transit leg to compare alternate routes.')
   if (action === 'replan')

@@ -4,6 +4,12 @@ Explore Chicago in 3D, change the light from noon to night and plan a trip as yo
 
 ![The Loop from Millennium Park at sunset](qa/Downtown.png)
 
+## Keep a day on track
+
+In **Travel mode**, choose **Watch remaining CTA rides** for current service notices across the remaining connections. The watch pauses when hidden. Select a notice to preview another route. **Location & reminders** can show a nearby walking section when you leave the route. You can also check a new connection from a nearby place once you reach it.
+
+Try “We’re 45 minutes late. Find somewhere indoors nearby, keep our dinner reservation and move anything we miss to tomorrow.” With a flexible outdoor visit and a timed dinner, the planner checks the revised day and the next day together. Switch between proposed routes before applying or canceling. **Undo trip change** restores both days.
+
 ## Work around a disruption
 
 Open the transit details in your itinerary or **Travel mode**. **Check CTA alerts** shows current notices. Choose **Find a detour** and select the line or station to avoid. Compare the alternatives on the map, then use **Jump to detour** to inspect a stop or transfer. **Close-up route view** brings the camera closer. Leave the route player to apply the preview or keep your original plan.

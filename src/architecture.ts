@@ -79,6 +79,36 @@ export function landmarks(scene: T.Scene) {
     for (const y of [12, 45, 55, 167.5]) {
       piece(new T.CylinderGeometry(20.3, 20.3, 1.1, 48), '#d5c9b5', u, y, v)
     }
+    // Trace the mapped scallops rather than placing a smooth cylinder
+    // around the apartments. All balcony edges share the existing draw call.
+    const tower = b.parts.find((p) => p.height === 167.5 && p.base === 55)
+    if (!tower || tower.rings[0][0].length !== 129) continue
+    const ring = tower.rings[0][0].slice(0, -1).map(local)
+    const edges: number[] = [],
+      uvs: number[] = [],
+      indices: number[] = []
+    const compact = window.innerWidth <= 900
+    const step = compact ? 2 : 1
+    for (let floor = 1; floor < 38; floor += step) {
+      const y = 55 + (floor * 112.5) / 38,
+        base = edges.length / 3
+      for (let j = 0; j < ring.length; j += step) {
+        const [a, c] = ring[j],
+          dx = a - u,
+          dz = c - v
+        const i = base + (2 * j) / step,
+          k = base + (2 * ((j + step) % ring.length)) / step
+        edges.push(dx * 1.037, y, dz * 1.037, dx * 1.037, y + (compact ? 0.65 : 0.4), dz * 1.037)
+        uvs.push(0, 0, 0, 1)
+        indices.push(i, i + 1, k, k, i + 1, k + 1)
+      }
+    }
+    const balconies = new T.BufferGeometry()
+    balconies.setAttribute('position', new T.Float32BufferAttribute(edges, 3))
+    balconies.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
+    balconies.setIndex(indices)
+    balconies.computeVertexNormals()
+    piece(balconies, '#f6e3c2', u, 0, v)
   }
   // Keep the riverside lantern and Aon's vertical facade in the same batch
   // as the other roof details. Derive alignment from the local footprint.

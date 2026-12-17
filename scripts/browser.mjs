@@ -6,7 +6,8 @@ import { gzipSync } from 'node:zlib'
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--enable-webgl'] })
 const errors = []
 const url = process.env.APP_URL || pathToFileURL('dist/index.html').href
-mkdirSync('qa', { recursive: true })
+const qa = process.env.RIVERGLASS_QA || 'qa'
+mkdirSync(qa, { recursive: true })
 async function setup(width, height, options = {}) {
   const page = await browser.newPage({ viewport: { width, height }, ...options })
   page.setDefaultTimeout(16000)
@@ -22,7 +23,7 @@ async function setup(width, height, options = {}) {
   await page.waitForFunction(() => window.metrics?.frames > 6)
   return page
 }
-const shot = (p, file) => p.screenshot({ path: 'qa/' + file + '.png' })
+const shot = (p, file) => p.screenshot({ path: qa + '/' + file + '.png' })
 const button = (p, name) => p.getByRole('button', { name, exact: true })
 const click = (p, name) => button(p, name).click()
 const wait = (p, ms = 1250) => p.waitForTimeout(ms)
@@ -280,7 +281,7 @@ try {
   }
   assert.deepEqual(errors, [])
   writeFileSync(
-    'qa/measurements.json',
+    qa + '/measurements.json',
     JSON.stringify(
       { browser: browser.version(), graphics, viewport: [1440, 900], bytes, gzip, skyline, ...metrics },
       null,

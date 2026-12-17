@@ -1,3 +1,38 @@
+.day-watch {
+  margin: 10px 0;
+  padding: 9px 12px;
+  background: var(--wash);
+  border-radius: 14px;
+}
+.day-watch button,
+.day-watch a {
+  color: var(--blue);
+  font-weight: 650;
+}
+.day-watch button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  min-height: 40px;
+  gap: 7px;
+}
+.day-watch small {
+  color: var(--muted);
+  display: block;
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 500;
+}
+.day-watch summary {
+  padding: 10px 0;
+  cursor: pointer;
+  font-weight: 620;
+}
+.day-watch details {
+  border-top: 1px solid var(--line);
+  margin-top: 7px;
+}
 .travel-mode,
 .check-trip {
   font-size: 13px;

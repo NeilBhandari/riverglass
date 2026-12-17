@@ -96,6 +96,23 @@ export type Trace = (
   close?: boolean,
 ) => void
 
+// A route preview and its original often share most street geometry. Keep
+// projections only as long as the immutable source path is still referenced.
+const paths = new WeakMap<Walk['points'], Pick<RouteLeg, 'points' | 'offsets' | 'length'>>()
+function geometry(path: Walk['points']) {
+  const cached = paths.get(path)
+  if (cached) return cached
+  const points = path.map(local)
+  const offsets = [0]
+  for (let i = 1; i < points.length; i++) {
+    const [x, z] = points[i],
+      [px, pz] = points[i - 1]
+    offsets.push(offsets[i - 1] + Math.hypot(x - px, z - pz))
+  }
+  const data = { points, offsets, length: offsets.at(-1)! }
+  paths.set(path, data)
+  return data
+}
 // The active walk owns its positions and distances. No mesh or tile lookup is
 // needed to seek, even if the destination is far outside the current view.
 export function routeTrack(day: DayWalk) {
@@ -112,14 +129,7 @@ export function routeTrack(day: DayWalk) {
       continue
     }
     if (!walk.meters) continue
-    const points = walk.points.map(local)
-    const offsets = [0]
-    for (let i = 1; i < points.length; i++) {
-      const [x, z] = points[i],
-        [px, pz] = points[i - 1]
-      offsets.push(offsets[i - 1] + Math.hypot(x - px, z - pz))
-    }
-    const length = offsets.at(-1)!
+    const { points, offsets, length } = geometry(walk.points)
     if (!(length > 0)) {
       connected = false
       continue

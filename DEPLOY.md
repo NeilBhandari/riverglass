@@ -1,6 +1,8 @@
 # Connect Riverglass to a website
 
-Riverglass currently runs locally. The repository has no publishing job. When a host is chosen, the static frontend can run on a custom domain and connect to a separate Cloudflare Worker. Only the public Worker origin is embedded in the browser. The private provider credentials go directly from your computer to Cloudflare when you deploy the Worker.
+The root [Wrangler configuration](wrangler.jsonc) builds a single Cloudflare site using [the site Worker](worker/site.ts), the planner and the static files in `dist-domain`. The GitHub checks workflow performs no deployment. A Cloudflare build integration, if enabled separately, can publish on push.
+
+For the combined site, run `npm run build:domain` followed by `npx --no-install wrangler deploy --dry-run --config wrangler.jsonc` to validate the full package locally. The configured routes cover Riverglass and its assets under the portfolio hostname. Check that the paths do not overlap another app. Keep the existing budget binding, rate limit and Worker secrets, including the free-only switch. The separate planner deployment below shares a Worker name with the root configuration. Deploying it over the combined site can replace the site handler. Use only one deployment layout.
 
 ## Before publishing
 
@@ -12,6 +14,7 @@ npm run test:field
 npm run build:domain
 npm run test:coordination
 npm run test:detours
+npm run test:companion
 npm run check:launch
 npm run check:worker
 npm run test:domain
@@ -21,7 +24,9 @@ The launch check validates local asset hashes and the CTA service calendar for t
 
 Refresh the [CTA timetable](https://www.transitchicago.com/developers/gtfs/) using the [README](README.md) instructions and check the service dates. Publish the new HTML with all four matching asset directories. Keep the four hashed JPEGs in `riverglass-overview/` alongside the compressed sections and serve the photos as `image/jpeg`. Transport comparisons run on the device and use only static assets.
 
-## Planned address on Cloudflare Free
+## Domain checks on Cloudflare Free
+
+The companion test uses local fixtures for CTA, AI and geolocation. It checks that the entire two-day edit can be undone, that switching days and jumping need no further route requests, that a hidden watch pauses and a lost location signal clears the nearby starting point.
 
 The detour browser test serves the domain build under its intended path in an isolated browser. It simulates 4 GB device memory, touch input, a transit notice and a model response. It checks that comparison and repeated route jumps need no additional routing downloads once the preview is ready. Run it after both builds. The online test uses local responses and never publishes to the domain.
 
@@ -37,7 +42,9 @@ Keep the bus stop index, all individual bus schedules and the entrance file in `
 
 If the portfolio sets a content security policy, include `https://api.weather.gov` in the existing `connect-src` directive alongside `'self'`. The Weather button calls the fixed Chicago forecast directly. Check the [forecast point](https://api.weather.gov/points/41.8781,-87.6298) before release and compare its hourly URL with [forecast.ts](src/forecast.ts). The local domain test simulates a weather outage and verifies that editing and route playback still work. No new Worker route or paid service is needed.
 
-The target is `https://neilbhandari.net/riverglass`. Keep the portfolio and Riverglass on the same hostname. The following is a deployment plan. No command in the domain build changes DNS or uploads anything.
+## Alternative layout with a separately hosted portfolio and planner
+
+The target is `https://neilbhandari.net/riverglass`. Keep the portfolio and Riverglass on the same hostname. These steps apply only to a separate frontend and planner. No command in the domain build changes DNS or uploads anything.
 
 1. Leave `RIVERGLASS_API_ORIGIN` unset for this build. From the project root run `npm ci`, `npm run build:domain` and `npm run test:domain`. The test runs local Cloudflare static routing and intercepts browser requests. It verifies the public path, the scoped API, local fallback and route preview without contacting the real domain.
 2. Merge `dist-domain/riverglass.html` and the four directories `dist-domain/riverglass-city/`, `dist-domain/riverglass-overview/`, `dist-domain/riverglass-tiles/` and `dist-domain/riverglass-walk/` into the **existing portfolio’s static output** alongside its own index. Serve the versioned files at `/riverglass-city/`, `/riverglass-overview/`, `/riverglass-tiles/` and `/riverglass-walk/` on the same origin. Serve the compressed `.bin` files unchanged as `application/octet-stream`. The browser unpacks them. If the site uses a content security policy, allow the routing worker with `worker-src 'self' blob:`. Keep the rest of the portfolio intact. Use [Cloudflare static HTML handling](https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/) with `auto-trailing-slash`. The file resolves at `/riverglass` and `/riverglass/` redirects there. Check the portfolio for a conflicting rewrite, SPA fallback or existing folder before publishing. Do not publish the repository or the project ZIP.

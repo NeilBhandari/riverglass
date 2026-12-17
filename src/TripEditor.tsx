@@ -666,30 +666,38 @@ export function TripEditor({
           />
         ) : tab === 'Itinerary' ? (
           <>
-            <div className="day-nav">
-              <button
-                className="icon"
-                aria-label="Previous day"
-                disabled={day === 1}
-                onClick={() => visit(day - 1)}
-              >
-                <ChevronLeft size={19} />
-              </button>
-              <button className="day-heading" onClick={openJump} aria-label="Jump to day">
+            {optimizer && routePreview?.day ? (
+              <div className="day-nav">
                 <b>
-                  Day {day} <span>of {count}</span>
+                  Preview · Day {routePreview.day} · {calendar(plan, routePreview.day)}
                 </b>
-                <em>{date || p.pace + ' pace'}</em>
-              </button>
-              <button
-                className="icon"
-                aria-label="Next day"
-                disabled={day >= count}
-                onClick={() => visit(day + 1)}
-              >
-                <ChevronRight size={19} />
-              </button>
-            </div>
+              </div>
+            ) : (
+              <div className="day-nav">
+                <button
+                  className="icon"
+                  aria-label="Previous day"
+                  disabled={day === 1}
+                  onClick={() => visit(day - 1)}
+                >
+                  <ChevronLeft size={19} />
+                </button>
+                <button className="day-heading" onClick={openJump} aria-label="Jump to day">
+                  <b>
+                    Day {day} <span>of {count}</span>
+                  </b>
+                  <em>{date || p.pace + ' pace'}</em>
+                </button>
+                <button
+                  className="icon"
+                  aria-label="Next day"
+                  disabled={day >= count}
+                  onClick={() => visit(day + 1)}
+                >
+                  <ChevronRight size={19} />
+                </button>
+              </div>
+            )}
             {cursor && track[cursor.index] ? (
               <RoutePlayer
                 track={track}
@@ -737,7 +745,10 @@ export function TripEditor({
                   today={today}
                   progress={progress}
                   reroute={(request) =>
-                    startOptimizer({ request: { ...request, slot: progress.done }, origin: 'On device' })
+                    startOptimizer({
+                      request: { ...request, slot: request.slot ?? progress.done },
+                      origin: 'On device',
+                    })
                   }
                   leg={track[slots.get(progress.done) ?? -1]}
                   update={(s) => {
