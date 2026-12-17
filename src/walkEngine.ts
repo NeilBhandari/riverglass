@@ -20,6 +20,8 @@ export type WalkIndex = {
 }
 export type Mode = 'walk' | 'drive' | 'bike' | 'train' | 'bus' | 'access' | Priority
 export type RideStep = {
+  /** Inclusive indices into this journey's points. Connectors outside these runs are on foot. */
+  path: [number, number]
   vehicle: 'bus' | 'train'
   boardAt: number
   alightAt: number

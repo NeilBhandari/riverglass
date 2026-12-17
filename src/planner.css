@@ -564,3 +564,60 @@ button.start-trip:hover,
     margin: 0 0 3px;
   }
 }
+.sheet-grip {
+  display: none;
+}
+@media (max-width: 900px) and (min-height: 546px) {
+  .planning:has(.planner:not([hidden]) > .sheet-grip[data-size='map']) {
+    --sheet: clamp(252px, 35dvh, 375px);
+  }
+  .planning:has(.planner:not([hidden]) > .sheet-grip[data-size='large']) {
+    --sheet: min(76dvh, calc(100dvh - 198px));
+  }
+  .planning:has(.planner:not([hidden]) > .sheet-grip[data-size='large'])
+    aside
+    :is(.compass, button[aria-label='Reset view']) {
+    display: none;
+  }
+  .planning
+    .itinerary:has(> .sheet-grip[data-size='map']):has(.route-player)
+    :is(.trip-top, .trip-tabs, .day-nav, .trip-bottom) {
+    display: none;
+  }
+  .planning .itinerary:has(> .sheet-grip[data-size='map']) .route-player {
+    display: flex;
+    flex-direction: column;
+  }
+  .planning
+    .itinerary:has(> .sheet-grip[data-size='map'])
+    .route-player
+    :is(.route-heading, .route-scrub) {
+    order: -1;
+  }
+  .planner > .sheet-grip {
+    display: grid;
+    place-items: center;
+    align-self: center;
+    flex: none;
+    width: 44%;
+    height: 25px;
+    border: 0;
+    background: transparent;
+    cursor: ns-resize;
+    touch-action: none;
+    border-radius: 14px;
+    margin: 0 0 -5px;
+    padding: 0;
+  }
+  .sheet-grip::after {
+    content: '';
+    width: 42px;
+    height: 4px;
+    background: var(--muted);
+    opacity: 0.42;
+    border-radius: 8px;
+  }
+  .sheet-grip:active::after {
+    opacity: 1;
+  }
+}

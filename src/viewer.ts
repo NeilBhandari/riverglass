@@ -4,7 +4,7 @@ import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { gsap } from 'gsap'
 import { createAtmosphere } from './atmosphere.ts'
-import { nearestOnRoute } from './routeTrack.ts'
+import { nearestOnRoute, nearestTransfer } from './routeTrack.ts'
 import { dayRoute, type TripLayer } from './dayRoute.ts'
 import { buildModel } from './model.ts'
 import { atTime, pathModel, duration, times } from './walk.ts'
@@ -50,9 +50,11 @@ export function view(
   // Cap only the 3D drawing buffer. Keep text, controls and input in CSS pixels.
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
   const pixelBudget = memory && memory <= 4 ? 440000 : 560000
+  let adaptive = false
   function resolution() {
     const density = window.devicePixelRatio || 1
     if (!mobile()) return Math.min(1.8, Math.max(1.35, density))
+    if (adaptive) return 1
     const area = Math.max(1, host.clientWidth * host.clientHeight)
     return Math.max(1, Math.min(1.5, density, Math.sqrt(pixelBudget / area)))
   }
@@ -98,14 +100,15 @@ export function view(
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
-  scene.add(sky, sun)
+  scene.add(sky, sun, sun.target)
   const model = buildModel(scene),
     route = pathModel(scene),
     daily = dayRoute(scene)
   const atmosphere = createAtmosphere(scene, fog, sky, sun)
   function timeOfDay(hour: number) {
     const { night, gold, reflection } = atmosphere.light(hour)
-    model.lighting(night, gold, reflection)
+    sun.position.add(sun.target.position)
+    model.lighting(night, gold, reflection, hour)
     renderer.shadowMap.needsUpdate = true
   }
   let skyline = true,
@@ -122,9 +125,11 @@ export function view(
   let tracked: Point | undefined,
     ahead: Point | undefined,
     following = false
-  function trace(point?: Point, next?: Point, snap = false) {
+  let lastTrace = 0
+  function trace(point?: Point, next?: Point, snap = false, cinematic = false, color = '#1658ed') {
     tracked = point
     ahead = next
+    daily.accent.color.set(color)
     daily.cursor.visible = !!point
     if (!point) {
       following = false
@@ -145,9 +150,28 @@ export function view(
       controls.enableDamping = true
       // A steep approach keeps street-level turns legible between tall towers.
       move(goal, mobile() ? 455 : 500, 0.18, angle, false)
+      lastTrace = performance.now()
     } else if (following) {
-      camera.position.add(goal.clone().sub(controls.target))
-      controls.target.copy(goal)
+      if (cinematic && next && !reduced.matches) {
+        const now = performance.now()
+        const t = Math.min(0.12, (now - lastTrace) * 0.001)
+        const angle = controls.getAzimuthalAngle()
+        const dx = point[0] - next[0],
+          dz = point[1] - next[1]
+        const delta = Math.hypot(dx, dz) < 10 ? 0 : Math.atan2(dx, dz) - angle
+        const turn = clamp(Math.atan2(Math.sin(delta), Math.cos(delta)), -0.85, 0.85)
+        const ease = 1 - Math.exp(-t * 2)
+        setCamera(
+          goal,
+          T.MathUtils.lerp(controls.getDistance(), mobile() ? 580 : 655, ease),
+          T.MathUtils.lerp(controls.getPolarAngle(), 0.86, ease),
+          angle + turn * t * 0.65,
+        )
+        lastTrace = now
+      } else {
+        camera.position.add(goal.clone().sub(controls.target))
+        controls.target.copy(goal)
+      }
     }
   }
   let frameId = 0,
@@ -386,18 +410,18 @@ export function view(
     if (!active && start && Math.hypot(start[0] - e.clientX, start[1] - e.clientY) < 5) {
       if (!skyline && itinerary?.track && itinerary.jump && daily.group.visible) {
         const rect = canvas.getBoundingClientRect()
-        const hit = nearestOnRoute(
-          itinerary.track,
-          ([x, z]) => {
-            const v = new T.Vector4(x, 3, z, 1)
-              .applyMatrix4(camera.matrixWorldInverse)
-              .applyMatrix4(camera.projectionMatrix)
-            return [((1 + v.x / v.w) * rect.width) / 2, ((1 - v.y / v.w) * rect.height) / 2, v.w]
-          },
-          e.clientX - rect.left,
-          e.clientY - rect.top,
-          e.pointerType === 'touch' ? 14 : 8,
-        )
+        const project = ([x, z]: Point): [number, number, number] => {
+          const v = new T.Vector4(x, 3, z, 1)
+            .applyMatrix4(camera.matrixWorldInverse)
+            .applyMatrix4(camera.projectionMatrix)
+          return [((1 + v.x / v.w) * rect.width) / 2, ((1 - v.y / v.w) * rect.height) / 2, v.w]
+        }
+        const x = e.clientX - rect.left,
+          y = e.clientY - rect.top,
+          radius = e.pointerType === 'touch' ? 14 : 8
+        const hit =
+          nearestTransfer(itinerary.track, project, x, y, radius) ??
+          nearestOnRoute(itinerary.track, project, x, y, radius)
         if (hit) {
           start = undefined
           itinerary.jump(hit)
@@ -561,8 +585,36 @@ export function view(
     frames: 0,
   }
   let shadowRevision = 0
+  function shadowFocus(x: number, z: number) {
+    const center = sun.target.position
+    if (center.x === x && center.z === z) return
+    sun.position.sub(center)
+    center.set(x, 0, z)
+    sun.position.add(center)
+    renderer.shadowMap.needsUpdate = true
+  }
   let startMs = 0
+  let previousFrame = 0,
+    slow = 0,
+    fast = 0
+  function adapt(time: number) {
+    const elapsed = time - previousFrame
+    previousFrame = time
+    if (!highQuality || !mobile() || document.hidden || elapsed > 500 || elapsed < 1) {
+      slow = fast = 0
+      return
+    }
+    // Hysteresis keeps the drawing buffer stable during tile bursts and gestures.
+    slow = elapsed > 42 ? slow + 1 : Math.max(0, slow - 2)
+    fast = elapsed < 21 ? fast + 1 : 0
+    if (!adaptive && slow >= 14 && renderer.getPixelRatio() > 1) adaptive = true
+    else if (adaptive && fast >= 240) adaptive = false
+    else return
+    slow = fast = 0
+    renderer.setPixelRatio(resolution())
+  }
   function draw(time: number) {
+    adapt(time)
     const d = controls.target.clone()
     if (!following) controls.target.clamp(minPivot, maxPivot)
     camera.position.sub(d.sub(controls.target))
@@ -619,6 +671,17 @@ export function view(
     )
     model.neighborhoods.cull(camera, fog.far)
     // Refresh the cached shadow once after a group of tile changes.
+    if (highQuality) {
+      if (skyline) shadowFocus(0, 0)
+      else if (
+        range < 1800 &&
+        Math.hypot(
+          controls.target.x - sun.target.position.x,
+          controls.target.z - sun.target.position.z,
+        ) > 510
+      )
+        shadowFocus(Math.round(controls.target.x / 480) * 480, Math.round(controls.target.z / 480) * 480)
+    }
     const revision = metrics.overview.loaded + metrics.neighborhoods.loaded + metrics.citywide.loaded
     if (shadowRevision !== revision && !metrics.overview.loading && !metrics.neighborhoods.loading) {
       shadowRevision = revision
@@ -630,6 +693,7 @@ export function view(
       tracked,
       ahead,
     )
+    daily.frame(range, host.clientHeight, renderer.getPixelRatio(), reduced.matches ? 0 : time)
     if (tracked && daily.group.visible) {
       daily.cursor.scale.setScalar(Math.max(2, (range * 6) / host.clientHeight))
       camera.updateMatrixWorld()

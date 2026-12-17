@@ -16,6 +16,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Play,
   Route,
   GripVertical,
   FolderOpen,
@@ -66,6 +67,8 @@ import { TransitBudget } from './TransitBudget.tsx'
 import { citywide } from './cityData.ts'
 import { setRouting } from './routePreferences.ts'
 import { TripStory } from './TripStory.tsx'
+import { SheetGrip } from './SheetGrip.tsx'
+import { routeAdvice } from './routeAdvice.ts'
 import { RoutePlayer } from './RoutePlayer.tsx'
 import { routeTrack, type Jump, type Trace } from './routeTrack.ts'
 import type { TripLayer } from './dayRoute.ts'
@@ -163,7 +166,13 @@ export function TripEditor({
     open && tab === 'Itinerary',
   )
   const today = walks.value
+  const advice = useMemo(
+    () => (explaining && !walks.loading ? routeAdvice(today) : undefined),
+    [today, walks.loading, explaining],
+  )
+  const alternative = advice?.option
   const track = useMemo(() => (walks.loading ? [] : routeTrack(today)), [today, walks.loading])
+  const slots = useMemo(() => new Map(track.map((leg, index) => [leg.slot, index])), [track])
   const [preview, setCursor] = useState<{ track: typeof track; spot: Jump }>()
   const cursor = preview?.track === track ? preview.spot : undefined
   const canFollow = tab === 'Itinerary' && open && !form && !jump && !assistant
@@ -175,6 +184,7 @@ export function TripEditor({
     [track],
   )
   function legOptions(slot: number) {
+    const index = slots.get(slot)
     const connection = today.connections[slot]
     const leg = slot === today.stops.length ? today.back : today.stops[slot]?.leg
     return (
@@ -182,7 +192,11 @@ export function TripEditor({
         key={connection?.key ?? slot}
         connection={connection}
         profile={p}
-        start={() => startLeg(slot)}
+        sections={index === undefined ? undefined : track[index].sections}
+        compact={track.length > 1}
+        start={(fraction = 0) => {
+          if (index !== undefined) seek({ index, fraction })
+        }}
         pending={walks.loading}
         walk={leg}
         enabled={
@@ -197,10 +211,6 @@ export function TripEditor({
         }}
       />
     )
-  }
-  function startLeg(slot: number) {
-    const index = track.findIndex((leg) => leg.slot === slot)
-    if (index >= 0) seek({ index, fraction: 0 })
   }
   useLayoutEffect(() => {
     setCursor(undefined)
@@ -455,6 +465,7 @@ export function TripEditor({
   if (assistant && open)
     return (
       <section {...panel}>
+        <SheetGrip />
         <TripAssistant
           key={assistant.text}
           session={assistant}
@@ -491,6 +502,7 @@ export function TripEditor({
     )
   return (
     <section {...panel}>
+      <SheetGrip />
       <div className="trip-top">
         <button className="icon" onClick={brief} title="Trip brief" aria-label="Trip brief">
           <ChevronLeft size={20} />
@@ -733,6 +745,59 @@ export function TripEditor({
                     key={day}
                     plan={plan}
                     day={day}
+                    route={
+                      advice && (
+                        <div className="route-advice">
+                          <strong>Getting around on day {day}</strong>
+                          <p>{advice.totals}</p>
+                          {alternative && slots.has(advice.slot) && (
+                            <b>To {track[slots.get(advice.slot)!].to}</b>
+                          )}
+                          {advice.note && <p>{advice.note}</p>}
+                          {alternative && (
+                            <>
+                              <p>
+                                To{' '}
+                                {alternative.mode === 'least'
+                                  ? 'walk less'
+                                  : alternative.mode === 'fewest'
+                                    ? 'change less often'
+                                    : alternative.mode === 'cheapest'
+                                      ? 'lower the fare'
+                                      : 'get there sooner'}
+                                , try {alternative.lines}. Expect {alternative.facts}.
+                              </p>
+                              <button
+                                className="small-action"
+                                onClick={() => {
+                                  setExplaining(false)
+                                  commit(
+                                    chooseMode(plan, day, alternative.key, alternative.mode),
+                                    labels[alternative.mode] + ' selected for this leg.',
+                                  )
+                                }}
+                              >
+                                {alternative.mode === 'least'
+                                  ? 'Use the shorter walk'
+                                  : alternative.mode === 'fewest'
+                                    ? 'Use fewer transfers'
+                                    : alternative.mode === 'cheapest'
+                                      ? 'Use the lower fare'
+                                      : 'Use the faster option'}
+                              </button>
+                            </>
+                          )}
+                          {slots.has(advice.slot) && (
+                            <button
+                              className="small-action"
+                              onClick={() => seek({ index: slots.get(advice.slot)!, fraction: 0 })}
+                            >
+                              {alternative ? 'See current route' : 'See longest leg'}
+                            </button>
+                          )}
+                        </div>
+                      )
+                    }
                     add={(n, id) => {
                       visit(n)
                       editStop(undefined, getItem(id))
@@ -824,11 +889,20 @@ export function TripEditor({
                   </div>
                 )}
                 {track.length > 0 && (
-                  <button className="route-open" onClick={() => seek({ index: 0, fraction: 0 })}>
-                    <Route size={15} />
-                    Follow route
-                    <ChevronRight size={14} />
-                  </button>
+                  <div className="route-actions">
+                    <button className="route-open" onClick={() => seek({ index: 0, fraction: 0 })}>
+                      <Route size={15} />
+                      Follow route
+                      <ChevronRight size={14} />
+                    </button>
+                    <button
+                      className="route-open"
+                      onClick={() => seek({ index: 0, fraction: 0, play: true })}
+                    >
+                      <Play size={14} fill="currentColor" />
+                      Preview day
+                    </button>
+                  </div>
                 )}
               </>
             )}

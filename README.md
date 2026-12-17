@@ -19,7 +19,7 @@ npm ci
 npm run dev
 ```
 
-For the full offline map, run `npm run build:city` and open `dist-city/index.html` (about 107 MB). For a smaller central Chicago edition, use `npm run build` and open `dist/index.html`. On phones, use the streamed site to avoid the large offline download. The local AI and hotel options have separate setup steps below.
+For the full offline map, run `npm run build:city` and open `dist-city/index.html` (about 116 MB). For a smaller central Chicago edition, use `npm run build` and open `dist/index.html`. On phones, use the streamed site to avoid the large offline download. The local AI and hotel options have separate setup steps below.
 
 ## Explore Chicago
 
@@ -47,7 +47,11 @@ Hosting is separate from this repository. The [deployment guide](DEPLOY.md) cove
 
 **Compare travel times.** Tap **Compare** between stops to choose walking, driving, train + walk or biking. The selected leg changes the map and the times that follow. Longer walks show the options automatically.
 
-**Follow a route.** Choose a travel time in the itinerary, then tap any point on the line or distance bar to jump there. Play previews the path and stops at unmapped gaps. [See the mobile route from Willis Tower to Tribune Tower](qa/Across-downtown-390.png).
+**Follow a route.** Tap a travel time to see the path. Dots show walking, teal lines show buses and train colors identify CTA lines. Bikes use green and cars use purple. Tap the path, a transfer ring, a segment icon or the distance bar to jump there. [See the bus connection to the Blue Line](qa/phase20-jump.png).
+
+**Preview day** plays the connected legs in order. Switch between 1×, 2× and 4×, toggle the cinematic camera or pause to look around. The preview stops at gaps. On a phone in portrait, drag or tap the grip above the planner to give the map more room. Pull up for the full timeline.
+
+**Look along the river.** The Wrigley Building clock follows the sky slider. Look for the Tribune Tower crown and the bands on Marina City. The skyline uses stylized materials and lighting based on the local geometry. [Noon](qa/Skyline.png) · [Sunset](qa/Sunset.png) · [After dark](qa/After-dark.png)
 
 **Cloudflare site build.** The planned home is `neilbhandari.net/riverglass`. See the [domain build and verification steps](DEPLOY.md). This repository does not publish the portfolio.
 

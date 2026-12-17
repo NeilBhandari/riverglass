@@ -17,6 +17,7 @@ qa/*
 !qa/Trip-edit-preview.png
 !qa/Route-jump.png
 !qa/Route-jump-390.png
+!qa/phase20-jump.png
 !qa/Itinerary-390.png
 !qa/Hotel-split.png
 !qa/Planner.png

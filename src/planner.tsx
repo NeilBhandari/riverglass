@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { SheetGrip } from './SheetGrip.tsx'
 import {
   ArrowUp,
   Sparkles,
@@ -468,6 +469,7 @@ function Workspace({
       className="planner panel-bg"
       data-question={q}
     >
+      <SheetGrip />
       <div className="chat-head">
         <div className="guide-star">
           <Sparkles size={20} />

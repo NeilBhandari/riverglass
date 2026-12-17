@@ -6,6 +6,7 @@ import type { Plan } from './itinerary.ts'
 import { requestsFor, ideasFor, type Ideas } from './traveler.ts'
 import { windowLabel } from './conversation.ts'
 import type { Story } from '../shared/story.ts'
+import type { ReactNode } from 'react'
 
 type Reply = { story: Story; provider: string }
 const saved = new WeakMap<Plan, Map<string, Reply>>()
@@ -17,7 +18,9 @@ export function TripStory({
   focus,
   add,
   day,
+  route,
 }: {
+  route?: ReactNode
   add: (day: number, id: string) => void
   day: number
   plan: Plan
@@ -38,7 +41,12 @@ export function TripStory({
     })
     return () => controller.abort()
   }, [active, interests, plan, day])
-  const [part, select] = useState(0)
+  const [part, select] = useState(() =>
+    Math.max(
+      0,
+      pages.findIndex((p) => p.rows.some((row) => row.stop.day === day)),
+    ),
+  )
   const [attempt, retry] = useState(0)
   const page = pages[part]
   const key = JSON.stringify(page?.body)
@@ -119,6 +127,7 @@ export function TripStory({
           )}
         </div>
       )}
+      {(!page || page.rows.some((row) => row.stop.day === day)) && route}
       {!!interests.length && (
         <div className="interest-list">
           <strong>Interests across the trip</strong>

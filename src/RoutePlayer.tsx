@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Crosshair, Pause, Play, Route, X, ChevronDown } from 'lucide-react'
+import { Crosshair, Pause, Play, Route, X, ChevronDown, Video } from 'lucide-react'
+import { RouteRibbon } from './RouteRibbon.tsx'
 import { isPriority } from '../shared/profile.ts'
-import { advance, along, type Jump, type RouteLeg, type Trace } from './routeTrack.ts'
+import { advance, along, sectionAt, type Jump, type RouteLeg, type Trace } from './routeTrack.ts'
 import './routePlayer.css'
 
 type Props = { track: RouteLeg[]; jump: Jump; trace: Trace; close: () => void }
@@ -13,16 +14,36 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
   active.current = trace
   const { index, fraction, playing } = cursor
   const leg = track[index]
+  const [speed, setSpeed] = useState(1)
+  const [reduce, setReduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [cinematic, setCinematic] = useState(!reduce)
+  useEffect(() => {
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    function change() {
+      setReduce(media.matches)
+      setCinematic(!media.matches)
+    }
+    media.addEventListener('change', change)
+    return () => media.removeEventListener('change', change)
+  }, [])
+  const current = sectionAt(leg, fraction)
   const show = (spot: Jump, snap: boolean) => {
     const line = track[spot.index]
-    active.current(along(line, spot.fraction), along(line, spot.fraction + 120 / line.meters), snap)
+    active.current(
+      along(line, spot.fraction),
+      along(line, spot.fraction + (cinematic ? 215 : 120) / line.meters),
+      snap,
+      cinematic && playing,
+      sectionAt(line, spot.fraction).color,
+    )
   }
   function seek(spot: Jump) {
     setCursor({ ...spot, playing: false })
     show(spot, true)
   }
   useLayoutEffect(() => {
-    seek(jump)
+    setCursor({ ...jump, playing: !!jump.play })
+    show(jump, true)
   }, [jump])
   useLayoutEffect(() => () => active.current(), [])
   useLayoutEffect(() => {
@@ -36,24 +57,44 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
       const elapsed = now - previous
       if (elapsed >= 30) {
         previous = now
-        setCursor((c) => (c.playing ? advance(track, c, Math.min(elapsed, 140) * 0.036) : c))
+        setCursor((c) => {
+          if (!c.playing) return c
+          // Limit each leg's preview duration while preserving its full geometry.
+          const leg = track[c.index]
+          const ms = Math.max(6000, Math.min(22000, leg.meters * 18))
+          const next = advance(track, c, (Math.min(elapsed, 140) * speed * leg.meters) / ms)
+          return next.index === c.index ? next : { index: c.index + 1, fraction: 0, playing: true }
+        })
       }
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [track, playing])
+  }, [track, playing, speed])
   const arrived = fraction >= 1
   const gap = arrived && track[index + 1] && !track[index + 1].connected
   const played = Math.round(leg.meters * fraction)
   return (
-    <section className="route-player" aria-label="Walking route preview">
+    <section className="route-player" aria-label="Route preview">
       <div className="route-heading">
         <Route size={16} />
         <strong>Route preview</strong>
         <em>
           {index + 1} of {track.length}
         </em>
+        <button
+          className="icon cinema"
+          aria-pressed={cinematic}
+          disabled={reduce}
+          title={reduce ? 'Cinematic camera off for reduced motion' : 'Cinematic camera'}
+          aria-label="Cinematic camera"
+          onClick={() => {
+            setCinematic(!cinematic)
+            show(cursor, true)
+          }}
+        >
+          <Video size={16} />
+        </button>
         <button
           className="icon"
           title="Recenter"
@@ -83,6 +124,13 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
           ))}
         </select>
       </label>
+      {leg.sections.length > 1 && (
+        <RouteRibbon
+          sections={leg.sections}
+          current={current}
+          seek={(fraction) => seek({ index, fraction })}
+        />
+      )}
       {leg.waypoints?.length ? (
         <label className="route-picker">
           <span>
@@ -115,7 +163,9 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
           className="route-toggle"
           aria-label={playing ? 'Pause route' : 'Play route'}
           onClick={() => {
-            const start = arrived ? { index, fraction: 0 } : cursor
+            const start = arrived
+              ? { index: index === track.length - 1 ? 0 : index, fraction: 0 }
+              : cursor
             if (!playing) show(start, true)
             setCursor({ ...start, playing: !playing })
           }}
@@ -133,6 +183,15 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
           onChange={(e) => seek({ index, fraction: Number(e.target.value) / 1000 })}
         />
         <output>{distance(played)}</output>
+        <button
+          type="button"
+          className="route-speed"
+          aria-label="Playback speed"
+          title="Change playback speed"
+          onClick={() => setSpeed(speed === 4 ? 1 : speed * 2)}
+        >
+          {speed}×
+        </button>
       </div>
       <div className="route-footer">
         <button onClick={() => seek({ index, fraction: 0 })}>Start</button>
@@ -151,7 +210,13 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
       <p>
         {gap
           ? 'The next connection is unmapped. Select another leg to continue.'
-          : 'Tap the line on the map or the bar to jump.'}
+          : arrived
+            ? 'Arrived at ' + leg.to
+            : current.ride
+              ? current.label + ' to ' + current.ride.to + ' · ' + current.ride.alight
+              : leg.sections.length > 1
+                ? 'Walk to ' + (leg.sections[leg.sections.indexOf(current) + 1]?.ride?.from ?? leg.to)
+                : 'Tap the line on the map or the bar to jump.'}
       </p>
     </section>
   )

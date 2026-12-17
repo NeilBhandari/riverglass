@@ -249,13 +249,15 @@ export function busRouter(
         if (i) points.push(...(connectors.get(key)?.points ?? []))
         const path = cache.get(r.line)!.paths[r.pattern[1]],
           vertices = r.pattern[3]
-        waypoints.push({ label: 'Board ' + lineName(r) + ' · ' + label(r.from), index: points.length })
+        const start = points.length
+        waypoints.push({ label: 'Board ' + lineName(r) + ' · ' + label(r.from), index: start })
         points.push(point(r.from))
         for (let j = vertices[r.start] * 2; j < vertices[r.end] * 2; j += 2)
           points.push([path[j] / 1e6, path[j + 1] / 1e6])
         waypoints.push({ label: 'Get off · ' + label(r.to), index: points.length })
         points.push(point(r.to))
         return {
+          path: [start, points.length - 1] as [number, number],
           line: lineName(r),
           vehicle: 'bus' as const,
           boardAt: r.depart,

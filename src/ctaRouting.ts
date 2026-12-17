@@ -56,16 +56,20 @@ function join(first: Walk, last: Walk, offset: number, hub: Hub) {
   const between = Math.floor((later.boardAt - earlier.alightAt) / 60)
   const walking = first.exitMinutes! + last.approachMinutes!
   if (!Number.isFinite(walking) || walking > 10 || between < walking) return
+  const split = first.points.length
+  const nextRides = last.rides!.map((r) => ({
+    ...r,
+    path: [r.path[0] + split, r.path[1] + split] as [number, number],
+  }))
   const rides = [
     ...first.rides!,
     {
-      ...later,
+      ...nextRides[0],
       transferMinutes: between,
       approach: walking ? walking + ' min transfer walk' : 'Change at the station',
     },
-    ...last.rides!.slice(1),
+    ...nextRides.slice(1),
   ]
-  const split = first.points.length
   const waypoints = [...(first.waypoints ?? [])]
   if (!hub.entry)
     waypoints.push({

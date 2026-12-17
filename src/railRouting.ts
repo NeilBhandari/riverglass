@@ -297,6 +297,7 @@ export function railRouter(
     const transfer =
       first !== last && first.end !== last.start ? cross.get(first.end + '_' + last.start) : undefined
     const transferMins = transfer ? mins(transfers[first.end].get(last.start)!) : 0
+    const paths: [number, number][] = []
     for (const ride of chosen) {
       if (ride !== first && (!transfer || !entrance(first.end))) {
         waypoints.push({
@@ -313,6 +314,7 @@ export function railRouter(
             index: points.length - 1,
           })
       }
+      const begin = points.length
       for (const id of ride.parts) {
         const coords = data.shapes[id][3]
         for (let j = 0; j < coords.length; j += 2) {
@@ -320,6 +322,11 @@ export function railRouter(
           if (!points.length || distance(points.at(-1)!, point) > 0.05) points.push(point)
         }
       }
+      // Adjacent rides can share one vertex at the same station.
+      const initial = data.shapes[ride.parts[0]][3]
+      const joined =
+        begin > 0 && distance(points[begin - 1], [initial[0] / 1e7, initial[1] / 1e7]) <= 0.05
+      paths.push([joined ? begin - 1 : begin, points.length - 1])
     }
     mark(last.end)
     points.push(...connectors.get(~last.end)!.points)
@@ -344,6 +351,7 @@ export function railRouter(
       .join(' · ')
     const wait = first.depart - origin - approach
     const steps = chosen.map((r, i) => ({
+      path: paths[i],
       vehicle: 'train' as const,
       boardAt: r.depart,
       alightAt: r.arrive,

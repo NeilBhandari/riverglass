@@ -1,5 +1,15 @@
 # The Chicago trip planner
 
+## Follow the day
+
+Use **Preview day** to start at the first mapped leg. The player compresses each leg to 6–22 seconds at 1×. Every point on the path stays available when you skip ahead. These are preview speeds, independent of the travel estimates. Select a leg to cross a gap manually. The camera follows the path until you pan the map. Select **Recenter** to resume following. Reduced motion turns off camera turns and the moving highlights.
+
+Tap a bus or rail badge in the timeline to jump straight to boarding. The footprints take you to a walking segment. Open the transfer summary for the stops, approach and estimated fare. The map and player use the same loaded route. Neighborhood geometry may finish loading after a jump.
+
+On a phone in portrait, swipe the grip up for a longer timeline or down for more map. Tapping cycles the three positions. A keyboard also works with the arrow keys, Home and End. The 3D view resizes on release. If frame times stay high, the mobile renderer reduces pixel density while keeping the text and touch controls at the same size.
+
+**Explain trip** opens on the selected day’s part of the trip. The local travel summary uses the scheduled legs and CTA transfer windows, including any return to a hotel. Where a different CTA priority would help, check the travel time, walking, transfer and fare differences. Applying the suggestion only changes that connection. Later times may shift. Use **Undo** to reverse it. The route comparison stays on device even with AI enabled. Optional AI explanations use the public stop descriptions and interests to explain connections and suggest a visit to keep flexible.
+
 ## Adapt a day
 
 **Weather** loads the [National Weather Service hourly forecast for central Chicago](https://api.weather.gov/gridpoints/LOT/76,73/forecast/hourly) only for a dated day within the next week. The whole city uses one forecast point. The browser sends neither stops nor dates to the service. The app shares a request across days, keeps it in memory for up to 15 minutes and rejects data updated over 12 hours ago. Flexible dates, outages and dates beyond the available forecast still support indoor searches. Times use Chicago local time.
@@ -210,6 +220,8 @@ The Worker validates brief updates and itinerary edits separately. It asks the p
 The local Worker accepts only loopback requests and resets its counters on restart. A separate [hosted Worker](DEPLOY.md) supports a single configured HTTPS site, an edge rate limit and a shared daily budget across regions and restarts. The public build uses on-device planning until you configure a Worker address. Neither setup controls other activity on your provider accounts.
 
 ## Checks
+
+After `npm run build:sandbox`, run `npm run test:visual` for touch resizing, a bus-to-train jump, playback, reduced motion and an on-device route suggestion with undo. The browser test uses a local map fixture. Use physical phones to check sustained thermal performance and native gestures before launch.
 
 After both builds, `npm run test:planner` checks the offline conversation, trip changes and browser persistence, city controls, simulated provider failover and on-device fallback. `npm test` covers the parser, private setup, provider responses and request limits. Run `npm run test:itinerary` after building to check the desktop and mobile itinerary editor, split stays, budgets, map interaction and persistence. Run `npm run test:edits` to verify the edit preview, cancellation, undo, city controls and simulated cloud processing. These tests use no live credentials.
 

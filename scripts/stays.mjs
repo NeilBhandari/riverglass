@@ -7,7 +7,8 @@ import { makeWorker } from '../worker/index.ts'
 import citywide from '../src/data/citywide.json' with { type: 'json' }
 import { hotels } from '../src/discovery.ts'
 import { ratesPath, sandboxOrigin, after } from '../shared/stay.ts'
-const total = hotels.length + citywide.places.filter((p) => p[2] === 'hotel').length
+const regionalHotels = [...citywide.places, ...citywide.nearby].filter((p) => p[2] === 'hotel')
+const total = new Set([...hotels.map((hotel) => hotel.id), ...regionalHotels.map(([id]) => id)]).size
 const site = readFileSync('dist-local/index.html', 'utf8')
 const publicSite = readFileSync('dist/index.html', 'utf8')
 assert.ok(!publicSite.includes(ratesPath))

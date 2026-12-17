@@ -5,24 +5,148 @@
     1440,
     900
   ],
-  "bytes": 2330176,
-  "gzip": 864219,
+  "bytes": 15735837,
+  "gzip": 9102759,
   "skyline": {
-    "fps": 144.16146083613654,
-    "init": 3903.9000000059605,
-    "triangles": 162606,
-    "calls": 40,
+    "camera": {
+      "x": 0,
+      "z": 44,
+      "range": 537.7908515398998,
+      "theta": 1.52427498209964,
+      "tilt": 1.5429008251678247
+    },
+    "walking": {
+      "requests": 0,
+      "bytes": 0,
+      "failed": 0,
+      "cells": 0,
+      "groups": 0,
+      "rows": 0,
+      "legs": 0
+    },
+    "details": {
+      "resident": 1,
+      "loaded": 1,
+      "released": 0
+    },
+    "neighborhoods": {
+      "resident": 0,
+      "loading": 0,
+      "loaded": 0,
+      "released": 0,
+      "cancelled": 0,
+      "failed": 0,
+      "peak": 0,
+      "center": "0_0",
+      "ready": []
+    },
+    "overview": {
+      "resident": 0,
+      "loading": 0,
+      "loaded": 0,
+      "released": 0,
+      "cancelled": 0,
+      "failed": 0,
+      "peak": 0,
+      "center": "0_0",
+      "ready": []
+    },
+    "citywide": {
+      "resident": 0,
+      "loading": 0,
+      "loaded": 0,
+      "released": 0,
+      "cancelled": 0,
+      "failed": 0,
+      "peak": 0,
+      "center": "",
+      "ready": []
+    },
+    "routePoint": [],
+    "routePixels": [],
+    "fps": 118.48341232227497,
+    "init": 7511.900000035763,
+    "triangles": 158523,
+    "calls": 42,
     "markers": [],
-    "frames": 345,
-    "usedHeap": 39600000
+    "frames": 339,
+    "usedHeap": 97400000
   },
-  "fps": 144.16146083613623,
-  "init": 3903.9000000059605,
-  "triangles": 162606,
-  "calls": 40,
+  "camera": {
+    "x": 32,
+    "z": 80,
+    "range": 1260,
+    "theta": 0.3999999999999999,
+    "tilt": 0.9499999999999998
+  },
+  "walking": {
+    "requests": 0,
+    "bytes": 0,
+    "failed": 0,
+    "cells": 0,
+    "groups": 0,
+    "rows": 0,
+    "legs": 0
+  },
+  "details": {
+    "resident": 1,
+    "loaded": 50,
+    "released": 49
+  },
+  "neighborhoods": {
+    "resident": 2,
+    "loading": 0,
+    "loaded": 2,
+    "released": 0,
+    "cancelled": 0,
+    "failed": 0,
+    "peak": 2,
+    "center": "0_0",
+    "ready": [
+      "1_0",
+      "1_-1"
+    ]
+  },
+  "overview": {
+    "resident": 8,
+    "loading": 0,
+    "loaded": 16,
+    "released": 8,
+    "cancelled": 0,
+    "failed": 0,
+    "peak": 8,
+    "center": "0_0",
+    "ready": [
+      "-1_2",
+      "1_2",
+      "0_1",
+      "1_0",
+      "-1_0",
+      "0_-1",
+      "1_1",
+      "-1_1"
+    ]
+  },
+  "citywide": {
+    "resident": 0,
+    "loading": 0,
+    "loaded": 0,
+    "released": 0,
+    "cancelled": 0,
+    "failed": 0,
+    "peak": 0,
+    "center": "",
+    "ready": []
+  },
+  "routePoint": [],
+  "routePixels": [],
+  "fps": 125.33946104031733,
+  "init": 7511.900000035763,
+  "triangles": 292769,
+  "calls": 99,
   "markers": [
     [
-      607.3072906714079,
+      607.307290671408,
       753.4590462242089
     ],
     [
@@ -31,13 +155,13 @@
     ],
     [
       995.420176382496,
-      426.56766449074433
+      426.5676644907443
     ],
     [
       1110.6482060946898,
-      391.4192142457322
+      391.4192142457321
     ]
   ],
-  "frames": 1859,
-  "usedHeap": 39600000
+  "frames": 2348,
+  "usedHeap": 97400000
 }

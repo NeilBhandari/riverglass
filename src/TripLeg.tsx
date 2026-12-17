@@ -1,4 +1,6 @@
 import { useCallback, useState } from 'react'
+import { RouteRibbon } from './RouteRibbon.tsx'
+import { rideColor, type Section } from './routeTrack.ts'
 import { regionalPair, citywide, streetApproaches } from './cityData.ts'
 import {
   Bike,
@@ -44,7 +46,9 @@ const preferred = (transport: Plan['profile']['transport']) =>
 type Props = {
   connection?: Connection
   profile: Plan['profile']
-  start: () => void
+  start: (fraction?: number) => void
+  sections?: Section[]
+  compact: boolean
   select: (mode: Mode) => void
   enabled: boolean
   pending: boolean
@@ -201,7 +205,17 @@ function CompareCTA({
   )
 }
 
-export function TripLeg({ connection, profile, start, select, enabled, pending, walk }: Props) {
+export function TripLeg({
+  connection,
+  profile,
+  start,
+  select,
+  enabled,
+  pending,
+  walk,
+  sections,
+  compact,
+}: Props) {
   const [show, setShow] = useState<boolean>()
   const { mode = 'walk', from, to, date, departure } = connection ?? {}
   const preference = preferred(profile.transport)
@@ -253,7 +267,7 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
             type="button"
             className="walk-leg"
             title={mode === 'walk' ? 'Jump to this walk' : 'Jump to this route'}
-            onClick={start}
+            onClick={() => start()}
           >
             <Icon size={14} />
             <span>
@@ -276,6 +290,7 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
           <ChevronDown size={13} />
         </button>
       </div>
+      {sections && sections.length > 1 && <RouteRibbon sections={sections} seek={start} />}
       {connection.trainFallback && !expanded && (
         <div className="travel-note">No suitable transit. Showing a walk.</div>
       )}
@@ -342,7 +357,13 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
         </div>
       )}
       {walk?.rides ? (
-        <div className="train-plan">
+        <details className="train-plan" key={mode} open={!compact}>
+          <summary>
+            {walk.rides.length === 1
+              ? 'Direct'
+              : walk.rides.length - 1 + (walk.rides.length === 2 ? ' transfer' : ' transfers')}{' '}
+            · {walk.walkMinutes} min walking · {dollars(fareQuote(taps(walk.rides)).regular)}
+          </summary>
           {walk.rides.map((ride, i) => (
             <div key={i}>
               <span>
@@ -358,7 +379,11 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
                         : ' min between trains')}
               </span>
               <div className="ride">
-                {ride.vehicle === 'bus' ? <BusFront size={14} /> : <TrainFront size={14} />}
+                {ride.vehicle === 'bus' ? (
+                  <BusFront size={14} color={rideColor(ride)} />
+                ) : (
+                  <TrainFront size={14} color={rideColor(ride)} />
+                )}
                 <div>
                   <strong>
                     {ride.line}
@@ -404,7 +429,7 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
               </small>
             )}
           </div>
-        </div>
+        </details>
       ) : (
         description && <div className="travel-note">{description} · no live traffic</div>
       )}

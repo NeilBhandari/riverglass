@@ -121,6 +121,8 @@ async function check(width, offline) {
       await select(title)
       assert.equal(await first.getAttribute('data-mode'), mode)
       if (mode === 'train') {
+        const details = first.locator('.train-plan')
+        if (!(await details.evaluate((el) => el.open))) await details.locator('summary').click()
         assert.match(await first.innerText(), /Line\s+at/)
         if (!offline) assert.match(await first.innerText(), /Cermak-Chinatown/)
         await first.scrollIntoViewIfNeeded()

@@ -74,43 +74,42 @@ type Directory = {
 }
 type Packed = Omit<Directory, 'tiles'> & {
   streets: string[]
-  tiles: Record<
-    string,
-    Omit<Directory['tiles'][string], 'boxes'> & {
-      columns: [
-        number[],
-        string[],
-        string[],
-        number[],
-        number[],
-        number[],
-        number[],
-        (number | null)[],
-        (number | null)[],
-      ]
-    }
-  >
+  tiles: Record<string, Omit<Directory['tiles'][string], 'boxes'> & { count: number }>
+  columns: [
+    number[],
+    string[],
+    string[],
+    number[],
+    number[],
+    number[],
+    number[],
+    (number | null)[],
+    (number | null)[],
+  ]
 }
 export function expandDirectory(data: Directory | Packed): Directory {
   if (!('streets' in data)) return data
-  const { streets, tiles, ...rest } = data
+  const { streets, tiles, columns, ...rest } = data
   const records: Directory['tiles'] = {}
-  for (const [key, { columns, ...tile }] of Object.entries(tiles)) {
+  let k = 0
+  for (const [key, { count, ...tile }] of Object.entries(tiles)) {
     const [ids, names, kinds, numbers, addresses, xs, ys, heights, levels] = columns
     let ref = 0,
       x = 0,
       y = 0
-    const boxes: Block[] = ids.map((delta, k) => {
-      ref += delta
+    const boxes: Block[] = []
+    for (let i = 0; i < count; i++, k++) {
+      ref += ids[k]
       x += xs[k]
       y += ys[k]
       const id = ref > 0 ? 'way/' + ref : 'relation/' + -ref
       const street = streets[addresses[k]]
       const address = numbers[k] ? numbers[k] + ' ' + street : street
-      return [id, names[k], kinds[k], address, x / 1e7, y / 1e7, heights[k], levels[k]]
-    })
+      boxes.push([id, names[k], kinds[k], address, x / 1e7, y / 1e7, heights[k], levels[k]])
+    }
     records[key] = { ...tile, boxes }
   }
+  if (k !== columns[0].length) throw Error('Incomplete neighborhood index')
   return { ...rest, tiles: records }
 }
 export const neighborhoods = expandDirectory(directory as unknown as Directory | Packed)

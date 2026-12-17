@@ -132,3 +132,182 @@
     height: 32px;
   }
 }
+
+.route-parts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 0;
+}
+.route-parts button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 33px;
+  min-width: 30px;
+  padding: 4px 6px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 670;
+  background: color-mix(in srgb, var(--part) 9%, var(--card));
+  color: color-mix(in srgb, var(--part) 75%, var(--ink));
+}
+.night .route-parts button {
+  color: color-mix(in srgb, var(--part) 40%, white);
+}
+.route-parts button[aria-current],
+.route-parts button:hover {
+  color: white;
+  background: color-mix(in srgb, var(--part) 85%, #0b1835);
+}
+.route-parts button:not(:has(span)) {
+  background: none;
+  text-decoration: underline dotted;
+}
+.route-parts button:not(:has(span))[aria-current],
+.route-parts button:not(:has(span)):hover {
+  background: var(--part);
+}
+.route-heading .cinema[aria-pressed='true'],
+.route-speed {
+  background: var(--card);
+  color: var(--blue);
+  border-radius: 9px;
+}
+.route-heading .cinema[aria-pressed='false'] svg {
+  color: var(--muted);
+}
+.route-speed {
+  width: 33px;
+  height: 32px;
+  font-size: 12px;
+  font-weight: 690;
+}
+.route-toggle {
+  height: 37px;
+  width: 37px;
+}
+.route-player p {
+  font-size: 12px;
+  margin: 2px 0;
+}
+.route-player .route-footer button {
+  min-height: 34px;
+}
+.route-player .route-parts {
+  justify-content: center;
+}
+.itinerary .train-plan summary {
+  cursor: pointer;
+  font-weight: 610;
+  padding: 7px 0;
+  color: var(--ink);
+}
+.itinerary .train-plan {
+  margin: 1px 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+.itinerary .train-plan[open] {
+  padding-bottom: 6px;
+}
+.itinerary .train-plan .ride svg {
+  flex: none;
+}
+.itinerary .visit-body {
+  padding: 9px 0;
+}
+.itinerary .visit-label strong {
+  font-size: 15px;
+  line-height: 1.27;
+  letter-spacing: -0.022em;
+}
+.itinerary .visit-label em {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.005em;
+  font-size: 12px;
+}
+.itinerary .visit-label {
+  gap: 3px;
+}
+.itinerary .visit + .visit:before {
+  border-left: 2px dotted color-mix(in srgb, var(--accent) 32%, var(--line));
+  bottom: 48px;
+}
+.itinerary .visit-body .num {
+  width: 26px;
+  height: 26px;
+  font-weight: 700;
+}
+.itinerary .visit[data-active='true'] .visit-label {
+  background: var(--wash);
+}
+.itinerary .visit[data-active='true'] .num {
+  box-shadow:
+    0 0 0 4px var(--wash),
+    0 0 0 5px var(--accent);
+}
+.itinerary .travel-head > button {
+  min-height: 36px;
+}
+.itinerary .travel-leg {
+  margin-left: 33px;
+}
+.itinerary .travel-leg .travel-note {
+  line-height: 1.45;
+}
+.itinerary .travel-leg .travel-note small {
+  display: block;
+  font-size: 11px;
+}
+.itinerary .trip-tabs button {
+  font-weight: 610;
+}
+.itinerary .day-summary {
+  border-radius: 14px;
+}
+.itinerary .route-open {
+  min-height: 38px;
+}
+@media (max-width: 425px) {
+  .route-parts {
+    gap: 3px;
+  }
+  .route-parts button {
+    padding: 3px 5px;
+    min-height: 35px;
+  }
+  .route-player .route-picker {
+    min-height: 36px;
+  }
+  .route-heading .icon {
+    height: 34px;
+    width: 34px;
+  }
+}
+
+.route-actions {
+  display: flex;
+  gap: 15px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.route-heading .cinema:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.route-advice {
+  padding: 12px 0;
+  margin: 10px 0;
+  border-block: 1px solid color-mix(in srgb, var(--muted) 18%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.route-advice p {
+  margin: 4px 0 7px;
+}
+.route-advice .small-action {
+  margin: 2px 9px 2px 0;
+}

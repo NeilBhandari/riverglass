@@ -1,10 +1,79 @@
-import type { Mode } from './walkEngine.ts'
+import type { Mode, RideStep, Walk } from './walkEngine.ts'
 import { local } from './district.ts'
 import type { Point } from './geo.ts'
 import { nameOf, type schedule } from './itinerary.ts'
 
 type DayWalk = ReturnType<typeof schedule>
+export type Section = {
+  kind: 'walk' | 'bus' | 'train' | 'bike' | 'drive'
+  label: string
+  color: string
+  start: number
+  end: number
+  fraction: number
+  ride?: RideStep
+}
+const rail: Record<string, string> = {
+  Blue: '#007bca',
+  Red: '#d92640',
+  Green: '#00874d',
+  Pink: '#df559e',
+  Brown: '#754727',
+  Orange: '#ee7125',
+  Purple: '#602e94',
+  Yellow: '#edb600',
+}
+export function rideColor(ride: RideStep) {
+  return ride.vehicle === 'bus' ? '#007f79' : (rail[ride.line] ?? '#4454aa')
+}
+export function sectionsFor(walk: Walk, offsets: number[]): Section[] {
+  const sections: Section[] = []
+  const kind = walk.mode === 'drive' || walk.mode === 'bike' ? walk.mode : 'walk'
+  let start = 0
+  function add(end: number, ride?: RideStep) {
+    if (offsets[end] > offsets[start]) {
+      const label = ride
+        ? ride.vehicle === 'bus'
+          ? ride.line.split(' ')[0]
+          : ride.line + ' Line'
+        : kind === 'drive'
+          ? 'Drive'
+          : kind === 'bike'
+            ? 'Bike'
+            : 'Walk'
+      sections.push({
+        kind: ride?.vehicle ?? kind,
+        label,
+        start,
+        end,
+        ride,
+        fraction: offsets[start] / offsets.at(-1)!,
+        color: ride
+          ? rideColor(ride)
+          : kind === 'bike'
+            ? '#09894a'
+            : kind === 'drive'
+              ? '#713ec5'
+              : '#224fbd',
+      })
+    }
+    start = end
+  }
+  for (const ride of walk.rides ?? []) {
+    add(ride.path[0])
+    add(ride.path[1], ride)
+  }
+  add(offsets.length - 1)
+  return sections
+}
+export function sectionAt(leg: RouteLeg, fraction: number) {
+  // The exact boundary belongs to the next ride, including after a direct jump.
+  for (let i = leg.sections.length - 1; i > 0; i--)
+    if (leg.sections[i].fraction <= fraction) return leg.sections[i]
+  return leg.sections[0]
+}
 export type RouteLeg = {
+  sections: Section[]
   from: string
   to: string
   slot: number
@@ -17,8 +86,14 @@ export type RouteLeg = {
   mode?: Mode
   waypoints?: { label: string; fraction: number }[]
 }
-export type Jump = { index: number; fraction: number }
-export type Trace = (point?: Point, ahead?: Point, snap?: boolean) => void
+export type Jump = { index: number; fraction: number; play?: boolean }
+export type Trace = (
+  point?: Point,
+  ahead?: Point,
+  snap?: boolean,
+  cinematic?: boolean,
+  color?: string,
+) => void
 
 // The active walk owns its positions and distances. No mesh or tile lookup is
 // needed to seek, even if the destination is far outside the current view.
@@ -56,6 +131,7 @@ export function routeTrack(day: DayWalk) {
       offsets,
       length,
       connected,
+      sections: sectionsFor(walk, offsets),
       meters: walk.meters,
       minutes: walk.minutes,
       mode: walk.mode,
@@ -122,6 +198,31 @@ export function nearestOnRoute(
         }
       }
       a = b
+    }
+  }
+  return hit
+}
+
+export function nearestTransfer(
+  track: RouteLeg[],
+  project: (p: Point) => Screen,
+  x: number,
+  y: number,
+  radius: number,
+) {
+  let best = radius * radius
+  let hit: Jump | undefined
+  for (const [index, leg] of track.entries()) {
+    for (const part of leg.sections) {
+      if (!part.ride) continue
+      for (const i of [part.start, part.end]) {
+        const [px, py, depth] = project(leg.points[i])
+        const d = (px - x) ** 2 + (py - y) ** 2
+        if (depth > 0 && d < best) {
+          best = d
+          hit = { index, fraction: leg.offsets[i] / leg.length }
+        }
+      }
     }
   }
   return hit

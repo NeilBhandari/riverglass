@@ -126,8 +126,10 @@ export function overviewAssets(offline = false) {
 export function compactDirectory(directory) {
   const streets = new Map(),
     tiles = {}
+  // Keep coordinate deltas next to other deltas across tile boundaries so
+  // the compression dictionary doesn't have to relearn each column 171 times.
+  const columns = Array.from({ length: 9 }, () => [])
   for (const [key, { boxes, ...rest }] of Object.entries(directory.tiles)) {
-    const columns = Array.from({ length: 9 }, () => [])
     let id = 0,
       x = 0,
       y = 0
@@ -154,9 +156,9 @@ export function compactDirectory(directory) {
       x = i
       y = j
     }
-    tiles[key] = { ...rest, columns }
+    tiles[key] = { ...rest, count: boxes.length }
   }
-  return { ...directory, tiles, streets: [...streets.keys()] }
+  return { ...directory, tiles, columns, streets: [...streets.keys()] }
 }
 
 // Preserve sub-grid clipping intersections verbatim. Only integer 1e-7°

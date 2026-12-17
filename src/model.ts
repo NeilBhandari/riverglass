@@ -10,6 +10,7 @@ import { shapeFromLocalPolygon } from './upstream/surfaces.js'
 import { detailTiles } from './detailTiles.ts'
 import { terrain } from './ground.ts'
 import { cityLayer } from './cityLayer.ts'
+import { detailedRoofs, landmarks, tribune, wrigley } from './architecture.ts'
 import { neighborhoodLayer } from './neighborhoods.ts'
 import { buildings, city, local, stops } from './district.ts'
 import { extent, type Building, type Polygon } from './geo.ts'
@@ -34,6 +35,7 @@ function chooseStyle(b: Building, seed: number, levels: number) {
 }
 
 export function buildModel(scene: T.Scene) {
+  const detailModels = landmarks(scene)
   const facades = new Map<string, T.MeshStandardMaterial>()
   const reflectedSky = { value: new T.Color() }
   const roof = new T.MeshStandardMaterial({ color: '#c9d2d8', roughness: 0.94 })
@@ -67,7 +69,23 @@ export function buildModel(scene: T.Scene) {
     const seed = Number(b.id.split('/')[1]) % 4001
     const shapes: T.BufferGeometry[] = []
     for (const v of [b, ...b.parts]) {
-      const { top, base: bottom } = extent(b, v)
+      const { top: mappedTop, base: bottom } = extent(b, v)
+      const profile =
+        b.id === 'way/380868216'
+          ? 1
+          : b.id === 'way/64594680'
+            ? 2
+            : b.id === 'way/284822929' || b.id === 'way/1177923716'
+              ? 3
+              : b.id === wrigley || b.id === tribune
+                ? 4
+                : 0
+      const top =
+        detailedRoofs && b.id === wrigley && mappedTop === 133.5
+          ? 112
+          : detailedRoofs && b.id === tribune && mappedTop === 141
+            ? 127
+            : mappedTop
       const levels =
         v.levels && top / v.levels > 2.1 && top / v.levels < 6.5
           ? v.levels
@@ -91,9 +109,43 @@ export function buildModel(scene: T.Scene) {
         mat.onBeforeCompile = (shader, renderer) => {
           compile.call(mat, shader, renderer)
           shader.uniforms.uSkyTone = reflectedSky
+          shader.vertexShader =
+            'attribute float pick; attribute float relief; varying vec3 tower;\n' +
+            shader.vertexShader.replace(
+              '#include <begin_vertex>',
+              '#include <begin_vertex>\n tower=vec3(pick,relief,position.y);',
+            )
           shader.fragmentShader =
-            'uniform vec3 uSkyTone;\n' +
+            'uniform vec3 uSkyTone; varying vec3 tower;\n' +
             shader.fragmentShader
+              .replace(
+                'float bSeed = uDynSeed * 1.618 + 0.5;',
+                'float bSeed = mod(tower.x, 997.) * 1.618 + 0.5;',
+              )
+              .replace(
+                'planxDynWall = wallMask;',
+                `
+                float band=planxDynBars(tower.z,.32,.064);
+                float rib=planxDynBars(fUv.x,1.,.046);
+                float type=floor(tower.y+.5);
+                if(type==1.){
+                  // Dark bundled shafts and silver antennae at Willis Tower.
+                  vec3 steel=mix(vec3(.023,.035,.054),vec3(.065,.099,.142),glass);
+                  float mechanical=1.-smoothstep(1.7,2.6,abs(mod(tower.z+43.,87.)-43.5));
+                  diffuseColor.rgb=tower.z>442.?vec3(.63,.69,.76):steel*(1.-.72*mechanical)*(1.-.54*rib);
+                  planxDynLit*=1.-mechanical;
+                }else if(type==2.){
+                  float stripe=planxDynBars(tower.z,.279,.047);
+                  diffuseColor.rgb=mix(vec3(.074,.185,.287),vec3(.55,.66,.74),stripe+.22*rib);
+                  if(tower.z>357.)diffuseColor.rgb=vec3(.75);
+                }else if(type==3.){
+                  diffuseColor.rgb=mix(diffuseColor.rgb*.48,vec3(.79,.71,.58),band);
+                  planxDynLit*=step(55.,tower.z);
+                }else if(type==4.){
+                  diffuseColor.rgb=mix(vec3(.95,.847,.71),vec3(.134,.19,.22),glass);
+                }
+                planxDynWall = wallMask;`,
+              )
               .replace(
                 'float litShare = 0.25 + 0.35 * bH3;',
                 'float litShare = .12 + .31*bH3 + .21*planxDynHash(vec2(fCell.y,bSeed));',
@@ -101,11 +153,18 @@ export function buildModel(scene: T.Scene) {
               .replace(
                 'if (uDynNight > 0.5) totalEmissiveRadiance = planxDynLit * 1.2;',
                 `float skyMix = smoothstep(-.18,.62,-normalize(vViewPosition).y);
-             totalEmissiveRadiance = planxDynLit * vec3(1.03,.83,.59)*uDynNight*(.23 + .86*planxDynHash(vec2(fCell.y,bSeed)));
-             totalEmissiveRadiance += planxDynGlass * (0.03 + 0.26*skyMix) * uSkyTone;`,
+             float office=planxDynHash(vec2(fCell.y,bSeed));
+             totalEmissiveRadiance = planxDynLit * mix(vec3(1.12,.80,.55),vec3(.68,.9,1.18),smoothstep(.76,.93,office))*uDynNight*(.3 + .8*office);
+             float sheen=pow(max(0.,1.-abs(dot(normalize(vViewPosition),normal))),3.);
+             totalEmissiveRadiance += planxDynGlass * (.035+.25*skyMix+.32*sheen) * uSkyTone;
+             if(type==4.)totalEmissiveRadiance+=vec3(.39,.23,.11)*wallMask*uDynNight;
+             if(type==2.){
+               float lip=1.-smoothstep(.4,2.,min(abs(tower.z-199.),abs(tower.z-344.)));
+               totalEmissiveRadiance+=vec3(.7,.84,1.)*uDynNight*lip+uSkyTone*(.075+.25*sheen);
+             }`,
               )
         }
-        mat.customProgramCacheKey = () => 'riverglass-windows-v2'
+        mat.customProgramCacheKey = () => 'riverglass-windows-v3'
         mat.side = T.FrontSide
         facades.set(style, mat)
       }
@@ -117,6 +176,10 @@ export function buildModel(scene: T.Scene) {
         })
         if (!g) continue
         g.translate(0, bottom, 0)
+        g.setAttribute(
+          'relief',
+          new T.Uint8BufferAttribute(new Uint8Array(g.attributes.position.count).fill(profile), 1),
+        )
         g.setAttribute(
           'pick',
           new T.Uint16BufferAttribute(new Uint16Array(g.attributes.position.count).fill(index), 1),
@@ -198,7 +261,8 @@ export function buildModel(scene: T.Scene) {
       ground.surface.visible = !on
       ground.river.mirror.visible = on
     },
-    lighting(night: number, gold: number, reflection: T.Color) {
+    lighting(night: number, gold: number, reflection: T.Color, hour: number) {
+      detailModels.light(hour, night, gold)
       regional.night.value = night
       edgeMaterial.opacity = 0.51 - 0.485 * night
       reflectedSky.value.copy(reflection)
@@ -213,6 +277,7 @@ export function buildModel(scene: T.Scene) {
       ground.streetlights.material.visible = night > 0.04
     },
     dispose() {
+      detailModels.dispose()
       regional.dispose()
       neighborhoods.dispose()
       solids.forEach((list) => list.forEach((g) => g.dispose()))
