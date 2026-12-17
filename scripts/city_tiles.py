@@ -9,7 +9,10 @@ from shapely.geometry import mapping, shape
 
 out = Path(sys.argv[1])
 root = Path(__file__).resolve().parents[1]
-folder = root / "public/riverglass-city"
+# A supplemental extent can rebuild the visual layer in a separate staging
+# directory while preserving Chicago's original routing tables and place IDs.
+stage = Path(sys.argv[2]) if len(sys.argv) > 2 else out
+folder = stage / "tiles" if stage != out else root / "public/riverglass-city"
 folder.mkdir(exist_ok=True)
 read = lambda name: json.loads((out / name).read_bytes())
 
@@ -19,7 +22,7 @@ def packed(o):
 
 
 def save(name, obj):
-    (out / name).write_text(packed(obj), encoding="utf8")
+    (stage / name).write_text(packed(obj), encoding="utf8")
 
 
 def emit(name, obj):
@@ -30,7 +33,7 @@ def emit(name, obj):
 
 
 legacy = json.loads((root / "src/data/chicago.json").read_bytes())
-bounds = shape(read("boundary.json"))
+bounds = shape(json.loads((stage / "boundary.json").read_bytes()))
 central = box(*legacy["bounds"])
 base = box(*legacy["groundBounds"])
 g.prepare(bounds)

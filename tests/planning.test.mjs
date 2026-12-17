@@ -55,7 +55,9 @@ test('opening rules retain weekly closures, split days and overnight carryover',
     assert.equal(parseWeek(rule), null)
   assert.equal(weekday('2028-02-28', 2), 2)
   assert.equal(weekday('Flexible'), undefined)
-  assert.equal(Object.values(guide).filter((r) => r.length <= 6 && r[4]).length, 1559)
+  const scheduled = Object.values(guide).filter((r) => r.length <= 6 && r[4])
+  assert.equal(scheduled.filter((r) => r[0] !== 'Norridge').length, 1559)
+  assert.equal(scheduled.filter((r) => r[0] === 'Norridge').length, 15)
   assert.ok(Object.keys(guide).filter((id) => hoursOf(id)).length >= 1400)
 })
 test('unavailable dates, unknown hours and appointments are distinct', () => {

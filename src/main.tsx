@@ -1,5 +1,5 @@
 import cityAreas from './data/areas.json' with { type: 'json' }
-import { citywide, extraPlaces } from './cityData.ts'
+import { citywide, extraPlaces, villagePlaces } from './cityData.ts'
 import { civicId, guideOptions, matchesFilter, venueInfo } from './venueInfo.ts'
 import { VenueNotes } from './VenueNotes.tsx'
 import { weeklyLabel } from './hours.ts'
@@ -78,7 +78,7 @@ import {
   street,
   type Section,
 } from './guide.ts'
-import { centers, areaNames } from '../shared/areas.ts'
+import { centers, areaNames, villages } from '../shared/areas.ts'
 import { fact } from './theme.ts'
 import { useStays } from './stays.tsx'
 
@@ -104,7 +104,7 @@ const areas: Record<string, Point> = {
 }
 if (citywide) {
   const { Loop: loop, ...communities } = cityAreas
-  Object.assign(areas, communities, {
+  Object.assign(areas, communities, villages, {
     'The Loop': loop,
     Andersonville: [-87.668, 41.98],
     Bronzeville: [-87.619, 41.816],
@@ -161,17 +161,17 @@ const landmarks = [
 // Show nearby map records immediately, independently of the renderer cache.
 function nearbyPlaces(name: string) {
   const point = areas[name]
-  const local = city.places
+  const local = (Object.hasOwn(villages, name) ? villagePlaces : city.places)
     .map((p) => getItem(p.id))
     .filter((p) => p.kind !== 'hotel' && p.kind !== 'bicycle_rental' && p.name !== name)
     .map((item) => ({ item, d: distance(point, item.point) }))
     .sort((a, b) => a.d - b.d)
   const pick = (types: string[], radius: number) =>
     local.filter((p) => p.d <= radius && types.includes(p.item.kind))
-  const sights = pick(['museum', 'park', 'landmark', 'theatre', 'gallery', 'arts_centre'], 475).slice(
-    0,
-    2,
-  )
+  const sights = pick(
+    ['museum', 'park', 'landmark', 'theatre', 'gallery', 'arts_centre', 'mall', 'cinema'],
+    Object.hasOwn(villages, name) ? 2600 : 475,
+  ).slice(0, 2)
   const choices = [...sights, ...pick(['cafe'], 350).slice(0, 1), ...pick(['restaurant'], 500), ...local]
   const seen = new Set<string>()
   const places: Item[] = []
@@ -878,6 +878,7 @@ function App() {
                               </option>
                               <optgroup label="Neighborhoods">
                                 {Object.keys(areas)
+                                  .filter((name) => !Object.hasOwn(villages, name))
                                   .sort()
                                   .map((name) => (
                                     <option key={name} value={name}>
@@ -885,6 +886,15 @@ function App() {
                                     </option>
                                   ))}
                               </optgroup>
+                              {citywide && (
+                                <optgroup label="Nearby villages">
+                                  {Object.keys(villages).map((name) => (
+                                    <option key={name} value={name}>
+                                      {name}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              )}
                               <optgroup label="Landmarks">
                                 {landmarks.map((item) => (
                                   <option value={item.id} key={item.id}>
@@ -896,7 +906,11 @@ function App() {
                           </label>
                           {area ? (
                             <>
-                              <small>Neighborhood guide</small>
+                              <small>
+                                {Object.hasOwn(villages, area)
+                                  ? 'Village near O’Hare'
+                                  : 'Neighborhood guide'}
+                              </small>
                               <h1>{area}</h1>
                               <p>Places nearby</p>
                             </>

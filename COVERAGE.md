@@ -89,5 +89,7 @@ Each listing counts once. The two rightmost columns are subsets of the total.
 | Woodlawn | 16 | 40 | 2 | 11 | 69 | 19 | 11 |
 | Unassigned | 0 | 14 | 0 | 0 | 14 | 0 | 0 |
 | **Chicago** | **4329** | **2589** | **223** | **1265** | **8406** | **1297** | **1734** |
+| Norridge (separate village) | 43 | 2 | 1 | 3 | 49 | 0 | 15 |
+| **All locations** | **4372** | **2591** | **224** | **1268** | **8455** | **1297** | **1749** |
 
 Rebuild this table from the bundled guide with `node --experimental-strip-types scripts/coverage.mjs`.

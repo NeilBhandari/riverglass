@@ -39,7 +39,7 @@ const cindy = 'node/8561339618',
   cantina = 'way/73747639'
 test('each new sourced record is mapped, uses HTTPS and has readable service hours where provided', () => {
   for (const [id, f] of Object.entries(visitors)) {
-    assert.ok(getItem(id)?.place || city.places.some((row) => row[0] === id), id)
+    assert.ok(getItem(id)?.place || [...city.places, ...city.nearby].some((row) => row[0] === id), id)
     assert.equal(new URL(f.site).protocol, 'https:')
     if (f.hours) assert.ok(windows(id, undefined)?.length, id)
     if (f.kitchen) assert.ok(windows(id, undefined, true)?.length, id)

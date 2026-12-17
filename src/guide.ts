@@ -12,9 +12,8 @@ import {
 } from './venueInfo.ts'
 import { byId } from './venues.ts'
 import type { Item } from './discovery.ts'
-import areas from './data/areas.json' with { type: 'json' }
 import { visitors, retiredSites } from './visitor.ts'
-import { neighborhoods } from '../shared/areas.ts'
+import { neighborhoods, centers } from '../shared/areas.ts'
 
 type Detail = [string, string, string, string, string?, string?, string?, string?, string?]
 declare const __CENTRAL_HOURS__: Record<string, string> | null
@@ -223,9 +222,7 @@ export const fold = (s: string) =>
     .replace(/[\u0300-\u036f'’]/g, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
-const areasByLength = [...Object.keys(areas), ...Object.keys(neighborhoods)].sort(
-  (a, b) => b.length - a.length,
-)
+const areasByLength = Object.keys(centers).sort((a, b) => b.length - a.length)
 const aliases: Record<string, string> = {
   pizza: 'pizza',
   taco: 'mexican',

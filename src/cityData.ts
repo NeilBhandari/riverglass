@@ -9,6 +9,7 @@ type Region = {
   guide: string
   sections: Record<string, [string, number]>
   places: [string, string, string, number, number][]
+  nearby?: [string, string, string, number, number, Point?][]
   bounds: [number, number, number, number]
   buildings: number
   stations: number
@@ -41,7 +42,13 @@ export const cityPlaces: Place[] =
     site: '',
     point: [x, y] as Point,
   })) ?? []
-export const guideAdditions = citywide ? additions : []
+// Added destinations use dynamic pins so existing Chicago anchor IDs never shift.
+export const streetApproaches = new Map<string, Point>()
+export const villagePlaces: Place[] = (citywide?.nearby ?? []).map(([id, name, type, x, y, street]) => {
+  if (street) streetApproaches.set(id, street)
+  return { id, name, type, point: [x, y], site: '' }
+})
+export const guideAdditions: Place[] = citywide ? [...additions, ...villagePlaces] : []
 const outerIds = new Set([...cityPlaces, ...guideAdditions].map((p) => p.id))
 // The extended directory is read with the guide, after the map starts.
 export const extraPlaces = new Map<string, Place>()

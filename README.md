@@ -53,9 +53,9 @@ Hosting is separate from this repository. The [deployment guide](DEPLOY.md) cove
 
 ## Neighborhood guide and themes
 
-Select **Explore map → Guide** to browse 4,329 food and drink listings, 2,589 sights, 223 stays and 1,265 experiences. Combine a cuisine with a feature such as outdoor seating, or choose **Sights → Murals** in Pilsen. The [area table](COVERAGE.md) counts the listings and regular hours in each community. The guide combines the Chicago OpenStreetMap extract with public park, library, mural and landmark directories. It includes all 77 community areas and 21 additional neighborhood or district shortcuts. The shortcuts use a 1.35 km radius. Check current hours, programming, food requirements and access with each venue.
+Select **Explore map → Guide** to browse 4,372 food and drink listings, 2,591 sights, 224 stays and 1,268 experiences. Combine a cuisine with a feature such as outdoor seating, or choose **Sights → Murals** in Pilsen. The [area table](COVERAGE.md) counts the listings and regular hours in each community. The guide combines the Chicago OpenStreetMap extract with public park, library, mural and landmark directories. It includes all 77 community areas and 21 additional neighborhood or district shortcuts. The shortcuts use a 1.35 km radius. Check current hours, programming, food requirements and access with each venue.
 
-The [guide importer](scripts/city_guide.py) adds category, cuisine, address and community information where available. The [publisher](scripts/city_publish.py) filters duplicates and connects new records to the main pedestrian network within 65 m. The [visitor data importer](scripts/venue_details.py) adds public listings and mapped amenities. These extra pins use a nearby street when a route is requested. The guide is 405 KB compressed and loads on demand. Route jumps use the saved path independently of this file.
+The [guide importer](scripts/city_guide.py) adds category, cuisine, address and community information where available. The [publisher](scripts/city_publish.py) filters duplicates and connects new records to the main pedestrian network within 65 m. The [visitor data importer](scripts/venue_details.py) adds public listings and mapped amenities. These extra pins use a nearby street when a route is requested. The guide is 406 KB compressed and loads on demand. Route jumps use the saved path independently of this file.
 
 Under **Explain trip → Interests across the trip**, open a traveler's interest for alternatives. Select one to preview it on the map and review the day before adding it. A missing interest can be mentioned in the existing AI explanation. Comparing options runs locally and uses no additional model calls. [How the guide and recommendations work](PLANNER.md).
 
@@ -63,7 +63,7 @@ Use the [planner](PLANNER.md) to build a trip around a theme or change one stop.
 
 ## Hotel sandbox
 
-Choose **Explore map** and then **Hotels** to rank 223 citywide map listings (151 in the central edition) by straight-line distance from a selected area center or a walk landmark. The standalone file stays offline. For the local Worker, follow the [sandbox setup and test results](SANDBOX.md). After `npm ci`, use `npm run sandbox` to start the local edition at [127.0.0.1 on port 8787](http://127.0.0.1:8787/). Sandbox rates require your own sandbox key in the private Worker file. The production credential format is blocked.
+Choose **Explore map** and then **Hotels** to rank 224 citywide map listings (151 in the central edition) by straight-line distance from a selected area center or a walk landmark. The standalone file stays offline. For the local Worker, follow the [sandbox setup and test results](SANDBOX.md). After `npm ci`, use `npm run sandbox` to start the local edition at [127.0.0.1 on port 8787](http://127.0.0.1:8787/). Sandbox rates require your own sandbox key in the private Worker file. The production credential format is blocked.
 
 ## Build and test
 
@@ -138,7 +138,7 @@ The central model includes streets for about 120 m beyond the building district.
 
 ## Citywide data and route performance
 
-The local sandbox, Vite development server and domain build include all 77 Chicago community areas. The central 68 km² scene remains the detailed base. The outer map adds 763,138 building shapes, for 813,808 total, and 4,806 additional directory records. Counts include the preserved central district. They describe the extract, not the number of verified addresses or businesses. Select an outer building to see its record. Search and routing cover the destination directory, not every residence.
+The local sandbox, Vite development server and domain build include all 77 Chicago community areas. The central 68 km² scene remains the detailed base. The outer map adds 771,575 building shapes, for 822,245 total, plus 4,806 Chicago directory records and 50 Norridge pins. Counts include the preserved central district. They describe the extract, not the number of verified addresses or businesses. Select an outer building to see its record. Search and routing cover the destination directory, not every residence.
 
 The [city importer](scripts/city_extract.py) follows [Chicago’s mapped boundary](https://www.openstreetmap.org/relation/122604) and keeps streets just beyond it for connecting trips. [Community area boundaries](https://data.cityofchicago.org/Facilities-Geographic-Boundaries/Boundaries-Community-Areas/igwz-8jzy) are provided by the City of Chicago. The [area check](scripts/city_areas.py) verifies building, walking and road coverage in every area. The city overlay batches four 600 m squares into one 1.2 km section. It adds 700 files including water sections. The [renderer](src/cityLayer.ts) loads at most six regional sections on touch screens and eight on desktop, independently of the existing downtown cache. Each section shares a building mesh. A low-resolution overview is loaded on demand when zooming out.
 
@@ -162,6 +162,12 @@ python scripts/transit.py ../google_transit.zip ../Chicago-region.osm.pbf
 ```
 
 Rebuild the central and regional schedules from the same GTFS ZIP. The domain check rejects stale content hashes or additional generated city assets. The deployable site needs the four asset directories described in [DEPLOY.md](DEPLOY.md).
+
+### Norridge
+
+Open **Explore map**, then **Jump around Chicago** and choose **Norridge** under **Nearby villages**. The [village boundary](https://www.openstreetmap.org/relation/123427) adds 8,437 mapped building shapes to the regional view. The Guide includes 49 listings plus a separate village-center search pin. Four locations use a street approach 75 to 150 m from the pin. Allow extra time for the connection to the entrance. [Harlem Irving Plaza](https://www.shopthehip.com/hours), [Iron Ball Playground](https://www.norridgepk.com/parks/iron-ball-playground) and [AMC Norridge 6](https://www.amctheatres.com/movie-theatres/chicago/amc-norridge-6) have visitor notes.
+
+After building Chicago and its venue details, run `python scripts/norridge.py ../metro ../Chicago-region.osm.pbf`. The [extension script](scripts/norridge.py) checks the PBF hash and routing coverage, builds combined map tiles in a staging directory and refreshes the guide, overview and skyline. Remove the printed superseded assets after checking their replacements. Rebuild [the coverage table](COVERAGE.md) and run the citywide and guide tests. The 77 Chicago community areas and route anchor order stay unchanged.
 
 ## Startup and longer searches
 

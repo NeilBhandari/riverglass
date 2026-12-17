@@ -24,9 +24,12 @@ export const neighborhoods: Record<string, Point> = {
   Streeterville: [-87.6172, 41.8937],
 }
 
+// Named destinations outside Chicago stay separate from its 77 community areas.
+export const villages: Record<string, Point> = { Norridge: [-87.827284, 41.9633641] }
 export const centers: Record<string, Point> = {
   ...Object.fromEntries(Object.entries(official).map(([name, [x, y]]) => [name, [x, y] as Point])),
   ...neighborhoods,
+  ...villages,
 }
 export const areaNames = Object.keys(centers).sort()
 export const downtown: Point = [-87.62595, 41.88895]

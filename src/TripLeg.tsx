@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { regionalPair, citywide } from './cityData.ts'
+import { regionalPair, citywide, streetApproaches } from './cityData.ts'
 import {
   Bike,
   Car,
@@ -155,6 +155,11 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
       </div>
       {connection.trainFallback && !expanded && (
         <div className="travel-note">No suitable train. Showing a walk.</div>
+      )}
+      {walk && (streetApproaches.has(connection.from) || streetApproaches.has(connection.to)) && (
+        <div className="travel-note">
+          Route uses the nearest mapped street. Allow extra time between the street and the entrance.
+        </div>
       )}
       {expanded && (
         <div

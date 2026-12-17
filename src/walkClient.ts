@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useReducer } from 'react'
-import { citywide, cityPlaces, guideAdditions, cityUrl, cityFiles, extraPlaces } from './cityData.ts'
+import {
+  citywide,
+  cityPlaces,
+  guideAdditions,
+  cityUrl,
+  cityFiles,
+  extraPlaces,
+  streetApproaches,
+} from './cityData.ts'
 import WalkingWorker from './walking.worker.ts?worker&inline'
 import type { Mode, Pair, Walk, WalkIndex } from './walkEngine.ts'
 
@@ -15,7 +23,7 @@ if (citywide) {
   index.regional = {
     ...r,
     ids: [...Object.keys(index.anchors), ...regionalIds],
-    pins: guideAdditions.map(({ id, point }) => [id, point]),
+    pins: guideAdditions.map(({ id, point }) => [id, streetApproaches.get(id) ?? point]),
   }
   for (const item of guideAdditions) regionalIds.add(item.id)
   for (const f of [r.access, r.rail, r.road, r.walk, r.bus, r.entries, ...Object.values(r.near)])

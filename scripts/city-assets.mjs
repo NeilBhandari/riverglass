@@ -44,6 +44,7 @@ export function cityAssets(walk) {
     sections,
     // Keep similar values together for gzip without rounding coordinates.
     columns: places[0].map((_, i) => places.map((row) => row[i])),
+    nearby: manifest.nearby,
     guide: manifest.guide,
     bounds,
     buildings,

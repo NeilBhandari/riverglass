@@ -17,6 +17,7 @@ installGuide(readFileSync('public/riverglass-city/' + city.guide))
 const empty = () => Array(7).fill(0)
 const counts = new Map([...Object.keys(areas), ''].map((a) => [a, empty()]))
 const total = empty()
+const village = empty()
 const ids = new Set()
 for (const { id } of [...district.places, ...extraPlaces.values()]) {
   const item = getItem(id)
@@ -24,9 +25,9 @@ for (const { id } of [...district.places, ...extraPlaces.values()]) {
   if (!section || !browsable(item)) continue
   assert.ok(!ids.has(id))
   ids.add(id)
-  const metrics = counts.get(areaOf(item))
+  const metrics = areaOf(item) === 'Norridge' ? village : counts.get(areaOf(item))
   assert.ok(metrics, areaOf(item))
-  for (const row of [total, metrics]) {
+  for (const row of metrics === village ? [village] : [total, metrics]) {
     row[sections.indexOf(section)]++
     row[4]++
     if (venueInfo(id)?.url) row[5]++
@@ -52,6 +53,8 @@ const lines = [
   '|---|---:|---:|---:|---:|---:|---:|---:|',
   ...[...counts].map(([a, values]) => '| ' + (a || 'Unassigned') + ' | ' + values.join(' | ') + ' |'),
   '| **Chicago** | ' + total.map((t) => '**' + t + '**').join(' | ') + ' |',
+  '| Norridge (separate village) | ' + village.join(' | ') + ' |',
+  '| **All locations** | ' + total.map((t, i) => '**' + (t + village[i]) + '**').join(' | ') + ' |',
   '',
   'Rebuild this table from the bundled guide with `node --experimental-strip-types scripts/coverage.mjs`.',
   '',

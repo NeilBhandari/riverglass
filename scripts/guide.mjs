@@ -12,7 +12,10 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const base = 'http://127.0.0.1:8787'
 const html = readFileSync('dist-local/index.html')
 const extra = new Map(
-  city.places.map(([id, name, kind, x, y]) => [id, { id, name, kind, point: [x, y] }]),
+  [...city.places, ...city.nearby].map(([id, name, kind, x, y]) => [
+    id,
+    { id, name, kind, point: [x, y] },
+  ]),
 )
 const item = (s) => extra.get(s.id) ?? getItem(s.id)
 installGuide(readFileSync('public/riverglass-city/' + city.guide))
@@ -78,6 +81,8 @@ try {
   await click('Hotels')
   const area = p.getByLabel('Distance from')
   assert.equal(await area.locator('option').count(), areaNames.length + 4)
+  await area.selectOption('Norridge')
+  await p.locator('.row').filter({ hasText: 'LP Motel' }).first().waitFor()
   await area.selectOption('Hyde Park')
   await p
     .locator('.row')
@@ -91,6 +96,13 @@ try {
   await p.locator('.row').filter({ hasText: 'Demera Ethiopian Restaurant' }).first().waitFor()
   await click('Clear filters')
   await click('Sights')
+  await p.getByLabel('Guide area').selectOption('Norridge')
+  await p
+    .locator('.row')
+    .filter({ hasText: /Harlem.Irving Plaza/ })
+    .first()
+    .waitFor()
+  await p.locator('.row').filter({ hasText: 'Iron Ball Park' }).first().waitFor()
   await p.getByLabel('Guide area').selectOption('Burnside')
   await feature.selectOption('Playground')
   await p.locator('.row').filter({ hasText: 'Burnside Park' }).locator('.item').click()

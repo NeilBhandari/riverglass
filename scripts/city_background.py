@@ -36,7 +36,8 @@ def fill(rings, color, background=land):
             draw.polygon(list(map(pt, ring)), fill=background if k else color)
 
 
-city = g.geometry.shape(json.loads((out / "boundary.json").read_bytes()))
+boundary = Path(sys.argv[3]) if len(sys.argv) > 3 else out / "boundary.json"
+city = g.geometry.shape(json.loads(boundary.read_bytes()))
 fill(g.geometry.mapping(city.simplify(0.00003))["coordinates"], land, edge)
 for name in ["greens", "water"]:
     for poly in src[name]:

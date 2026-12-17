@@ -155,7 +155,14 @@ try {
       await btn('Explore map').click()
       const menu = page.getByRole('combobox', { name: /Jump to a landmark/ })
       assert.ok((await menu.locator('option').count()) >= 77)
-      for (const label of ['Hyde Park', 'Hegewisch', 'Austin', 'Rogers Park', 'Wrigleyville']) {
+      for (const label of [
+        'Hyde Park',
+        'Hegewisch',
+        'Austin',
+        'Norridge',
+        'Rogers Park',
+        'Wrigleyville',
+      ]) {
         const before = await page.evaluate(() => window.metrics.citywide.loaded)
         await menu.selectOption({ label })
         await page.waitForFunction((n) => {
@@ -163,6 +170,10 @@ try {
           return c.loaded > n && c.ready.includes(c.center) && !c.loading
         }, before)
         const c = await page.evaluate(() => window.metrics.citywide)
+        if (label === 'Norridge') {
+          assert.equal(c.center, '-14_-7')
+          assert.ok(await page.getByRole('heading', { name: 'Norridge', exact: true }).isVisible())
+        }
         assert.ok(c.peak <= (width === 390 ? 6 : 8) && c.failed === 0)
         await shot(label)
       }
