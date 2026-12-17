@@ -234,6 +234,6 @@ export function validRequest(v: unknown): v is { text: string; topic: Topic; tod
   )
 }
 export const sensitive = (text: string) =>
-  /gsk_|\bapi[ _-]?key\b|[a-z0-9_-]{36,}|@|https?:|\d[\s().-]*\d[\s().-]*\d(?:[\s().-]*\d){7}|\b(?:passport|phone|address|allerg\w*|wheelchair|disability|medical|diagnos\w*|medication|password|email|gluten|dietary|vegan|vegetarian|halal|kosher|step.free|accessible|mobility)\b/i.test(
+  /gsk_|\bapi[ _-]?key\b|[a-z0-9_-]{36,}|@|https?:|\d[\s().-]*\d[\s().-]*\d(?:[\s().-]*\d){7}|\b(?:passport|phone|address|allerg\w*|wheelchair|disability|medical|diagnos\w*|medication|password|email|gluten|lactose|dietary|vegan|vegetarian|halal|kosher|step.free|accessible|mobility)\b/i.test(
     text,
   )

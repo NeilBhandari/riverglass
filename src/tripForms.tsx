@@ -14,7 +14,8 @@ import { VisitCard } from './VisitCard.tsx'
 import { nearbyOptions, interestsFor, type Alternative } from './suggestions.ts'
 import { after } from '../shared/stay.ts'
 import { centers, areaNames } from '../shared/areas.ts'
-import { summary, sectionOf, street, within } from './guide.ts'
+import { extraPlaces } from './cityData.ts'
+import { browsable, summary, sectionOf, street, within } from './guide.ts'
 import {
   distance,
   getItem,
@@ -143,14 +144,24 @@ export function Finder({
   const matches = (x: Item) =>
     (!!named && within(x, named)) ||
     norm([x.name, x.kind, street(x), summary(x), category(x)].join(' ')).includes(q)
-  const ids = useMemo(() => (!hotel && q ? searchIds(q, category) : []), [hotel, q])
+  const directorySize = extraPlaces.size
+  const ids = useMemo(() => (!hotel && q ? searchIds(q, category) : []), [hotel, q, directorySize])
+  const picks = useMemo(() => {
+    if (hotel || q || tab === 'Saved') return []
+    const list = suggestions.filter((x) => sectionOf(x) === tab || (!x.place && tab === 'Sights'))
+    for (const id of extraPlaces.keys()) {
+      const item = getItem(id)
+      if (browsable(item) && sectionOf(item) === tab) list.push(item)
+    }
+    return list
+  }, [tab, hotel, q, directorySize])
   const list = hotel
     ? hotels.filter(matches).sort((a, b) => (near ? meters(a) - meters(b) : 0))
     : q
       ? ids.slice(0, pageSize).map(getItem)
       : tab === 'Saved'
         ? saved.map(getItem).filter((x) => x.kind !== 'hotel')
-        : suggestions.filter((x) => sectionOf(x) === tab || (!x.place && tab === 'Sights'))
+        : picks
   const typed = search.trim()
   const selected =
     active && (hotel ? active.kind === 'hotel' : active.kind !== 'hotel') ? active : undefined
@@ -251,7 +262,14 @@ export function Finder({
 
 export type EditView =
   | { kind: 'activity'; index?: number; seed?: PlaceRef; query?: string }
-  | { kind: 'stay'; original?: StayBlock; from: number; until: number; seed?: PlaceRef; query?: string }
+  | {
+      kind: 'stay'
+      original?: StayBlock
+      from: number
+      until: number
+      seed?: PlaceRef
+      query?: string
+    }
 type FormProps = {
   plan: Plan
   day: number
@@ -592,7 +610,11 @@ export function EditPlace({ plan, day, view, back, target, commit, focus, schedu
                 onClick={() => {
                   if (hotel)
                     commit(
-                      { ...plan, stays: plan.stays.filter((s) => s !== original), staysEdited: true },
+                      {
+                        ...plan,
+                        stays: plan.stays.filter((s) => s !== original),
+                        staysEdited: true,
+                      },
                       'Stay removed.',
                     )
                   else

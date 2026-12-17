@@ -101,6 +101,26 @@ export function Credits({ close }: { close: () => void }) {
           outdated. Rates and availability are unknown.
         </p>
         <p>
+          The guide combines mapped features with listings from the{' '}
+          <a {...external} href="https://www.chicagoparkdistrict.com/park-finder">
+            Chicago Park District
+          </a>
+          ,{' '}
+          <a {...external} href="https://data.cityofchicago.org/d/x8fc-8rcq">
+            Chicago Public Library
+          </a>
+          ,{' '}
+          <a {...external} href="https://data.cityofchicago.org/d/we8h-apcf">
+            Mural Registry
+          </a>{' '}
+          and{' '}
+          <a {...external} href="https://data.cityofchicago.org/d/uct4-hrvh">
+            Chicago Landmarks
+          </a>
+          . Riverglass adapted these public records independently. Confirm current access with each
+          venue.
+        </p>
+        <p>
           Driving and cycling estimates use mapped streets and assumed speeds. They exclude live traffic,
           bridge openings and bike availability. Train estimates use a saved schedule and mapped walks.
           Data provided by Chicago Transit Authority. Riverglass is independent of CTA.{' '}

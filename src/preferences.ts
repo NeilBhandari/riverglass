@@ -307,14 +307,19 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
   if (/touristy|tourist traps/.test(s) && /avoid|not|aren.t|less|skip/.test(s)) p.avoid = 'Tourist traps'
   const must = text.match(/\b(?:must(?: see| do| include)?|definitely want|can.t miss)\s+([^,.;!?]+)/i)
   if (must) p.must = must[1]
-  const diet = text.match(/\b(?:vegan|vegetarian|halal|kosher|gluten.free|allergic to [^,.;!?]+)\b/i)
-  if (diet) p.diet = diet[0]
+  const diet = text.match(
+    /\b(?:vegan|vegetarian|halal|kosher|gluten[ -]?free|lactose[ -]?free|allergic to [^,.;!?]+)\b/gi,
+  )
+  if (diet) p.diet = [...new Set(diet)].join(', ').slice(0, 120)
   const access = text.match(
     /\b(?:wheelchair(?: access(?:ible)?)?|step.free|accessible routes?|no stairs|limited mobility)\b/i,
   )
   if (access) p.access = access[0]
   const positive = avoiding ? text.replace(avoiding[0], '') : text
   const tags: string[] = classify(positive)
+  if (/\b(patio|outdoor (?:seating|dining)|dine outside|al fresco)\b/i.test(positive))
+    tags.push('Outdoor seating')
+  if (diet && !tags.includes('Food')) tags.push('Food')
   const { area, food, themes } = preferences(positive)
   if (q !== 'hotel') {
     for (const word of [

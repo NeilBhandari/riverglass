@@ -30,13 +30,21 @@ import {
   fold,
   cuisinePhrase,
 } from './guide.ts'
+import { retiredSites } from './visitor.ts'
+import { requestedTags, withoutTags, hasAll, venueKey, venueInfo } from './venueInfo.ts'
 import { extraPlaces } from './cityData.ts'
 import { themeMatcher, fact, eligible, seasonalMismatch, withChildren, bookingFit } from './theme.ts'
 import { conflictCount, interestsFor } from './suggestions.ts'
 import { routedIds } from './pedestrian.ts'
 
 export type Reference = { day: number; index: number }
-export type Choices = { near?: string; sourceDay?: number; index?: number; second?: number; id?: string }
+export type Choices = {
+  near?: string
+  sourceDay?: number
+  index?: number
+  second?: number
+  id?: string
+}
 type Option = { label: string; detail?: string; pick: Choices }
 export type Question = {
   unchanged?: boolean
@@ -160,16 +168,32 @@ function findPlace(
   const stops = p.days[n]?.stops ?? []
   const nearby =
     near ?? stops[index - 1]?.id ?? stops[index + 1]?.id ?? stayOn(p, n)?.id ?? stayOn(p, n - 1)?.id
-  const used = new Set(Object.values(p.days).flatMap((d) => d.stops.map((a) => clean(nameOf(a)))))
+  const used = new Set(
+    Object.values(p.days).flatMap((d) =>
+      d.stops.map((a) => (a.id ? venueKey(getItem(a.id)) : clean(nameOf(a)))),
+    ),
+  )
   const list = hotel
     ? hotels
     : [...mapped, ...Array.from(extraPlaces.keys(), getItem)].filter((i) => i.id !== stops[index]?.id)
+  const needs = hotel ? [] : requestedTags(original)
   const exact = list.filter((i) => placeName(i) === original)
   const dow = weekday(p.profile.start, n)
   const allowed = (item: Item) =>
-    eligible(item, p.profile, dow) && !seasonalMismatch(item, p.profile, n, original)
-  if (!hotel && exact.length && !exact.some(allowed))
+    hasAll(item, needs) &&
+    eligible(item, p.profile, dow) &&
+    !seasonalMismatch(item, p.profile, n, original)
+  if (!hotel && exact.length && !exact.some(allowed)) {
+    const moved = retiredSites.get(exact[0].id)
+    if (moved) return ask(moved.reason)
+    if (p.profile.diet || p.profile.access || needs.length)
+      return ask(
+        'I can’t confirm a fit for the group and date at ' +
+          exact[0].name +
+          '. Check its visitor details or try a different place.',
+      )
     return ask('That visit conflicts with the date, age policy or group size. Try another place or day.')
+  }
   const normalized = clean(
     original
       .replace(
@@ -191,7 +215,8 @@ function findPlace(
           .replace(/\b(?:in|near|around)(?: the)?\s*$/, ''),
       )
     : q
-  const cat = matchCategory(focus)
+  const description = needs.length ? withoutTags(focus) : focus
+  const cat = matchCategory(description)
   const timing = (item: Item) =>
     meal &&
     mealTime(p, n, meal, item, stops[index]?.duration ?? timeFor(item), when ?? stops[index]?.time)
@@ -211,12 +236,12 @@ function findPlace(
     )
     const named = pool.filter((i) => placeName(i) === focus)
     if (named.length) matches = named
-    else if (food || themes.length || !focus) {
+    else if (food || themes.length || !focus || (needs.length && !description)) {
       matches = matching(q, pool)
       // Keep distinctive features when there is also a cuisine constraint.
       if (food && !themes.length) {
         const details = clean(
-          (' ' + focus + ' ')
+          (' ' + description + ' ')
             .replace(' ' + cuisinePhrase(focus) + ' ', ' ')
             .replace(
               /\b(?:restaurants?|spots?|places?|food|cuisine|somewhere|eat|serving|serves|with|to)\b/g,
@@ -229,11 +254,11 @@ function findPlace(
         }
       }
     } else if (cat) matches = pool.filter((i) => category(i) === cat)
-    else if (focus.length >= 3) {
+    else if (description.length >= 3) {
       // Search the name and the indexed metadata together. A full phrase
       // match shouldn't hide relevant venues that use a different category.
-      const score = themeMatcher({ ...p.profile, theme: focus, searches: undefined })
-      matches = pool.filter((i) => score(i) || placeName(i).includes(focus))
+      const score = themeMatcher({ ...p.profile, theme: description, searches: undefined })
+      matches = pool.filter((i) => score(i) || placeName(i).includes(description))
     }
     if (!matches.length && searches?.length && !food && !themes.length) {
       const score = themeMatcher({ ...p.profile, theme: focus, searches })
@@ -275,18 +300,51 @@ function findPlace(
           (dinner && v?.dinner ? 950 : 0) +
           (rank?.(i) ?? 0) * (near ? 100 : 240) +
           (v?.hours ? 150 : 0)
-      return [i, (used.has(placeName(i)) ? 100000 : 0) + (from ? distance(from, i.point) : 0) - bonus]
+      return [i, (used.has(venueKey(i)) ? 100000 : 0) + (from ? distance(from, i.point) : 0) - bonus]
     }),
   )
   const score = (i: Item) => costs.get(i)!
   matches.sort((a, b) => score(a) - score(b))
+  if (!matches.length && !hotel) {
+    const where = area ? ' in ' + area : ''
+    if (needs.length)
+      return ask(
+        'I couldn’t verify ' +
+          needs.join(' and ') +
+          where +
+          ' for that request. Many venues don’t list those details. Try a wider area or check directly with a venue.',
+      )
+    if (area)
+      return ask(
+        'I couldn’t find a matching visit in ' +
+          area +
+          ' for day ' +
+          n +
+          '. Try a neighboring area or leave the area open.',
+      )
+    if (p.profile.diet && (meal || food))
+      return ask(
+        'I couldn’t confirm a listed option for your food preferences. Check with a restaurant or add one you know.',
+      )
+  }
   if (!matches.length)
     return ask(
       hotel
         ? 'I couldn’t match that hotel. Try a name like The Langham, or add your own under Stays.'
         : 'I couldn’t match that request to a mapped place. Try a broader description or add your own stop.',
     )
-  if (matches.length === 1 && !related) return matches[0]
+  // Preserve real branches at different addresses for an exact name.
+  // Broad searches show one best option per venue instead of repeated chains.
+  if (!hotel && !exact.length) {
+    const unique = new Set<string>()
+    matches = matches.filter((item) => {
+      const key = venueKey(item)
+      if (unique.has(key)) return false
+      unique.add(key)
+      return true
+    })
+  }
+  if (matches.length === 1 && !related && !used.has(venueKey(matches[0]))) return matches[0]
   const selected = matches.find((i) => i.id === id)
   if (selected) return selected
   const reasons = interestsFor(p, n)
@@ -304,6 +362,7 @@ function findPlace(
         meal && timing(i) !== undefined ? clock(timing(i)!) : '',
         i.place ? summary(i) : category(i),
         street(i),
+        needs.length ? needs.join(' · ') : venueInfo(i.id)?.tags.slice(0, 2).join(' · '),
         hotel ? '' : reasons(i).join(' · '),
         dinner ? (fact(i)?.dinner ? 'Dinner listed' : 'Check dinner service') : '',
         dinner && (withChildren(p.profile) || fact(i)?.minAge)
@@ -317,7 +376,7 @@ function findPlace(
         near && from
           ? (distance(from, i.point) / 1000).toFixed(1) + ' km from ' + getItem(near).name
           : '',
-        used.has(placeName(i)) ? 'Already in trip' : '',
+        used.has(venueKey(i)) ? 'Already in trip' : '',
       ]
         .filter(Boolean)
         .join(' · '),

@@ -708,7 +708,13 @@ export function TripEditor({
                 )}
                 {explaining && open && guideReady !== undefined && (
                   <TripStory
+                    key={day}
                     plan={plan}
+                    day={day}
+                    add={(n, id) => {
+                      visit(n)
+                      editStop(undefined, getItem(id))
+                    }}
                     ai={usingCloud}
                     close={() => setExplaining(false)}
                     focus={(n, id) => {

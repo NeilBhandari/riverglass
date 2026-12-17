@@ -1,4 +1,4 @@
-import { sensitive, type Trip } from '../shared/profile.ts'
+import { sensitive, validSearch, type Trip } from '../shared/profile.ts'
 import { storyRequest, type StoryRequest, type StoryStop } from '../shared/story.ts'
 import { type Plan, wishMatchers, category } from './itinerary.ts'
 import { coreIds } from './pedestrian.ts'
@@ -75,5 +75,16 @@ export function storyParts(plan: Plan) {
     return w.theme + (w.when ? ' (' + windowLabel(w.when) + ')' : '')
   })
   if (p.theme && !rows.some((r) => r.stop.interests.includes(p.theme!))) missing.push(p.theme)
+  // Missing public interests may inform the existing first explanation.
+  // Never transmit group requirements, age limits, or reasons for exclusion.
+  const unmet = [...left].map((i) => p.wishes![i].theme)
+  if (p.theme && missing.includes(p.theme)) unmet.push(p.theme)
+  const first = pages[0]?.body
+  if (first)
+    for (const label of unmet.filter(validSearch).slice(0, 8)) {
+      const unplaced = [...(first.unplaced ?? []), label]
+      if (new TextEncoder().encode(JSON.stringify({ ...first, unplaced })).length <= 3890)
+        first.unplaced = unplaced
+    }
   return { pages: pages.filter((page) => storyRequest(page.body)), missing, privateStops }
 }

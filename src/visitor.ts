@@ -23,6 +23,17 @@ export type Visitor = {
   adultFrom?: number
   menu?: string
 }
+// Preserve old pin IDs for trip backups. A moved venue must never be
+// recommended using a stale name, point or opening schedule from the map.
+export const retiredSites = new Map([
+  [
+    'node/10958109386',
+    {
+      reason: 'The museum moved to Wisconsin. Choose a different Chicago stop.',
+      source: 'https://www.pritzkermilitary.org/visit/plan-your-visit',
+    },
+  ],
+])
 export const checked = '17 Dec 2026'
 const records: Visitor = {
   label: 'Reckless Records',

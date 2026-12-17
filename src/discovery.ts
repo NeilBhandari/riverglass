@@ -1,6 +1,6 @@
 import { type Point, type Building, type Place, title } from './geo.ts'
 import { themeMatcher } from './theme.ts'
-import { visitors } from './visitor.ts'
+import { visitors, retiredSites } from './visitor.ts'
 import { guideText } from './guide.ts'
 import { extraPlaces, saveCityBuildings } from './cityData.ts'
 import { buildings, city, neighborhoods, placeLinks, stops, local } from './district.ts'
@@ -96,6 +96,7 @@ export function searchIds(filter: string, activityCategory?: (item: Item) => str
     prefix: string[] = [],
     rest: string[] = []
   for (const { id, name, text, kind } of directory()) {
+    if (retiredSites.has(id)) continue
     if (activityCategory && kind === 'hotel') continue
     const item = items.get(id)
     if (!text.includes(q) && !(item && guideText(id).includes(q))) {

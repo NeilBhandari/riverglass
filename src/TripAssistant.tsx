@@ -11,6 +11,7 @@ import {
   Pencil,
   Sparkles,
 } from 'lucide-react'
+import { requestedTags } from './venueInfo.ts'
 import { readTravel } from './travel.ts'
 import { splitEdits, editLimit, type Intent, validEditRequest } from '../shared/edits.ts'
 import { loadGuide, preferences } from './guide.ts'
@@ -132,6 +133,7 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
                 value:
                   ['price', 'duration'].includes(parsed.action) ||
                   !parsed.value.toLowerCase().includes(intent.value.toLowerCase()) ||
+                  requestedTags(parsed.value).length ||
                   criteria.food ||
                   criteria.area ||
                   criteria.themes.length

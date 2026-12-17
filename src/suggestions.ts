@@ -10,6 +10,7 @@ import {
   setDay,
   clock,
 } from './itinerary.ts'
+import { venueKey } from './venueInfo.ts'
 import { fit, visitHours, weekday } from './hours.ts'
 import { bookingFit, eligible, fact, themeMatcher, seasonalMismatch } from './theme.ts'
 import { fitsDay } from './conversation.ts'
@@ -50,7 +51,11 @@ function* comparePlaces(
   const reasons = interestsFor(plan, n)
   const old = reasons(item)
   const excluded = fold(plan.profile.avoid ?? '')
-  const visited = new Set(Object.values(plan.days).flatMap((d) => d.stops.map((s) => fold(nameOf(s)))))
+  const visited = new Set(
+    Object.values(plan.days).flatMap((d) =>
+      d.stops.map((s) => (s.id ? venueKey(getItem(s.id)) : fold(nameOf(s)))),
+    ),
+  )
   const best: { item: Item; score: number; detail: string }[] = []
   const label = category(item),
     kind = typeOf(item)
@@ -73,7 +78,7 @@ function* comparePlaces(
     const meters = distance(item.point, other.point)
     if (!same && (!old.length || meters > 8000)) continue
     if (
-      visited.has(fold(other.name)) ||
+      visited.has(venueKey(other)) ||
       (excluded &&
         (excluded.includes(fold(type)) ||
           excluded.includes(fold(other.name)) ||
@@ -94,6 +99,11 @@ function* comparePlaces(
       meters < 1000 ? Math.round(meters) + ' m away' : (meters / 1000).toFixed(1) + ' km away',
       open ? (when === undefined ? 'Check the date' : 'Within listed hours') : 'Hours unknown',
     ].join(' · ')
+    const duplicate = best.findIndex((x) => venueKey(x.item) === venueKey(other))
+    if (duplicate >= 0) {
+      if (best[duplicate].score <= score) continue
+      best.splice(duplicate, 1)
+    }
     best.push({ item: other, score, detail })
     best.sort((a, b) => a.score - b.score)
     best.length = Math.min(3, best.length)

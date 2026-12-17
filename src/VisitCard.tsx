@@ -6,6 +6,8 @@ import { street, summary } from './guide.ts'
 import { fact, suitableAge } from './theme.ts'
 import { checked } from './visitor.ts'
 import { weeklyLabel, hoursLabel, weekday } from './hours.ts'
+import { VenueNotes } from './VenueNotes.tsx'
+import { venueInfo } from './venueInfo.ts'
 import { interestsFor } from './suggestions.ts'
 
 export function VisitCard({
@@ -47,6 +49,7 @@ export function VisitCard({
             {street(item) && ' · ' + street(item)}
           </div>
           {reasons.length > 0 && <div>Matches {reasons.join(' · ')}</div>}
+          <VenueNotes item={item} />
           {access && <div className="trip-warn">{access}</div>}
           {info ? (
             <div>
@@ -59,8 +62,12 @@ export function VisitCard({
           <div>{date === undefined ? weeklyLabel(item.id) : hoursLabel(item.id, date)}</div>
           <div className="source-note">
             {info ? 'Venue notes checked ' + checked + '. ' : ''}
-            {info?.hours ? 'Regular venue hours. ' : 'Map hours where available. '}Check your date before
-            visiting.
+            {info?.hours
+              ? 'Regular venue hours. '
+              : venueInfo(item.id)?.source === 'Chicago Public Library'
+                ? 'Usual branch hours. '
+                : 'Map hours where available. '}
+            Check your date before visiting.
           </div>
           <div className="visitor-actions">
             {url && (

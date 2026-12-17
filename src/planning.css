@@ -61,6 +61,51 @@
   line-height: 1.46;
   margin: 6px 0;
 }
+.interest-list {
+  margin: 12px 0;
+  background: var(--card);
+  border-radius: 12px;
+  padding: 11px 13px;
+  font-size: 13px;
+}
+.interest {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+}
+.interest-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  justify-content: space-between;
+  padding: 10px 0 5px;
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.interest-list .interest-toggle small,
+.interest-list .story-stop small {
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 500;
+}
+.interest-toggle small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.interest-toggle span:last-child {
+  flex: none;
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 660;
+}
+.interest-choices {
+  padding-top: 6px;
+}
+.interest-choices p {
+  font-size: 12px;
+}
 .trip-story .story-lead {
   font-size: 14px;
   color: inherit;

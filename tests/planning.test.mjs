@@ -55,7 +55,7 @@ test('opening rules retain weekly closures, split days and overnight carryover',
     assert.equal(parseWeek(rule), null)
   assert.equal(weekday('2028-02-28', 2), 2)
   assert.equal(weekday('Flexible'), undefined)
-  assert.equal(Object.values(guide).filter((r) => r.length <= 5 && r[4]).length, 1559)
+  assert.equal(Object.values(guide).filter((r) => r.length <= 6 && r[4]).length, 1559)
   assert.ok(Object.keys(guide).filter((id) => hoursOf(id)).length >= 1400)
 })
 test('unavailable dates, unknown hours and appointments are distinct', () => {
@@ -165,7 +165,11 @@ test('reviews exclude private data, reject invented priorities and validate the 
     assert.ok(!init.body.includes('Private'))
     return Response.json({
       choices: [
-        { message: { content: JSON.stringify({ focus: 'overrun', advice: 'Add a 45 minute break.' }) } },
+        {
+          message: {
+            content: JSON.stringify({ focus: 'overrun', advice: 'Add a 45 minute break.' }),
+          },
+        },
       ],
     })
   })

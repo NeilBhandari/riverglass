@@ -240,6 +240,17 @@ export function Review({ plan, day, today, ai, focus, commit, close }: ReviewPro
         Day {day} uses loaded routes. Other days use planned times without travel. Check holiday hours
         before visiting.
       </p>
+      {plan.profile.diet && (
+        <p>
+          Check menus and ingredients with each venue. Listed options can change and allergy safety is
+          unverified.
+        </p>
+      )}
+      {plan.profile.access && (
+        <p>
+          Confirm step-free access directly. The guide covers some venues, and routes may include stairs.
+        </p>
+      )}
       {plan.memory && (
         <div className="finding">
           <b>Conversation memory</b>

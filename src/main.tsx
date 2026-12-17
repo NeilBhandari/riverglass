@@ -1,5 +1,7 @@
 import cityAreas from './data/areas.json' with { type: 'json' }
-import { citywide } from './cityData.ts'
+import { citywide, extraPlaces } from './cityData.ts'
+import { civicId, guideOptions, matchesFilter, venueInfo } from './venueInfo.ts'
+import { VenueNotes } from './VenueNotes.tsx'
 import { weeklyLabel } from './hours.ts'
 import { createRoot } from 'react-dom/client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -7,6 +9,11 @@ import {
   ArrowLeft,
   ArrowUpRight,
   BedDouble,
+  BookOpen,
+  Trees,
+  Palette,
+  Martini,
+  Music,
   Bookmark,
   Building2,
   Check,
@@ -59,6 +66,10 @@ import type { TripLayer } from './dayRoute.ts'
 import { Planner } from './planner.tsx'
 import {
   foodTypes,
+  browsable,
+  typeOf,
+  cuisine,
+  display,
   loadGuide,
   sectionOf,
   sections,
@@ -176,7 +187,24 @@ const tabs = ['Explore', 'Guide', 'Hotels', 'Saved'] as const
 type Tab = (typeof tabs)[number]
 const stopIndex = (item: Item) => stops.findIndex((b) => b.id === item.id)
 function Icon({ kind }: { kind: string }) {
-  const Type = kind === 'hotel' ? BedDouble : foodTypes.has(kind) ? Utensils : Building2
+  const Type =
+    kind === 'hotel'
+      ? BedDouble
+      : kind === 'library' || kind === 'public_bookcase'
+        ? BookOpen
+        : ['mural', 'artwork', 'gallery'].includes(kind)
+          ? Palette
+          : ['park', 'playground', 'nature_reserve', 'garden'].includes(kind)
+            ? Trees
+            : ['historic_exterior', 'historic', 'memorial', 'museum'].includes(kind)
+              ? Landmark
+              : ['jazz', 'blues', 'music_venue'].includes(kind)
+                ? Music
+                : ['bar', 'pub', 'nightclub'].includes(kind)
+                  ? Martini
+                  : foodTypes.has(kind)
+                    ? Utensils
+                    : Building2
   return <Type size={20} />
 }
 function logo() {
@@ -308,22 +336,36 @@ function App() {
   const search = query.trim() !== ''
   const [section, setSection] = useState<Section>('Food')
   const [zone, setZone] = useState('')
+  const [feature, setFeature] = useState('')
+  const [food, setFood] = useState('')
   const [ready, setReady] = useState<boolean>()
   const browsing = tab === 'Guide' && !search
   const needsGuide = !!citywide && (planning || !!detail || search || tab !== 'Explore')
   useEffect(() => {
     if (needsGuide) void loadGuide().then(setReady)
   }, [needsGuide, tab])
-  const guide = useMemo(() => {
+  const listings = useMemo(() => {
     if (!browsing) return []
-    const matches = city.places
+    return [...city.places, ...extraPlaces.values()]
       .map((p) => getItem(p.id))
-      .filter((x) => sectionOf(x) === section && (!zone || within(x, zone)))
+      .filter((x) => browsable(x) && sectionOf(x) === section && (!zone || within(x, zone)))
+  }, [section, zone, browsing, ready])
+  const foodList = useMemo(
+    () =>
+      section === 'Food'
+        ? [...new Set(listings.flatMap((i) => cuisine(i).split(', ')).filter(Boolean))].sort()
+        : [],
+    [listings, section],
+  )
+  const guide = useMemo(() => {
+    const matches = listings.filter(
+      (i) => matchesFilter(i, typeOf(i), feature) && (!food || cuisine(i).split(', ').includes(food)),
+    )
     const center = centers[zone]
     return center
       ? matches.sort((a, b) => distance(center, a.point) - distance(center, b.point))
       : matches.sort((a, b) => a.name.localeCompare(b.name))
-  }, [section, zone, browsing, ready])
+  }, [listings, feature, food, zone])
   const matches = useMemo(() => (query.trim() ? searchIds(query) : []), [query, ready])
   const [pageSize, setPageSize] = useState(48)
   const featured = tab === 'Explore' && !search
@@ -611,6 +653,7 @@ function App() {
             Use in my trip
           </button>
         )}
+        <VenueNotes item={item} />
         {official && (
           <p>
             {official.detail} {official.booking}
@@ -646,12 +689,24 @@ function App() {
             <dd>{item.point[0].toFixed(6)}°</dd>
           </div>
           <div>
-            <dt>OpenStreetMap</dt>
-            <dd>
-              <a href={'https://www.openstreetmap.org/' + item.id.replace(/^poi\//, '')} {...external}>
-                {item.id} ↗
-              </a>
-            </dd>
+            {civicId.test(item.id) || item.id.startsWith('visit/') ? (
+              <>
+                <dt>Directory</dt>
+                <dd>{venueInfo(item.id)?.source ?? 'Riverglass'}</dd>
+              </>
+            ) : (
+              <>
+                <dt>OpenStreetMap</dt>
+                <dd>
+                  <a
+                    href={'https://www.openstreetmap.org/' + item.id.replace(/^poi\//, '')}
+                    {...external}
+                  >
+                    {item.id} ↗
+                  </a>
+                </dd>
+              </>
+            )}
           </div>
           {peak && peak.volume !== b && (
             <div>
@@ -887,7 +942,7 @@ function App() {
                                     ? guide.length +
                                       ' places' +
                                       (zone ? ' · Nearest to center first' : ' · Across Chicago')
-                                    : 'No matches here. Try another area or category.'
+                                    : 'No listed match here. Try another area or clear your filters.'
                               : search
                                 ? matches.length + ' matches'
                                 : tab === 'Hotels'
@@ -908,6 +963,7 @@ function App() {
                                   onChange={(e) => {
                                     const a = e.target.value
                                     setZone(a)
+                                    setFood('')
                                     setPageSize(48)
                                     if (a) engine.current?.neighborhood(centers[a])
                                     else engine.current?.home()
@@ -919,6 +975,52 @@ function App() {
                                   ))}
                                 </select>
                               </label>
+                              <div className="venue-filters">
+                                {section === 'Food' && (
+                                  <select
+                                    aria-label="Cuisine"
+                                    value={food}
+                                    disabled={!ready}
+                                    onChange={(e) => {
+                                      setFood(e.target.value)
+                                      setPageSize(48)
+                                    }}
+                                  >
+                                    <option value="">All cuisines</option>
+                                    {foodList.map((x) => (
+                                      <option key={x} value={x}>
+                                        {display(x)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                )}
+                                <select
+                                  aria-label="Listed features"
+                                  value={feature}
+                                  disabled={!ready}
+                                  onChange={(e) => {
+                                    setFeature(e.target.value)
+                                    setPageSize(48)
+                                  }}
+                                >
+                                  <option value="">All features</option>
+                                  {[...guideOptions[section], 'Wheelchair access'].map((t) => (
+                                    <option key={t}>{t}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              {(food || feature) && (
+                                <button
+                                  className="clear-filters"
+                                  onClick={() => {
+                                    setFood('')
+                                    setFeature('')
+                                    setPageSize(48)
+                                  }}
+                                >
+                                  Clear filters
+                                </button>
+                              )}
                               <div className="guide-filters">
                                 {sections.map((s) => (
                                   <button
@@ -926,6 +1028,8 @@ function App() {
                                     aria-pressed={section === s}
                                     onClick={() => {
                                       setSection(s)
+                                      setFeature('')
+                                      setFood('')
                                       setPageSize(48)
                                     }}
                                   >

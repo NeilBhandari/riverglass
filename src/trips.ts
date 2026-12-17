@@ -2,6 +2,7 @@ import { validTrip, type Trip } from '../shared/profile.ts'
 import { cityBuilding, keepBuilding, extraPlaces } from './cityData.ts'
 import { getItem } from './discovery.ts'
 import { validPlan, type Plan } from './itinerary.ts'
+import { extraId } from './venueInfo.ts'
 import type { Point } from './geo.ts'
 
 export const legacyKey = 'riverglass.chicago.brief.v1'
@@ -58,7 +59,7 @@ function validPin(p: Pin) {
     p &&
     keys(p, 'id name address kind height center') &&
     typeof p.id === 'string' &&
-    /^(way|relation|poi\/(node|way))\/\d{1,19}$/.test(p.id) &&
+    (/^(way|relation)\/\d{1,19}$/.test(p.id) || extraId.test(p.id)) &&
     [p.name, p.address, p.kind].every(
       (s) => typeof s === 'string' && s.length < 512 && !/[<>]/.test(s),
     ) &&
@@ -87,7 +88,14 @@ function withPins(item: Journey) {
   for (const id of placeIds(item.plan)) {
     const place = extraPlaces.get(id)
     if (place) {
-      pins.push({ id, name: place.name, center: place.point, kind: place.type, address: '', height: 0 })
+      pins.push({
+        id,
+        name: place.name,
+        center: place.point,
+        kind: place.type,
+        address: '',
+        height: 0,
+      })
       continue
     }
     const b = cityBuilding(id) ?? item.pins?.find((pin) => pin.id === id)

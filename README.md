@@ -47,9 +47,11 @@ Hosting is separate from this repository. The [deployment guide](DEPLOY.md) cove
 
 ## Neighborhood guide and themes
 
-Select **Explore map → Guide** to browse 4,328 food and drink listings, 1,723 sights, 223 stays and 197 experiences. The directory draws from the same Chicago OpenStreetMap extract as the map. It includes all 77 community areas and 21 additional neighborhood or district shortcuts. The shortcuts use a 1.35 km radius. Check current hours, programming, food requirements and access with each venue.
+Select **Explore map → Guide** to browse 4,329 food and drink listings, 2,589 sights, 223 stays and 1,265 experiences. Combine a cuisine with a feature such as outdoor seating, or choose **Sights → Murals** in Pilsen. The [area table](COVERAGE.md) counts the listings and regular hours in each community. The guide combines the Chicago OpenStreetMap extract with public park, library, mural and landmark directories. It includes all 77 community areas and 21 additional neighborhood or district shortcuts. The shortcuts use a 1.35 km radius. Check current hours, programming, food requirements and access with each venue.
 
-The [guide importer](scripts/city_guide.py) adds category, cuisine, address and community information where available. The [publisher](scripts/city_publish.py) filters duplicates and connects new records to the main pedestrian network within 65 m. The compressed details file is about 92 KB and loads on demand. Route jumps use the saved path independently of this file.
+The [guide importer](scripts/city_guide.py) adds category, cuisine, address and community information where available. The [publisher](scripts/city_publish.py) filters duplicates and connects new records to the main pedestrian network within 65 m. The [visitor data importer](scripts/venue_details.py) adds public listings and mapped amenities. These extra pins use a nearby street when a route is requested. The guide is 405 KB compressed and loads on demand. Route jumps use the saved path independently of this file.
+
+Under **Explain trip → Interests across the trip**, open a traveler's interest for alternatives. Select one to preview it on the map and review the day before adding it. A missing interest can be mentioned in the existing AI explanation. Comparing options runs locally and uses no additional model calls. [How the guide and recommendations work](PLANNER.md).
 
 Use the [planner](PLANNER.md) to build a trip around a theme or change one stop. Try “Three days with Mexican food in Pilsen and jazz” and “Replace lunch on day 2 with a Mexican restaurant in Pilsen.” The optional cloud model reads the request. The app finds mapped places, proposes a schedule locally and previews edits before applying them.
 

@@ -1,4 +1,5 @@
 import { after } from '../shared/stay.ts'
+import { accessConflict, hasAll, hasTag, profileRequirements, requestedTags } from './venueInfo.ts'
 import { additions } from './venues.ts'
 import type { Trip } from '../shared/profile.ts'
 import type { Item } from './discovery.ts'
@@ -6,7 +7,7 @@ import { areaOf, features, fold, typeOf, foodTypes } from './guide.ts'
 
 // Curated evidence supplements OSM categories. Provider search ideas are never
 // shown as facts, used as external links or accepted as map coordinates.
-import { visitors, type Visitor as Fact } from './visitor.ts'
+import { visitors, retiredSites, type Visitor as Fact } from './visitor.ts'
 const evidence: Record<string, Fact> = {
   ...visitors,
   'way/210326664': {
@@ -59,7 +60,8 @@ export function suitableAge(i: Item, p: Trip) {
 }
 export function bookingFit(i: Item, p: Trip) {
   const v = fact(i)
-  if (!v) return 0
+  const access = p.access && profileRequirements(p).access && hasTag(i, 'Wheelchair access') ? 2400 : 0
+  if (!v) return access
   // Known free entry gets more weight as the per-person daily budget shrinks.
   // Never compare USD reference costs directly with another currency.
   const usd = (p.currency ?? 'USD') === 'USD'
@@ -68,7 +70,11 @@ export function bookingFit(i: Item, p: Trip) {
   const lowBudget =
     (usd && amount <= 90) ||
     /\b(?:affordable|budget|cheap|free)\b/i.test([p.must, p.theme, ...(p.interests ?? [])].join(' '))
-  return Number(!!v.allAges && withChildren(p)) * 450 + (v.entry === 'Free entry' && lowBudget ? 650 : 0)
+  return (
+    access +
+    Number(!!v.allAges && withChildren(p)) * 450 +
+    (v.entry === 'Free entry' && lowBudget ? 650 : 0)
+  )
 }
 // A seasonal facility can be unavailable even when its building is open.
 export function seasonalMismatch(i: Pick<Item, 'id'>, p: Trip, day: number, q: string) {
@@ -83,7 +89,15 @@ export function seasonalMismatch(i: Pick<Item, 'id'>, p: Trip, day: number, q: s
     return false
   return closed.includes(Number(after(p.start, day - 1).slice(5, 7)))
 }
+export function suitsGroup(i: Item, requirements: ReturnType<typeof profileRequirements>) {
+  if (requirements.access && accessConflict(i)) return false
+  if (requirements.dietary.length && foodTypes.has(i.kind) && !hasAll(i, requirements.dietary))
+    return false
+  return true
+}
 export function eligible(i: Item, p: Trip, weekday?: number) {
+  if (retiredSites.has(i.id)) return false
+  if ((p.diet || p.access) && !suitsGroup(i, profileRequirements(p))) return false
   const info = fact(i)
   if (
     withChildren(p) &&
@@ -170,6 +184,7 @@ function tokens(item: Item, kind: string, known?: Fact) {
 }
 export function themeMatcher(p: Trip) {
   const theme = fold(p.theme ?? '')
+  const required = requestedTags(theme)
   const core = [...new Set(words(theme))]
   const animalTheme = animal.test(theme)
   const avoid = fold(p.avoid ?? '')
@@ -189,7 +204,7 @@ export function themeMatcher(p: Trip) {
     const kind = typeOf(item)
     if (!item.place || kind === 'area' || item.kind === 'hotel' || item.id.startsWith('station/'))
       return 0
-    if (!eligible(item, p)) return 0
+    if (!eligible(item, p) || (required.length && !hasAll(item, required))) return 0
     if (
       avoid &&
       (avoid.includes(fold(item.name)) ||

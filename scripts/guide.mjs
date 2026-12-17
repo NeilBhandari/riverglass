@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { serveTile } from './static-tile.mjs'
 import { currentKey, tripPrefix, legacyKey } from '../src/trips.ts'
@@ -22,6 +22,8 @@ const plan = (p) =>
     [currentKey, tripPrefix],
   )
 const errors = []
+const dir = process.env.RIVERGLASS_QA || 'qa'
+mkdirSync(dir, { recursive: true })
 try {
   const p = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -83,11 +85,33 @@ try {
     .getByText(/Hyde Park/)
     .waitFor()
   await click('Guide')
+  const feature = p.getByLabel('Listed features')
+  await p.getByLabel('Cuisine').selectOption('ethiopian')
+  await feature.selectOption('Outdoor seating')
+  await p.locator('.row').filter({ hasText: 'Demera Ethiopian Restaurant' }).first().waitFor()
+  await click('Clear filters')
+  await click('Sights')
+  await p.getByLabel('Guide area').selectOption('Burnside')
+  await feature.selectOption('Playground')
+  await p.locator('.row').filter({ hasText: 'Burnside Park' }).locator('.item').click()
+  await p.locator('.venue-tags').getByText('Basketball').waitFor()
+  assert.match(
+    await p.locator('.venue-source a').getAttribute('href'),
+    /chicagoparkdistrict\.com\/node\/571/,
+  )
+  await p.screenshot({ path: dir + '/Burnside-390.png' })
+  await click('Back to guide')
   await p.getByLabel('Guide area').selectOption('Pilsen')
+  await feature.selectOption('Murals')
+  await p.locator('.row').filter({ hasText: 'Alley Wall Project' }).first().waitFor()
+  await p.screenshot({ path: dir + '/Murals-390.png' })
+  await click('Food')
   await p.locator('.row').first().waitFor()
   assert.ok((await p.locator('.row').count()) <= 48)
   await click('Experiences')
   await p.getByLabel('Guide area').selectOption('Loop')
+  // The expanded bar directory places some music venues beyond page 1.
+  await p.getByLabel('Listed features').selectOption('Live music')
   await p.locator('.row').filter({ hasText: 'Jazz Showcase' }).first().waitFor()
   assert.equal(metadata, 1)
   await click('My trip')
@@ -139,6 +163,8 @@ try {
   // Reset the test fixture only after the first page has flushed its autosave.
   await p.addInitScript(
     ([key, legacy, profile, prefix]) => {
+      if (sessionStorage.familyDone) return
+      sessionStorage.familyDone = 'yes'
       localStorage.removeItem(prefix + localStorage.getItem(key))
       localStorage.removeItem(key)
       localStorage.setItem(legacy, JSON.stringify(profile))
@@ -159,8 +185,85 @@ try {
   assert.ok(stops.some((i) => typeOf(i) === 'aquarium'))
   assert.ok(stops.some((i) => typeOf(i) === 'museum' || /museum/i.test(i.name)))
   assert.ok(stops.some((i) => serves(i, 'pizza')))
+  // A fresh mock profile exercises more than one request for the same person.
+  const group = {
+    ...family,
+    days: 3,
+    start: '2027-05-04',
+    interests: ['Family fun'],
+    wishes: [
+      { who: 'daughter', theme: 'murals in Pilsen', when: 1 },
+      { who: 'daughter', theme: 'libraries' },
+      { who: 'son', theme: 'boxing' },
+      { who: 'friend', theme: 'dragons on unicycles' },
+    ],
+  }
+  await p.addInitScript(
+    ([key, legacy, profile, prefix]) => {
+      localStorage.removeItem(prefix + localStorage.getItem(key))
+      localStorage.removeItem(key)
+      localStorage.setItem(legacy, JSON.stringify(profile))
+    },
+    [currentKey, legacyKey, group, tripPrefix],
+  )
+  await p.reload()
+  await click('My trip')
+  await click('Build my itinerary')
+  await button('Follow route').waitFor()
+  await click('Save trip')
+  const original = await plan(p)
+  assert.equal(original.profile.days, 3)
+  if ((await button('Explain trip').getAttribute('aria-expanded')) !== 'true')
+    await click('Explain trip')
+  const interests = p.locator('.interest-toggle')
+  await interests.nth(3).waitFor()
+  assert.match(await interests.first().innerText(), /Day 1/i)
+  assert.match(await interests.nth(3).innerText(), /No visit scheduled/i)
+  await interests.nth(3).click()
+  await p
+    .locator('.interest-choices')
+    .getByText(/couldn’t match/)
+    .waitFor()
+  await interests.first().click()
+  const optionsForFirst = p.locator('.interest-choices .story-stop')
+  await optionsForFirst.first().waitFor()
+  await optionsForFirst.first().scrollIntoViewIfNeeded()
+  await p.screenshot({ path: dir + '/Interests-390.png' })
+  await optionsForFirst.first().click()
+  const save = button('Add to day 1')
+  await save.waitFor()
+  assert.deepEqual((await plan(p)).days, original.days)
+  await save.click()
+  await click('Save trip')
+  const extended = await plan(p)
+  assert.equal(extended.days[1].stops.length, original.days[1].stops.length + 1)
+  assert.deepEqual(extended.days[2], original.days[2])
+  assert.deepEqual(extended.days[3], original.days[3])
+  assert.ok(extended.days[1].stops.some((s) => s.id?.startsWith('poi/mural/')))
+  await button('Follow route').waitFor()
+  await click('Follow route')
+  const seek = await button('End').evaluate((b) => {
+    const {
+      frames,
+      walking: { requests },
+    } = window.metrics
+    b.click()
+    return new Promise((done) =>
+      requestAnimationFrame(() =>
+        done([
+          window.metrics.frames - frames,
+          window.metrics.walking.requests - requests,
+          window.metrics.routePoint?.length,
+        ]),
+      ),
+    )
+  })
+  assert.deepEqual(seek, [1, 0, 2])
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
   assert.deepEqual(errors, [])
-  console.log('Mobile guide, citywide stays, theme selection and one-stop edit passed')
+  console.log(
+    'Mobile guide, citywide stays, group recommendations, edit and one-frame mural route jump passed',
+  )
 } finally {
   await browser.close()
 }

@@ -2,6 +2,7 @@ import type { Flag, ReviewRequest } from '../shared/review.ts'
 import { cash, clock, costOf, nameOf, schedule, type Plan } from './itinerary.ts'
 import { forecast } from './budget.ts'
 import { getItem, distance } from './discovery.ts'
+import { venueKey } from './venueInfo.ts'
 import { foodTypes } from './guide.ts'
 import { dayTiming, orderStops } from './optimize.ts'
 import { repairDay } from './suggestions.ts'
@@ -92,7 +93,8 @@ export function reviewPlan(plan: Plan, day: number, today: ReturnType<typeof sch
       }
       if (stop.id && !hoursOf(stop.id)) unknown++
       if (stop.id) {
-        const other = seen.get(stop.id)
+        const key = venueKey(getItem(stop.id))
+        const other = seen.get(key)
         if (other)
           add(
             'repeat',
@@ -102,7 +104,7 @@ export function reviewPlan(plan: Plan, day: number, today: ReturnType<typeof sch
             n,
             i,
           )
-        else seen.set(stop.id, n)
+        else seen.set(key, n)
       }
     }
     // Check adjacent swaps in linear time without requesting distant route tiles.

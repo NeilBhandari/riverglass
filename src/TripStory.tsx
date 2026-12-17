@@ -3,6 +3,8 @@ import { ChevronRight, X } from 'lucide-react'
 import { explainWithAI } from './plannerAI.ts'
 import { storyParts } from './story.ts'
 import type { Plan } from './itinerary.ts'
+import { requestsFor, ideasFor, type Ideas } from './traveler.ts'
+import { windowLabel } from './conversation.ts'
 import type { Story } from '../shared/story.ts'
 
 type Reply = { story: Story; provider: string }
@@ -13,13 +15,29 @@ export function TripStory({
   ai,
   close,
   focus,
+  add,
+  day,
 }: {
+  add: (day: number, id: string) => void
+  day: number
   plan: Plan
   ai: boolean
   close: () => void
   focus: (day: number, id: string) => void
 }) {
   const { pages, missing, privateStops } = useMemo(() => storyParts(plan), [plan])
+  const interests = useMemo(() => requestsFor(plan), [plan])
+  const [active, expand] = useState<number>()
+  const [ideas, show] = useState<Ideas>()
+  useEffect(() => {
+    const entry = active === undefined ? undefined : interests[active]
+    if (!entry) return
+    const controller = new AbortController()
+    void ideasFor(plan, entry.wish, entry.visit?.day ?? day, controller.signal).then((result) => {
+      if (!controller.signal.aborted) show(result)
+    })
+    return () => controller.abort()
+  }, [active, interests, plan, day])
   const [part, select] = useState(0)
   const [attempt, retry] = useState(0)
   const page = pages[part]
@@ -101,6 +119,59 @@ export function TripStory({
           )}
         </div>
       )}
+      {!!interests.length && (
+        <div className="interest-list">
+          <strong>Interests across the trip</strong>
+          {interests.map(({ wish, visit }, i) => {
+            const label = [wish.who, wish.theme, windowLabel(wish.when)]
+              .filter(Boolean)
+              .join(' · ')
+              .replace(/^./, (c) => c.toUpperCase())
+            return (
+              <div className="interest" key={i}>
+                <button
+                  className="interest-toggle"
+                  type="button"
+                  aria-expanded={i === active}
+                  onClick={() => {
+                    show(undefined)
+                    expand(active === i ? undefined : i)
+                  }}
+                >
+                  <span>
+                    <b>{label}</b>
+                    <small>
+                      {visit ? 'Day ' + visit.day + ' · ' + visit.item.name : 'No visit scheduled'}
+                    </small>
+                  </span>
+                  <span>{active === i ? 'Close' : visit ? 'More ideas' : 'Find ideas'}</span>
+                </button>
+                {active === i && (
+                  <div className="interest-choices">
+                    {visit && (
+                      <button className="small-action" onClick={() => focus(visit.day, visit.item.id)}>
+                        Show on map
+                      </button>
+                    )}
+                    <p role="status">{ideas?.message ?? 'Looking through the Chicago guide…'}</p>
+                    {ideas?.choices.map((x) => (
+                      <button key={x.id} className="story-stop" onClick={() => add(x.day, x.id)}>
+                        <span>
+                          <b>
+                            Day {x.day} · {x.name}
+                          </b>
+                          <small>{x.detail}</small>
+                        </span>
+                        <ChevronRight size={15} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
       {page?.rows.map(({ stop, id, index, minutes }, i) => (
         <button key={i} className="story-stop" onClick={() => focus(stop.day, id)}>
           <span>
@@ -117,9 +188,7 @@ export function TripStory({
         </button>
       ))}
       {!!missing.length && (
-        <p className="trip-warn">
-          I couldn’t fit {missing.join(', ')} into this schedule. Try another day or broaden the request.
-        </p>
+        <p className="trip-warn">Use Find ideas to explore options for each unscheduled interest.</p>
       )}
       {!!privateStops && <p>Personal or unavailable stops stay off this summary.</p>}
       {page && <p>Confirm opening hours, age rules and any bookings before visiting.</p>}
