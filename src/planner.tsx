@@ -70,6 +70,9 @@ function preparing(p: Trip, q: Topic) {
   if (q === 'travel') {
     delete copy.transport
     delete copy.walking
+    delete copy.routeBy
+    delete copy.maxWalk
+    delete copy.noDrive
   }
   if (q === 'notes') {
     delete copy.notes

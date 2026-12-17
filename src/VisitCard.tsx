@@ -54,6 +54,7 @@ export function VisitCard({
           {info ? (
             <div>
               {info.detail}
+              {info.admissionUSD && ' · $' + info.admissionUSD + ' USD general adult admission'}
               {info.booking && ' · ' + info.booking}
             </div>
           ) : (

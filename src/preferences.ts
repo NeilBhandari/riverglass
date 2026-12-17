@@ -1,3 +1,4 @@
+import { readRouting } from './routePreferences.ts'
 import { readTravel } from './travel.ts'
 import { parse } from 'chrono-node/en'
 import { chicagoDate, after } from '../shared/stay.ts'
@@ -50,6 +51,8 @@ export function nextTopic(p: Trip): Topic {
 }
 export function mergeTrip(p: Trip, change: Trip, replaceInterests = false): Trip {
   const out = { ...p, ...change }
+  if (change.transport === 'Drive' && !change.noDrive) delete out.noDrive
+  if (out.noDrive && out.transport === 'Drive') out.transport = 'Public transit'
   if (change.interests && !replaceInterests)
     out.interests = [
       ...new Set([...(p.interests ?? []).filter((x) => x !== 'Open to ideas'), ...change.interests]),
@@ -287,6 +290,10 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
     p.walking !== 'Short walks'
   )
     p.transport = 'Walk'
+  const routing = readRouting(s)
+  Object.assign(p, routing)
+  if (routing.routeBy || routing.maxWalk || routing.noDrive || routing.access)
+    p.transport = 'Public transit'
   if (q === 'travel' && unsure) {
     if (!prior.transport) p.transport = 'Flexible'
     if (!prior.walking) p.walking = 'Flexible'
@@ -302,7 +309,12 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
       /\b(?:downtown|luxury|boutique|budget|quiet|affordable|central|riverfront|cheap|upscale)(?: [a-z]+)? (?:hotel|accommodation|room)\b/i,
     )![0]
   const avoiding = text.match(/\b(?:avoid|skip|stay away from|no|don't want|not into)\s+([^,.;!?]+)/i)
-  if (avoiding && !/flight|hotel|budget|preference|dates/.test(avoiding[1].toLowerCase()))
+  if (
+    avoiding &&
+    !/flight|hotel|budget|preference|dates|driv(?:e|ing)|^cars?\b|^more than \d+ min/.test(
+      avoiding[1].toLowerCase(),
+    )
+  )
     p.avoid = avoiding[1]
   if (/touristy|tourist traps/.test(s) && /avoid|not|aren.t|less|skip/.test(s)) p.avoid = 'Tourist traps'
   const must = text.match(/\b(?:must(?: see| do| include)?|definitely want|can.t miss)\s+([^,.;!?]+)/i)

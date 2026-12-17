@@ -49,7 +49,8 @@ export function forecast(plan: Plan, day: number, settings = allowanceDefaults(p
         if (+key === day) dayCost += cents(s.price) * (s.perPerson ? people : 1)
         continue
       }
-      if (s.id && fact({ id: s.id })?.entry === 'Free entry') continue
+      const info = s.id ? fact({ id: s.id }) : undefined
+      if (info?.entry === 'Free entry') continue
       if (!settings || !s.id) {
         unpriced++
         continue
@@ -59,7 +60,9 @@ export function forecast(plan: Plan, day: number, settings = allowanceDefaults(p
         unpriced++
         continue
       }
-      const cost = cents(foodTypes.has(item.kind) ? settings.meal : settings.visit) * people
+      const admission = (p.currency ?? 'USD') === 'USD' ? info?.admissionUSD : undefined
+      const cost =
+        cents(admission ?? (foodTypes.has(item.kind) ? settings.meal : settings.visit)) * people
       extras += cost
       if (+key === day) dayCost += cost
     }

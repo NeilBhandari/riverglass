@@ -61,7 +61,7 @@ export function Spending({ plan, day, commit }: Base) {
       )}
       <p>
         {settings
-          ? 'These are editable assumptions. Entered prices replace allowances.'
+          ? 'USD estimates use listed adult admission where available. Entered prices take priority over estimates.'
           : 'Enter assumptions in ' + p.currency + '. No automatic currency conversion.'}{' '}
         Meals, visits and daily transport are per traveler. Rooms cover the group.
       </p>

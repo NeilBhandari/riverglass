@@ -37,6 +37,64 @@
   padding: 3px;
   border-radius: 13px;
 }
+.travel-choices:has(> button:nth-child(3):last-child) {
+  grid-template-columns: 1fr 1.4fr 1fr;
+}
+.cta-compare {
+  margin: 5px 0;
+  border-radius: 12px;
+  background: var(--wash);
+  line-height: 1.45;
+  font-size: 12px;
+}
+.cta-title,
+.cta-apply,
+.cta-result label {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  min-height: 42px;
+  align-items: center;
+  font-weight: 600;
+  padding: 0 12px;
+  color: var(--blue);
+}
+.cta-title svg:last-child {
+  margin-left: auto;
+}
+.cta-title[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.cta-result {
+  display: grid;
+  gap: 5px;
+  padding: 0 12px 10px;
+}
+.cta-result label {
+  color: var(--muted);
+  padding: 0;
+  justify-content: space-between;
+}
+.cta-result strong {
+  color: var(--ink);
+}
+.cta-result select {
+  font-size: 14px;
+  color: var(--ink);
+  border: 0;
+  border-radius: 9px;
+  padding: 7px 4px;
+  background: var(--card);
+  max-width: 68%;
+}
+.cta-apply {
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--card);
+}
+.cta-apply:disabled {
+  color: var(--muted);
+}
 .travel-choices button {
   display: flex;
   flex-direction: column;

@@ -91,9 +91,15 @@ Try “Three days of Mexican food in Pilsen and jazz” or “A relaxed family m
 
 To change a single meal, try “Replace lunch on day 2 with a Mexican restaurant in Pilsen.” You can compare suggestions before applying the change. Venue matching stays on the device with or without cloud assistance. A guide entry does not establish allergy safety, accessibility or availability.
 
-For public transit trips without a suitable train, the planner checks for a walking route. It suggests walks of up to 10 minutes for short walks, 40 minutes for moderate or flexible walks, and 60 minutes for long walks. A mode you select for a specific leg takes priority.
+### Travel preferences and fares
 
-For longer citywide trips without a suitable train the planner also checks buses. **Compare → Bus + walk** runs the same search for a single leg. Tap the time to use the route. The itinerary shows stops, directions, time between rides and a first-boarding fare. This estimate stays separate from your daily allowance.
+Choose **Compare CTA routes** on a citywide leg to compare the fastest, lowest fare, fewest transfers and least walking options. For a central walk, expand **Compare** first. Each alternative shows total time, walking, transfers and adult fare. Use it for just that leg, or change your defaults under **Daily schedule** > **Trip default** > **CTA routes & walking**. You can also ask the assistant to avoid driving, keep walking under 15 minutes or minimize transfers. Review before applying. The change keeps your stops, fixed times and hotels. Flexible times may move as each day recalculates.
+
+Walking limits include the approach, transfers and exit on each leg. Automatic routes can suggest a short walk. An explicit per-leg selection takes precedence and a walk over the cap gets a warning. Avoiding driving overrides saved car choices. If no suitable connection appears, check another mode or relax the cap. A step-free request stays local. It selects accessible rail stations and avoids mapped stairs on the combined CTA search. It cannot establish elevator operation, step-free sidewalks or curb access.
+
+For trips across the city, a public transit preference lets Riverglass consider bus and train combinations automatically. Use **Compare** > **Bus + walk** for buses alone. Tap the travel time and choose a stop or transfer to move the 3D camera. The route is ready to follow while new map detail loads.
+
+**Budget** > **Check CTA fares** checks one scheduled day at a time. It compares full-fare Ventra taps with rolling passes for each traveler. It includes hotel moves and excludes missing connections with a warning. For complete USD plans using walking and CTA, a separate projection replaces the daily transport allowance with the fare estimate. Your saved budget stays unchanged. USD estimates use listed adult admission for the [American Writers Museum](https://americanwritersmuseum.org/visit/) and the [International Museum of Surgical Science](https://imss.org/plan-your-visit/). Enter a price to override it. Check the venue link for current prices, holiday changes and admission policies.
 
 **Compare → Accessible stations** filters rail boarding, changes and exits by CTA station status. A wheelchair or step-free preference applies this filter to automatic train choices. The route can include an entrance from CTA, a nearby wheelchair-tagged OpenStreetMap entrance or a station with no entrance details. Verify local conditions and elevator availability. Bus walks can include stairs and flag them when mapped.
 

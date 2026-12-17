@@ -14,6 +14,8 @@ import {
   typeOf,
   summary,
 } from './guide.ts'
+import { ranks } from './routePreferences.ts'
+import { isPriority } from '../shared/profile.ts'
 import { retiredSites } from './visitor.ts'
 import { venueKey, requestedTags, hasAll, profileRequirements } from './venueInfo.ts'
 import { travelWindow } from './travel.ts'
@@ -67,6 +69,7 @@ export type Connection = {
   leg?: Walk
 }
 export const labels: Record<Mode, string> = {
+  ...ranks,
   walk: 'Walk',
   drive: 'Drive',
   train: 'Train + walk',
@@ -999,7 +1002,14 @@ export function chooseMode(plan: Plan, day: number, key: string, mode: Mode): Pl
   const current = plan.days[day] ?? { stops: [] }
   const modes = { ...current.modes }
   const [a, b] = key.split('|')
-  if (mode === 'walk' && !regionalPair(a, b)) delete modes[key]
+  if (
+    mode === 'walk' &&
+    !regionalPair(a, b) &&
+    !plan.profile.routeBy &&
+    !plan.profile.noDrive &&
+    !plan.profile.maxWalk
+  )
+    delete modes[key]
   else modes[key] = mode
   return { ...plan, days: { ...plan.days, [day]: { ...current, modes, edited: true } } }
 }
@@ -1075,34 +1085,62 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
       )
         initial = 'train'
     }
-    if (citywide && initial === 'train' && profileRequirements(p.profile).access) initial = 'access'
-    const selected = p.days[day]?.modes?.[key]
+    const accessible = profileRequirements(p.profile).access
+    const { routeBy, maxWalk, noDrive } = p.profile
+    const smart =
+      !!(
+        routeBy ||
+        noDrive ||
+        maxWalk ||
+        (p.profile.transport === 'Public transit' && (regionalPair(from, to.id) || accessible))
+      ) && !!citywide?.routing?.bus
+    if (noDrive && initial === 'drive') initial = 'walk'
+    if (
+      smart &&
+      from &&
+      to.id &&
+      from !== to.id &&
+      (initial === 'train' ||
+        (initial === 'walk' &&
+          distance(getItem(from).point, getItem(to.id).point) > Math.min(400, (maxWalk ?? 10) * 60)))
+    )
+      initial = routeBy ?? 'fastest'
+    if (citywide && initial === 'train' && accessible) initial = 'access'
+    const saved = p.days[day]?.modes?.[key]
+    const selected = saved === 'drive' && noDrive ? undefined : saved
     let mode = selected ?? initial
-    let leg = prev && lookup(from, to.id, mode, date, next)
+    let leg = prev && lookup(from, to.id, mode, date, next, maxWalk, accessible)
+    if (smart && !selected && mode === 'walk' && leg && maxWalk && leg.minutes > maxWalk) {
+      mode = routeBy ?? 'least'
+      leg = lookup(from, to.id, mode, date, next, maxWalk, accessible)
+    }
     if (
       !selected &&
-      mode === 'train' &&
+      (mode === 'train' || mode === 'access' || isPriority(mode)) &&
       !leg &&
       from &&
       to.id &&
-      p.profile.transport === 'Public transit' &&
-      trainUnavailable(from, to.id, date, next)
+      (p.profile.transport === 'Public transit' ||
+        from.startsWith('station/') ||
+        to.id.startsWith('station/')) &&
+      trainUnavailable(from, to.id, date, next, mode, maxWalk, accessible)
     ) {
       const limit =
-        p.profile.walking === 'Short walks' ? 10 : p.profile.walking === 'Long walks' ? 60 : 40
+        maxWalk ??
+        (p.profile.walking === 'Short walks' ? 10 : p.profile.walking === 'Long walks' ? 60 : 40)
       // Avoid loading a cross-city walking graph for an impossible transfer.
-      if (distance(getItem(from).point, getItem(to.id).point) < limit * 80 + 150) {
+      if (
+        !accessible &&
+        distance(getItem(from).point, getItem(to.id).point) < Math.min(3300, limit * 80 + 150)
+      ) {
         const walk = lookup(from, to.id, 'walk', date, next)
         if (walk && walk.minutes <= limit) {
           mode = 'walk'
           leg = walk
         }
-      } else if (citywide?.routing?.bus && next < 1440) {
-        const bus = lookup(from, to.id, 'bus', date, next)
-        if (bus && (p.profile.walking !== 'Short walks' || (bus.walkMinutes ?? Infinity) <= limit)) {
-          mode = 'bus'
-          leg = bus
-        }
+      } else if (!isPriority(mode) && citywide?.routing?.bus && next < 1440) {
+        mode = p.profile.walking === 'Short walks' ? 'least' : 'fastest'
+        leg = lookup(from, to.id, mode, date, next, maxWalk, accessible)
       }
     }
     connections.push(
@@ -1115,7 +1153,7 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
             date,
             departure: next,
             leg,
-            trainFallback: !selected && initial === 'train' && mode === 'walk',
+            trainFallback: !selected && (initial === 'train' || isPriority(initial)) && mode === 'walk',
           }
         : undefined,
     )
@@ -1185,8 +1223,8 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
       0,
     ),
     longWalk:
-      p.profile.walking === 'Short walks' &&
-      legs.some((l) => l && (l.mode ? (l.walkMinutes ?? 0) : l.minutes) > 10),
+      (!!p.profile.maxWalk || p.profile.walking === 'Short walks') &&
+      legs.some((l) => l && (l.mode ? (l.walkMinutes ?? 0) : l.minutes) > (p.profile.maxWalk ?? 10)),
     paths: legs.flatMap((leg) => (leg?.points.length ? [leg.points] : [])),
   }
 }

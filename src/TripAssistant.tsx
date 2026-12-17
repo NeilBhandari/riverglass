@@ -1,4 +1,5 @@
 import { useWalking } from './walkClient.ts'
+import { previewRouting, routingEdit, type Routing } from './routePreferences.ts'
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import {
   TriangleAlert,
@@ -43,6 +44,7 @@ type Props = {
   onMinimize: () => void
 }
 type Answer = {
+  routing?: Routing
   operations?: Operation[]
   searches?: string[]
   explain?: boolean
@@ -57,6 +59,7 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
   let origin = local
   const parsed = localIntent(text)
   const scope = localScope(text)
+  const routing = scope !== 'new' && routingEdit(text)
   if (scope === 'brief' && Object.keys(readTravel(text)).length)
     return { origin: local, proposal: { scope, provider: local, change: {} } }
   const pieces = splitEdits(text)
@@ -65,10 +68,11 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
     'I couldn’t resolve every change. Nothing has been applied. Include a stop and a day for each change.'
   if (multiple && pieces.length > editLimit)
     return { origin, error: 'Try up to ' + editLimit + ' changes at a time.' }
-  if (multiple || !parsed || ['replace', 'add', 'stay'].includes(parsed.action)) await loadGuide()
+  if (!routing && (multiple || !parsed || ['replace', 'add', 'stay'].includes(parsed.action)))
+    await loadGuide()
   if (signal.aborted) return { origin: local }
   const criteria = preferences(parsed?.value ?? '')
-  if (cloud && validEditRequest({ edit: true, text })) {
+  if (cloud && !(routing && routing.access) && validEditRequest({ edit: true, text })) {
     try {
       // For an explicit new trip, use the same extraction as the initial
       // questionnaire. No competing single-stop instructions or second call.
@@ -77,6 +81,13 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
         return { origin: provider, proposal: { scope: 'new', change, provider } }
       }
       const reply = await readEdit(text, signal)
+      if ('scope' in reply && reply.scope === 'brief') {
+        const routeOnly = Object.keys(reply.change).every((k) =>
+          ['routeBy', 'maxWalk', 'noDrive', 'transport', 'walking'].includes(k),
+        )
+        const preferences = routeOnly && routingEdit(text, reply.change)
+        if (preferences) return { origin: reply.provider, routing: preferences }
+      } else if (routing) return { origin: reply.provider + ' + on device', routing }
       if ('changes' in reply || multiple) {
         const fromModel = 'changes' in reply ? readOperations(text, reply.changes) : undefined
         const operations = fromModel ?? readOperations(text)
@@ -154,6 +165,7 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
           : 'On device · AI unavailable'
     }
   } else if (cloud) origin = 'Kept on device'
+  if (routing) return { origin, routing }
   if (multiple) {
     const operations = readOperations(text)
     return { origin, operations, error: operations ? undefined : missing }
@@ -173,6 +185,8 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
   return { origin, intent: parsed }
 }
 function decide(session: EditSession, answer: Answer, choices: Answers): Decision {
+  if (answer.routing)
+    return previewRouting(session.pending?.plan ?? session.source, session.day, answer.routing)
   if (answer.operations) return runEdits(session, answer.operations, choices)
   if (answer.intent)
     return runEdits(session, [{ intent: answer.intent, searches: answer.searches }], choices)

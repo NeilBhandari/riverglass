@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Crosshair, Pause, Play, Route, X, ChevronDown } from 'lucide-react'
+import { isPriority } from '../shared/profile.ts'
 import { advance, along, type Jump, type RouteLeg, type Trace } from './routeTrack.ts'
 import './routePlayer.css'
 
@@ -86,7 +87,11 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
         <label className="route-picker">
           <span>
             {leg.waypoints.find((w) => w.fraction === fraction)?.label ??
-              (leg.mode === 'bus' ? 'Jump to a bus stop' : 'Jump to a mapped entrance')}
+              (isPriority(leg.mode)
+                ? 'Jump to a stop or transfer'
+                : leg.mode === 'bus'
+                  ? 'Jump to a bus stop'
+                  : 'Jump to a mapped entrance')}
           </span>
           <ChevronDown size={15} />
           <select
@@ -133,11 +138,13 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
         <button onClick={() => seek({ index, fraction: 0 })}>Start</button>
         <span>
           {distance(leg.meters)} · ~{leg.minutes} min{' '}
-          {leg.mode === 'train' || leg.mode === 'access'
-            ? 'train + walk'
-            : leg.mode === 'bus'
-              ? 'bus + walk'
-              : (leg.mode ?? 'walk')}
+          {isPriority(leg.mode)
+            ? 'CTA + walk'
+            : leg.mode === 'train' || leg.mode === 'access'
+              ? 'train + walk'
+              : leg.mode === 'bus'
+                ? 'bus + walk'
+                : (leg.mode ?? 'walk')}
         </span>
         <button onClick={() => seek({ index, fraction: 1 })}>End</button>
       </div>

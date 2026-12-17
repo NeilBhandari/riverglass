@@ -61,6 +61,7 @@ export function serviceDays(table: Record<string, string[]>, date: string) {
 
 export type Entrance = [lon: number, lat: number, ctaName: string, id: number]
 export type StationAccess = (Entrance[] | null)[]
+export type Platform = { id: number; side: 'start' | 'end'; entry?: Entrance }
 
 export function railRouter(
   data: Rail,
@@ -72,14 +73,8 @@ export function railRouter(
     run[1].forEach(([id], offset) => at[data.shapes[id][0]].push({ run, offset }))
   const station = (n: number): Point => [data.stations[n][1], data.stations[n][2]]
   const name = (n: number) => data.stations[n][0].split(' (')[0]
-  const entrance = (id: number) => accessible?.entries[id]?.[0]
-  function node(id: number) {
-    const entry = entrance(id)
-    return entry ? accessible!.pin([entry[0], entry[1]]) : data.nodes[id]
-  }
-  function describe(id: number) {
+  function describe(id: number, e?: Entrance) {
     if (!accessible) return
-    const e = entrance(id)
     if (!e) return name(id) + ' · CTA accessible station, entrance unknown'
     if (e[2]) return e[2] + ' · CTA entrance #' + e[3]
     const p = station(id)
@@ -103,17 +98,23 @@ export function railRouter(
     date: string,
     departure: number,
     signal: AbortSignal,
+    platform?: Platform,
   ): Promise<Walk | undefined> {
-    if (!data.access[0][a]?.length || !data.access[1][b]?.length || departure < 0 || departure >= 1440)
-      return
+    const starts = platform?.side === 'start' ? [[platform.id, 0] as Access] : data.access[0][a]
+    const ends = platform?.side === 'end' ? [[platform.id, 0] as Access] : data.access[1][b]
+    if (!starts?.length || !ends?.length || departure < 0 || departure >= 1440) return
     // Undated plans use an ordinary midweek schedule. Outside the feed,
     // use a matching sample weekday and explicitly label it in the result.
     const days = serviceDays(data.dates, date)
     if (!days) return
     const { calendar, service } = days
     const origin = departure * 60
-    const access = new Map(data.access[0][a]),
-      exit = new Map(data.access[1][b])
+    const access = new Map(starts),
+      exit = new Map(ends)
+    const selected = new Map<number, Entrance>()
+    const entrance = (id: number) => selected.get(id) ?? accessible?.entries[id]?.[0]
+    const node = (id: number, e = entrance(id)) => (e ? accessible!.pin([e[0], e[1]]) : data.nodes[id])
+    if (platform?.entry) selected.set(platform.id, platform.entry)
     const allowed = (id: number) => !accessible || !!accessible.entries[id]
     for (const table of [access, exit]) for (const id of table.keys()) if (!allowed(id)) table.delete(id)
     const connectors = new Map<number, Walk>()
@@ -209,8 +210,29 @@ export function railRouter(
       ] as const) {
         const key = inward ? id : ~id
         if (connectors.has(key)) continue
-        const endpoint = node(id)
-        const walk = await (inward ? street(from, endpoint, signal) : street(endpoint, to, signal))
+        const fixed = platform?.side === (inward ? 'start' : 'end')
+        let walk: Walk | undefined
+        if (fixed) {
+          const e = platform?.entry
+          walk = { minutes: 0, meters: 0, points: [e ? [e[0], e[1]] : station(id)] }
+        } else {
+          const entries = accessible?.entries[id]
+          // Check each mapped approach. Prefer CTA evidence on close calls.
+          let best = Infinity
+          for (const e of entries?.length ? entries : [undefined]) {
+            const endpoint = node(id, e)
+            const leg = await (inward ? street(from, endpoint, signal) : street(endpoint, to, signal))
+            if (!leg) continue
+            const gap = e ? distance([e[0], e[1]], station(id)) : 0
+            const seconds = leg.minutes * 60 + Math.ceil(gap / 1.32)
+            const score = seconds + (e && !e[2] ? 60 : 0)
+            if (seconds <= 1140 && score < best) {
+              walk = leg
+              best = score
+              if (e) selected.set(id, e)
+            }
+          }
+        }
         const table = inward ? access : exit
         if (!walk) {
           table.delete(id)
@@ -268,19 +290,28 @@ export function railRouter(
     const points = connectors.get(first.start)!.points.slice()
     const waypoints: NonNullable<Walk['waypoints']> = []
     function mark(id: number) {
-      if (entrance(id)) waypoints.push({ label: describe(id)!, index: points.length })
+      if (entrance(id)) waypoints.push({ label: describe(id, entrance(id))!, index: points.length })
     }
     if (entrance(first.start))
-      waypoints.push({ label: describe(first.start)!, index: points.length - 1 })
+      waypoints.push({ label: describe(first.start, entrance(first.start))!, index: points.length - 1 })
     const transfer =
       first !== last && first.end !== last.start ? cross.get(first.end + '_' + last.start) : undefined
     const transferMins = transfer ? mins(transfers[first.end].get(last.start)!) : 0
     for (const ride of chosen) {
+      if (ride !== first && (!transfer || !entrance(first.end))) {
+        waypoints.push({
+          label: 'Change trains · ' + name(first.end) + ' to ' + ride.line + ' Line',
+          index: points.length - 1,
+        })
+      }
       if (ride === last && transfer) {
         mark(first.end)
         points.push(...transfer.points)
         if (entrance(last.start))
-          waypoints.push({ label: describe(last.start)!, index: points.length - 1 })
+          waypoints.push({
+            label: describe(last.start, entrance(last.start))!,
+            index: points.length - 1,
+          })
       }
       for (const id of ride.parts) {
         const coords = data.shapes[id][3]
@@ -313,8 +344,12 @@ export function railRouter(
       .join(' · ')
     const wait = first.depart - origin - approach
     const steps = chosen.map((r, i) => ({
-      entry: i && first.end === r.start ? undefined : describe(r.start),
-      exit: r !== last && last.start === r.end ? undefined : describe(r.end),
+      vehicle: 'train' as const,
+      boardAt: r.depart,
+      alightAt: r.arrive,
+      through: !!i && first.end === r.start,
+      entry: i && first.end === r.start ? undefined : describe(r.start, entrance(r.start)),
+      exit: r !== last && last.start === r.end ? undefined : describe(r.end, entrance(r.end)),
       board: clock(r.depart),
       alight: clock(r.arrive),
       stops: r.parts.length,
@@ -339,9 +374,14 @@ export function railRouter(
       ' min walk'
     return {
       mode: accessible ? 'access' : 'train',
+      ...(accessible && { accessible: true }),
+      ...(connectors.get(first.start)?.steps || connectors.get(~last.end)?.steps || transfer?.steps
+        ? { steps: true }
+        : {}),
       ...(waypoints.length && { waypoints }),
       rides: steps,
       exitMinutes: mins(egress),
+      approachMinutes: mins(approach),
       minutes: mins(last.arrive + egress - origin),
       meters: Math.round(meters),
       points,

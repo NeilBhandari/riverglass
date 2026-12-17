@@ -229,7 +229,11 @@ export function cityLayer(scene: T.Scene, batches: T.Mesh[], ground: ReturnType<
     if (wide && !overview) void load()
     if (overview) overview.visible = wide && range < 11500
     if (floor) {
-      floor.visible = wide
+      // During a snap, keep the already loaded street backdrop until the
+      // destination's geometry is ready. Never delay the camera or request
+      // additional data just to bridge those frames.
+      const at = current && overviewAt(current, 1200)
+      floor.visible = wide || !!(at && Number.isFinite(range) && sections[at] && !live.has(at))
       floor.position.y = range > 6500 ? 1.45 : 0.04
     }
     const ready = (!wide || !overview) && Number.isFinite(range)

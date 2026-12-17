@@ -4,6 +4,7 @@ import type { Point } from './geo.ts'
 import { roadRouter, expandRoads } from './roadRouting.ts'
 import { railRouter } from './railRouting.ts'
 import { decode } from './walkRow.ts'
+import { isPriority, type Priority } from '../shared/profile.ts'
 
 export type WalkIndex = {
   regional?: RegionalIndex
@@ -17,8 +18,12 @@ export type WalkIndex = {
   sha256: string
   coreSha256: string
 }
-export type Mode = 'walk' | 'drive' | 'bike' | 'train' | 'bus' | 'access'
+export type Mode = 'walk' | 'drive' | 'bike' | 'train' | 'bus' | 'access' | Priority
 export type RideStep = {
+  vehicle: 'bus' | 'train'
+  boardAt: number
+  alightAt: number
+  through?: boolean
   board: string
   alight: string
   stops: number
@@ -31,6 +36,11 @@ export type RideStep = {
   exit?: string
 }
 export type Walk = {
+  accessible?: boolean
+  choices?: Record<
+    Priority,
+    { minutes: number; walking: number; fare: number; changes: number; lines: string }
+  >
   minutes: number
   meters: number
   points: Point[]
@@ -40,10 +50,11 @@ export type Walk = {
   service?: string
   rides?: RideStep[]
   exitMinutes?: number
+  approachMinutes?: number
   steps?: boolean
-  waypoints?: {label:string;index:number}[]
+  waypoints?: { label: string; index: number }[]
 }
-export type Pair = [string, string, Mode?, string?, number?]
+export type Pair = [string, string, Mode?, string?, number?, number?, boolean?]
 type Row = ([number, number, string] | null)[]
 type Section = {
   xy: number[]
@@ -281,12 +292,13 @@ export function walkEngine(index: WalkIndex, read: Read) {
   const positions = new Map(Object.keys(index.anchors).map((key, i) => [key, i]))
   let road: ReturnType<typeof roadRouter> | undefined, rail: ReturnType<typeof railRouter> | undefined
   async function route(
-    [from, to, mode = 'walk', date = '', departure = 540]: Pair,
+    [from, to, mode = 'walk', date = '', departure = 540, limit, accessible]: Pair,
     signal: AbortSignal,
   ) {
     signal.throwIfAborted()
     if (from === to) return zeroWalk
-    if (mode === 'bus' || mode === 'access') return regional?.([from,to,mode,date,departure],signal)
+    if (mode === 'bus' || mode === 'access' || isPriority(mode))
+      return regional?.([from, to, mode, date, departure, limit, accessible], signal)
     if (regional && (!positions.has(from) || !positions.has(to)))
       return regional([from, to, mode, date, departure], signal)
     if (mode !== 'walk') {

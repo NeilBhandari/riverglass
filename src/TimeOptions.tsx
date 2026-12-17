@@ -5,6 +5,9 @@ import { Clock3, ChevronDown } from 'lucide-react'
 import { type Timing, validTiming, timingFor } from '../shared/timing.ts'
 import { clock } from './hours.ts'
 import type { Plan } from './itinerary.ts'
+import { ranks, routingSummary, type Routing } from './routePreferences.ts'
+import { isPriority, priorities } from '../shared/profile.ts'
+import { citywide } from './cityData.ts'
 import './planning.css'
 
 const time = (n: number) =>
@@ -19,11 +22,15 @@ export function TimeOptions({
 }: {
   value: Timing
   travel?: Travel
-  save: (t: Timing, scope: 'day' | 'trip' | 'reset', travel?: Travel) => void
+  save: (t: Timing, scope: 'day' | 'trip' | 'reset', travel?: Travel, routing?: Routing) => void
   day?: number
   plan?: Plan
 }) {
   const [limits, setLimits] = useState<Travel>(travel ?? {})
+  const [priority, rank] = useState('')
+  const [cap, limit] = useState('')
+  const [noDrive, avoid] = useState(false)
+  const [stepFree, preferAccess] = useState(false)
   const defaults =
     day && plan ? (plan.days[day]?.timing ?? plan.profile.timing ?? timingFor(plan.profile.pace)) : value
   const change = (key: keyof Travel, val: number | undefined) => {
@@ -40,7 +47,9 @@ export function TimeOptions({
     [flex, setFlex] = useState(value.flex)
   const minutes = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3))
   const next = { start: minutes(start), end: minutes(end), buffer: Number(buffer), flex }
-  const valid = start && end && buffer && validTiming(next) && validTravel(limits)
+  const routes = scope === 'trip' && !!plan && !!citywide?.routing?.bus
+  const capOK = !routes || !cap || (Number.isInteger(+cap) && +cap >= 1 && +cap <= 180)
+  const valid = start && end && buffer && validTiming(next) && validTravel(limits) && capOK
   const load = (v: Timing) => {
     setStart(time(v.start))
     setEnd(time(v.end))
@@ -56,6 +65,10 @@ export function TimeOptions({
         aria-expanded={expanded}
         onClick={() => {
           setLimits(travel ?? {})
+          rank(plan?.profile.routeBy ?? '')
+          limit(String(plan?.profile.maxWalk ?? ''))
+          avoid(!!plan?.profile.noDrive)
+          preferAccess(plan?.profile.access === 'Step-free')
           load(defaults)
           setScope(day ? 'day' : 'trip')
           open(!expanded)
@@ -183,12 +196,64 @@ export function TimeOptions({
               </button>
             </details>
           ) : (
-            <p>Choose Trip default to edit arrival, departure, check-in or age.</p>
+            <p>Choose Trip default to edit arrival, departure, check-in, age or route preferences.</p>
+          )}
+          {routes && (
+            <details className="travel-options">
+              <summary>CTA routes & walking {routingSummary(plan!.profile)}</summary>
+              <div className="plan-fields">
+                <label>
+                  Prioritize
+                  <select value={priority} onChange={(e) => rank(e.target.value)}>
+                    <option value="">Automatic</option>
+                    {priorities.map((k) => (
+                      <option key={k} value={k}>
+                        {ranks[k]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Walk per leg (min)
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    max="180"
+                    placeholder="No limit"
+                    value={cap}
+                    onChange={(e) => limit(e.target.value)}
+                  />
+                </label>
+              </div>
+              <label>
+                <input type="checkbox" checked={noDrive} onChange={(e) => avoid(e.target.checked)} />{' '}
+                Avoid driving
+              </label>
+              {(!plan?.profile.access || plan.profile.access === 'Step-free') && (
+                <div>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={stepFree}
+                      onChange={(e) => preferAccess(e.target.checked)}
+                    />{' '}
+                    Use accessible stations and avoid mapped stairs
+                  </label>
+                </div>
+              )}
+              <p>
+                Uses CTA for automatic routes. Includes walking to, between and from rides. Manually
+                chosen routes stay in place unless driving is disabled.
+              </p>
+            </details>
           )}
           <p>
-            {valid
-              ? 'Chicago time. Breaks are extra time between visits. Fixed appointments stay put.'
-              : 'Leave at least an hour in the same day and choose breaks of 0–120 minutes.'}
+            {!capOK
+              ? 'Choose a walking limit of 1–180 minutes or leave it blank.'
+              : valid
+                ? 'Chicago time. Breaks are extra time between visits. Fixed appointments stay put.'
+                : 'Leave at least an hour in the same day and choose breaks of 0–120 minutes.'}
           </p>
           {scope === 'trip' && day && <p>Days with custom hours keep them.</p>}
           <div className="plan-actions">
@@ -197,7 +262,23 @@ export function TimeOptions({
               type="button"
               disabled={!valid}
               onClick={() => {
-                save(next, scope, scope === 'trip' ? limits : undefined)
+                save(
+                  next,
+                  scope,
+                  scope === 'trip' ? limits : undefined,
+                  routes
+                    ? {
+                        ...(isPriority(priority) ? { routeBy: priority } : {}),
+                        ...(cap ? { maxWalk: Number(cap) } : {}),
+                        ...(noDrive ? { noDrive } : {}),
+                        ...(stepFree
+                          ? { access: 'Step-free' }
+                          : plan?.profile.access === 'Step-free'
+                            ? { access: undefined }
+                            : {}),
+                      }
+                    : undefined,
+                )
                 open(false)
               }}
             >

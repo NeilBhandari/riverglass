@@ -17,6 +17,7 @@ import {
   interests,
   paces,
   transport,
+  isPriority,
   walks,
   sensitive,
   validTrip,
@@ -72,6 +73,9 @@ const fields = [
   'search',
   'pace',
   'transport',
+  'routeBy',
+  'maxWalk',
+  'noDrive',
   'walking',
   'hotel',
   'must',
@@ -132,6 +136,7 @@ const instruction = [
     currencies.join(', ') +
     ').',
   'flights and lodging mean included in budget (true or false). hotel, must and avoid must be short exact quotes from the message.',
+  'For transit preferences extract routeBy as fastest, cheapest (lowest fare), fewest (transfers) or least (walking). Only set maxWalk for an explicit walking limit in minutes per leg (1-180). Use noDrive true for avoiding cars or false to allow them again. Do not put these in avoid or interests. Do not infer limits from visit durations.',
   'pace (' +
     paces.join(', ') +
     '), transport (' +
@@ -171,6 +176,7 @@ const assistantPrompt = [
   'For individual edits use the following rules. Leave fields and wishes empty except as specified below.',
   editPrompt,
   'For 2 to 6 individual edits, including locks and edits on separate days, use action batch with changes in user order. Each change includes quote, the complete exact clause (cover the entire message, leaving out only joining punctuation or conjunctions). Extract each change using only that quote. Preserve pronouns like it and that as targets. Use find something nearby as an add. Leave top-level strings except action empty. Otherwise changes must be []. For more than six edits use clarify. Never silently discard a requested change.',
+  'Use update_trip for changes to route priorities, walking limits or driving preferences. Combine related preferences in fields.',
   'A request to add one place or meal is always add, never update_trip. For add and replace, keep the full requested place description including the meal in value. Omit the command verb, day and clock time from value. For descriptive searches include one wish: quote the distinctive interest from value as theme, give useful synonyms as terms and a directory category. These search hints can use related words. Leave wishes empty for exact venue names.',
   'Do not use clarify just because the user wants a new trip, multiple interests or several trip-wide preferences. Never confuse a targeted change with a new trip.',
 ].join(' ')
@@ -315,6 +321,17 @@ export function decode(raw: unknown, text: string, today: string): Trip | null {
       )
         return null
       addInterests(value, tags)
+    } else if (name === 'routeBy') {
+      if (!isPriority(value)) return null
+      result.routeBy = value
+    } else if (name === 'maxWalk') {
+      if (
+        !/^\d{1,3}$/.test(value) ||
+        !new RegExp('\\b' + value + '[ -]*min(?:ute)?s?\\b', 'i').test(text) ||
+        !/\bwalk/i.test(text)
+      )
+        continue
+      result.maxWalk = Number(value)
     } else if (['pace', 'transport', 'walking', 'currency'].includes(name)) {
       const choices =
         name === 'pace'
@@ -330,7 +347,7 @@ export function decode(raw: unknown, text: string, today: string): Trip | null {
     } else if (['days', 'travelers', 'budget'].includes(name) && value !== 'Flexible') {
       if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return null
       result[name] = Number(value)
-    } else if (name === 'lodging' || name === 'flights') {
+    } else if (name === 'lodging' || name === 'flights' || name === 'noDrive') {
       if (value !== 'true' && value !== 'false') return null
       result[name] = value === 'true'
     } else {
@@ -350,6 +367,7 @@ export function decode(raw: unknown, text: string, today: string): Trip | null {
   else if (wishes.length) result.wishes = wishes
   if (tags.size || wishes.length)
     result.interests = [...new Set([...wishes.map((w) => w.theme), ...tags])].slice(0, 16)
+  if (result.noDrive || result.maxWalk || result.routeBy) result.transport = 'Public transit'
   return validTrip(result) ? { ...result } : null
 }
 

@@ -222,7 +222,7 @@ async function check(width, height, online = false, repair = false) {
       await shot('Visitor-card')
       await click('Daily schedule')
       await click('Trip default')
-      await p.locator('.travel-options summary').click()
+      await p.getByText('Arrival, hotel & group', { exact: true }).click()
       await p.getByLabel('Arrive in Chicago').fill('14:30')
       await p.getByLabel('Leave Chicago').fill('13:45')
       await p.getByLabel('Youngest age').fill('12')

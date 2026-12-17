@@ -62,6 +62,9 @@ import { Spending, Review } from './TripReview.tsx'
 import { TripLeg } from './TripLeg.tsx'
 import { DayTools } from './DayTools.tsx'
 import { useWalking } from './walkClient.ts'
+import { TransitBudget } from './TransitBudget.tsx'
+import { citywide } from './cityData.ts'
+import { setRouting } from './routePreferences.ts'
 import { TripStory } from './TripStory.tsx'
 import { RoutePlayer } from './RoutePlayer.tsx'
 import { routeTrack, type Jump, type Trace } from './routeTrack.ts'
@@ -657,10 +660,14 @@ export function TripEditor({
                     plan={plan}
                     day={day}
                     travel={p.travel}
-                    save={(timing, scope, travel) => {
+                    save={(timing, scope, travel, routing) => {
                       if (scope === 'trip') {
+                        const next = routing ? setRouting(plan, routing) : plan
                         commit(
-                          { ...plan, profile: { ...p, timing, ...(travel ? { travel } : {}) } },
+                          {
+                            ...next,
+                            profile: { ...next.profile, timing, ...(travel ? { travel } : {}) },
+                          },
                           'Updated the trip schedule. Custom days keep their own hours.',
                         )
                       } else {
@@ -832,7 +839,7 @@ export function TripEditor({
             )}
             {today.longWalk && (
               <p className="trip-warn">
-                One leg includes over 10 minutes of walking. Compare the options below.
+                One leg includes over {p.maxWalk ?? 10} minutes of walking. Compare the options below.
               </p>
             )}
             {(today.conflict || today.stops.some((s) => s.warnings.length > 0)) && (
@@ -1047,6 +1054,7 @@ export function TripEditor({
                 </p>
               )}
             </div>
+            {citywide?.routing?.bus && <TransitBudget plan={plan} />}
             <Spending plan={plan} day={day} commit={commit} />
             <button className="pick-line" onClick={() => section('Itinerary')}>
               <CalendarDays size={16} />

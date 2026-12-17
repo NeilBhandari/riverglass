@@ -1,3 +1,4 @@
+import { routingSummary } from './routePreferences.ts'
 import { paces, transport, walks, type Trip, type Topic } from '../shared/profile.ts'
 import { windowLabel } from './conversation.ts'
 import { endDate } from './preferences.ts'
@@ -186,6 +187,7 @@ export function recap(p: Trip, change: Trip) {
     change.pace,
     change.transport,
     change.walking,
+    routingSummary(change),
     change.hotel && p.hotel,
     change.must && 'must do ' + change.must,
     change.avoid && 'avoid ' + change.avoid,
@@ -218,7 +220,11 @@ export function rows(p: Trip) {
     ])
   if (p.pace) out.push(['pace', 'Pace', p.pace])
   if (p.transport || p.walking)
-    out.push(['travel', 'Getting around', [p.transport, p.walking].filter(Boolean).join(' · ')])
+    out.push([
+      'travel',
+      'Getting around',
+      [p.transport, p.walking, routingSummary(p)].filter(Boolean).join(' · '),
+    ])
   if (p.hotel) out.push(['hotel', 'Stay', p.hotel])
   const notes = [
     p.must && 'Must do — ' + p.must,

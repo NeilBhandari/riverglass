@@ -12,6 +12,9 @@ import {
 } from 'lucide-react'
 import { labels, type Connection, type Plan } from './itinerary.ts'
 import { walkingLeg, useWalking } from './walkClient.ts'
+import { priorities, isPriority, type Priority } from '../shared/profile.ts'
+import { profileRequirements } from './venueInfo.ts'
+import { fareQuote, taps, dollars } from './ctaFare.ts'
 import type { Mode, Walk } from './walkEngine.ts'
 import './tripLeg.css'
 
@@ -22,6 +25,10 @@ const icons = {
   bike: Bike,
   bus: BusFront,
   access: Accessibility,
+  fastest: TrainFront,
+  cheapest: TrainFront,
+  fewest: TrainFront,
+  least: TrainFront,
 }
 const modes = ['walk', 'drive', 'train', 'bike'] as const
 const distance = (n: number) => (n < 1000 ? n + ' m' : (n / 1000).toFixed(2) + ' km')
@@ -88,6 +95,112 @@ function TransitChoice({
   )
 }
 
+function CompareCTA({
+  connection,
+  walk,
+  profile,
+  enabled,
+  select,
+}: Pick<Props, 'walk' | 'profile' | 'enabled' | 'select'> & { connection: Connection }) {
+  const [open, setOpen] = useState(false)
+  const [pick, setPick] = useState<Priority>(
+    isPriority(connection.mode) ? connection.mode : (profile.routeBy ?? 'fastest'),
+  )
+  const { from, to, mode, date, departure } = connection
+  const accessible = profileRequirements(profile).access
+  const query = useCallback(
+    () =>
+      open && enabled && !isPriority(mode)
+        ? walkingLeg(from, to, 'fastest', date, departure, profile.maxWalk, accessible)
+        : undefined,
+    [open, enabled, mode, from, to, date, departure, profile.maxWalk, accessible],
+  )
+  const { value, loading, failed, retry } = useWalking(query, enabled)
+  const choices = (isPriority(mode) ? walk : value)?.choices
+  const result = choices?.[pick]
+  const baseline = choices?.fastest
+  const comparison =
+    result && baseline && pick !== 'fastest'
+      ? [
+          result.fare < baseline.fare && 'Save ' + dollars(baseline.fare - result.fare),
+          result.walking < baseline.walking && baseline.walking - result.walking + ' min less walking',
+          result.changes < baseline.changes &&
+            baseline.changes -
+              result.changes +
+              ' fewer transfer' +
+              (baseline.changes - result.changes === 1 ? '' : 's'),
+          result.minutes > baseline.minutes && result.minutes - baseline.minutes + ' min longer',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : ''
+  return (
+    <div className="cta-compare">
+      <button type="button" className="cta-title" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <BusFront size={15} /> <TrainFront size={15} /> Compare CTA routes <ChevronDown size={14} />
+      </button>
+      {open && (
+        <div className="cta-result" aria-live="polite">
+          <label>
+            Prioritize{' '}
+            <select
+              aria-label="CTA priority"
+              value={pick}
+              onChange={(e) => setPick(e.target.value as Priority)}
+            >
+              {priorities.map((k) => (
+                <option key={k} value={k}>
+                  {labels[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {failed ? (
+            <button type="button" onClick={retry}>
+              Retry CTA search
+            </button>
+          ) : loading ? (
+            'Checking bus and train connections…'
+          ) : result ? (
+            <>
+              <strong>
+                {result.lines} · {result.minutes} min
+              </strong>
+              <div>
+                {result.walking} min walking ·{' '}
+                {result.changes
+                  ? result.changes + (result.changes === 1 ? ' transfer' : ' transfers')
+                  : 'Direct'}{' '}
+                · {dollars(result.fare)}
+              </div>
+              <div>Adult fare · scheduled options{accessible ? ' · accessible stations' : ''}</div>
+              {pick !== 'fastest' && (
+                <div>{comparison ? comparison + ' vs. fastest' : 'Also the fastest option'}</div>
+              )}
+              <button
+                className="cta-apply"
+                type="button"
+                disabled={mode === pick}
+                onClick={() => {
+                  select(pick)
+                  setOpen(false)
+                }}
+              >
+                {mode === pick ? 'Selected' : 'Use this route'}
+              </button>
+            </>
+          ) : (
+            <div>
+              No matching CTA route
+              {profile.maxWalk ? ' within ' + profile.maxWalk + ' min of walking' : ''}.
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function TripLeg({ connection, profile, start, select, enabled, pending, walk }: Props) {
   const [show, setShow] = useState<boolean>()
   const { mode = 'walk', from, to, date, departure } = connection ?? {}
@@ -95,18 +208,20 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
   const automatic =
     mode !== 'walk' ||
     (walk?.minutes ?? 0) >= (profile.walking === 'Short walks' || preference ? 10 : 25)
-  const expanded = show ?? (automatic && mode !== 'bus' && mode !== 'access' && !regionalPair(from, to))
+  const expanded =
+    show ??
+    (automatic && !isPriority(mode) && mode !== 'bus' && mode !== 'access' && !regionalPair(from, to))
   const calculate = useCallback(() => {
     const options: Partial<Record<Mode, Walk>> = {}
     if (from && to && expanded && enabled) {
       for (const choice of modes) {
-        if (choice === mode) continue
+        if (choice === mode || (choice === 'drive' && profile.noDrive)) continue
         const value = walkingLeg(from, to, choice, date, departure)
         if (value) options[choice] = value
       }
     }
     return options
-  }, [from, to, expanded, enabled, date, departure, mode])
+  }, [from, to, expanded, enabled, date, departure, mode, profile.noDrive])
   const { value, loading, failed, retry } = useWalking(calculate, enabled && expanded)
   const Icon = icons[mode]
   if (!connection || pending)
@@ -119,8 +234,17 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
   const name = labels[mode]
   const description = walk?.detail
   const train = mode === 'train' ? walk : value.train
-  const isBus = mode === 'bus'
-  const Vehicle = isBus ? BusFront : TrainFront
+  const isBus = walk?.rides?.some((r) => r.vehicle === 'bus')
+  const isTrain = walk?.rides?.some((r) => r.vehicle === 'train')
+  const kind = isPriority(mode)
+    ? isBus && isTrain
+      ? 'bus + train'
+      : isBus
+        ? 'bus + walk'
+        : 'train + walk'
+    : mode === 'access'
+      ? 'train + walk'
+      : name.toLowerCase()
   return (
     <div className="travel-leg" data-mode={mode}>
       <div className="travel-head">
@@ -133,8 +257,7 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
           >
             <Icon size={14} />
             <span>
-              {walk.minutes} min {mode === 'access' ? 'train + walk' : name.toLowerCase()} ·{' '}
-              {distance(walk.meters)}
+              {walk.minutes} min {kind} · {distance(walk.meters)}
             </span>
             <ChevronRight size={13} />
           </button>
@@ -154,7 +277,7 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
         </button>
       </div>
       {connection.trainFallback && !expanded && (
-        <div className="travel-note">No suitable train. Showing a walk.</div>
+        <div className="travel-note">No suitable transit. Showing a walk.</div>
       )}
       {walk && (streetApproaches.has(connection.from) || streetApproaches.has(connection.to)) && (
         <div className="travel-note">
@@ -168,30 +291,32 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
           aria-label="Compare travel times"
           aria-busy={loading}
         >
-          {modes.map((item) => {
-            const Glyph = icons[item]
-            const option = item === mode ? walk : value[item]
-            const state = option ? option.minutes + ' min' : loading ? '…' : '—'
-            return (
-              <button
-                type="button"
-                key={item}
-                aria-label={
-                  labels[item] + ', ' + (option ? state : loading ? 'checking' : 'unavailable')
-                }
-                aria-pressed={mode === item}
-                title={option?.detail ?? labels[item]}
-                disabled={!option?.points.length}
-                onClick={() => {
-                  if (mode !== item) select(item)
-                }}
-              >
-                <Glyph size={16} />
-                <span>{labels[item]}</span>
-                <b>{state}</b>
-              </button>
-            )
-          })}
+          {modes
+            .filter((item) => item !== 'drive' || !profile.noDrive)
+            .map((item) => {
+              const Glyph = icons[item]
+              const option = item === mode ? walk : value[item]
+              const state = option ? option.minutes + ' min' : loading ? '…' : '—'
+              return (
+                <button
+                  type="button"
+                  key={item}
+                  aria-label={
+                    labels[item] + ', ' + (option ? state : loading ? 'checking' : 'unavailable')
+                  }
+                  aria-pressed={mode === item}
+                  title={option?.detail ?? labels[item]}
+                  disabled={!option?.points.length}
+                  onClick={() => {
+                    if (mode !== item) select(item)
+                  }}
+                >
+                  <Glyph size={16} />
+                  <span>{labels[item]}</span>
+                  <b>{state}</b>
+                </button>
+              )
+            })}
         </div>
       )}
       {expanded && citywide && (
@@ -204,6 +329,18 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
           ))}
         </div>
       )}
+      {(expanded || regionalPair(from, to) || isPriority(mode)) && citywide?.routing?.bus && (
+        <CompareCTA
+          key={connection.key + date + departure}
+          {...{ connection, walk, profile, enabled, select }}
+        />
+      )}
+      {!walk && isPriority(mode) && (
+        <div className="travel-note">
+          No CTA option found{profile.maxWalk ? ' within ' + profile.maxWalk + ' min of walking' : ''}.
+          Compare other modes or adjust your preferences.
+        </div>
+      )}
       {walk?.rides ? (
         <div className="train-plan">
           {walk.rides.map((ride, i) => (
@@ -212,14 +349,20 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
                 <Footprints size={12} />
                 {ride.approach}
                 {ride.transferMinutes &&
-                  ' · ' + ride.transferMinutes + (isBus ? ' min between buses' : ' min between trains')}
+                  ' · ' +
+                    ride.transferMinutes +
+                    (isBus && isTrain
+                      ? ' min between rides'
+                      : isBus
+                        ? ' min between buses'
+                        : ' min between trains')}
               </span>
               <div className="ride">
-                <Vehicle size={14} />
+                {ride.vehicle === 'bus' ? <BusFront size={14} /> : <TrainFront size={14} />}
                 <div>
                   <strong>
                     {ride.line}
-                    {!isBus && ' Line'}
+                    {ride.vehicle === 'train' && ' Line'}
                   </strong>{' '}
                   at {ride.board}
                   <div>
@@ -240,16 +383,14 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
           <div className="travel-note">
             {walk.service} · Chicago time · CTA timetable, no live delays
             <small>
-              First boarding · {isBus ? '$2.25' : walk.rides[0].from === "O'Hare" ? '$5' : '$2.50'} per
-              adult with Ventra.{' '}
+              This leg · {dollars(fareQuote(taps(walk.rides)).regular)} per adult with Ventra.{' '}
               <a href="https://www.transitchicago.com/fares/" target="_blank" rel="noreferrer">
                 CTA fares
               </a>
             </small>
-            {isBus && (
-              <small>{walk.steps ? 'Includes mapped stairs. ' : ''}Curb access unverified.</small>
-            )}
-            {mode === 'access' && (
+            {walk.steps && <small>Includes mapped stairs.</small>}
+            {isBus && <small>Curb access unverified.</small>}
+            {walk.accessible && isTrain && (
               <small>
                 CTA accessible stations · avoids mapped stairs. Check sidewalks, transfers and{' '}
                 <a
@@ -277,7 +418,7 @@ export function TripLeg({ connection, profile, start, select, enabled, pending, 
               Retry
             </button>
           </div>
-        ) : mode === 'access' || mode === 'bus' ? null : !train ? (
+        ) : mode === 'access' || mode === 'bus' || isPriority(mode) ? null : !train ? (
           <div className="travel-note">No suitable train connection in the mapped area.</div>
         ) : (
           !description && (

@@ -25,6 +25,9 @@ export const transport = [
   'Flexible',
 ] as const
 export const walks = ['Short walks', 'Moderate walks', 'Long walks', 'Flexible'] as const
+export const priorities = ['fastest', 'cheapest', 'fewest', 'least'] as const
+export type Priority = (typeof priorities)[number]
+export const isPriority = (value: unknown): value is Priority => priorities.some((p) => p === value)
 export const currencies = ['USD', 'CAD', 'GBP', 'EUR', 'AUD', 'INR', 'JPY', 'MXN'] as const
 export const topics = [
   'intro',
@@ -87,6 +90,9 @@ export function validTravel(value: unknown): value is Travel {
   )
 }
 export type Trip = {
+  routeBy?: Priority
+  maxWalk?: number
+  noDrive?: boolean
   travel?: Travel
   wishes?: Wish[]
   timing?: Timing
@@ -180,6 +186,15 @@ export function validTrip(value: unknown): value is Trip {
       case 'pace':
         if (!paces.includes(v)) return false
         break
+      case 'routeBy':
+        if (!isPriority(v)) return false
+        break
+      case 'maxWalk':
+        if (!Number.isInteger(v) || v < 1 || v > 180) return false
+        break
+      case 'noDrive':
+        if (typeof v !== 'boolean') return false
+        break
       case 'transport':
         if (!transport.includes(v)) return false
         break
@@ -234,6 +249,6 @@ export function validRequest(v: unknown): v is { text: string; topic: Topic; tod
   )
 }
 export const sensitive = (text: string) =>
-  /gsk_|\bapi[ _-]?key\b|[a-z0-9_-]{36,}|@|https?:|\d[\s().-]*\d[\s().-]*\d(?:[\s().-]*\d){7}|\b(?:passport|phone|address|allerg\w*|wheelchair|disability|medical|diagnos\w*|medication|password|email|gluten|lactose|dietary|vegan|vegetarian|halal|kosher|step.free|accessible|mobility)\b/i.test(
+  /gsk_|\bapi[ _-]?key\b|[a-z0-9_-]{36,}|@|https?:|\d[\s().-]*\d[\s().-]*\d(?:[\s().-]*\d){7}|\b(?:passport|phone|address|allerg\w*|wheelchair|disability|medical|diagnos\w*|medication|password|email|gluten|lactose|dietary|vegan|vegetarian|halal|kosher|step.free|(?:no|avoid) stairs|accessible|mobility)\b/i.test(
     text,
   )

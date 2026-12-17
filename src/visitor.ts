@@ -14,6 +14,7 @@ export type Visitor = {
   minAge?: number
   allAges?: boolean
   entry?: 'Free entry' | 'Tickets' | 'Class' | 'Dining' | 'Shop'
+  admissionUSD?: number
   booking?: string
   hours?: string
   kitchen?: string
@@ -47,6 +48,66 @@ const records: Visitor = {
   hours: 'Mo-Su 10:00-19:00',
 }
 export const visitors: Record<string, Visitor> = {
+  'node/5169949885': {
+    label: 'American Writers Museum',
+    site: 'https://americanwritersmuseum.org/visit/',
+    keywords: 'writers literature authors books poetry storytelling writing',
+    preview: 'American literature and interactive writing exhibits',
+    detail: 'Second floor · Closed Tuesdays and Wednesdays',
+    duration: 75,
+    entry: 'Tickets',
+    admissionUSD: 16,
+    hours: 'Th-Mo 10:00-17:00',
+    closed: [2, 3],
+    booking: 'Check online discounts before buying a full-price ticket.',
+  },
+  'way/210686215': {
+    label: 'International Museum of Surgical Science',
+    site: 'https://imss.org/plan-your-visit/',
+    keywords: 'science history of medicine medical surgery anatomy healthcare exhibitions',
+    preview: 'medical history in a lakefront mansion',
+    detail: 'Later opening on weekends · Check for weather closures',
+    duration: 90,
+    entry: 'Tickets',
+    admissionUSD: 25,
+    hours: 'Mo-Fr 09:30-17:00; Sa-Su 10:00-17:00',
+    booking: 'Ask about child, student and senior rates.',
+  },
+  'node/1370062308': {
+    label: 'Hopleaf Bar',
+    site: 'https://hopleafbar.com/hours-by-day/',
+    keywords: 'Belgian beer craft beer pub mussels fries frites bar dinner Andersonville',
+    preview: 'Belgian cooking and beer in Andersonville',
+    detail: '21+ with ID · Kitchen closes an hour before the bar · Closed Dec 24–25',
+    duration: 75,
+    minAge: 21,
+    dinner: true,
+    entry: 'Dining',
+    hours: 'Su-Th 12:00-23:00; Fr-Sa 12:00-24:00',
+    kitchen: 'Su-Th 12:00-22:00; Fr-Sa 12:00-23:00',
+  },
+  'node/6306543880': {
+    label: 'The Chicago Diner · Lakeview',
+    site: 'https://veggiediner.com/locations/',
+    keywords: 'vegetarian vegan brunch diner meat free comfort food Lakeview',
+    preview: 'a vegetarian diner near Halsted and Roscoe',
+    detail: 'Brunch until 3 PM · Confirm ingredients directly',
+    duration: 60,
+    entry: 'Dining',
+    dinner: true,
+    hours: 'Mo-Fr 11:00-22:00; Sa-Su 10:00-22:00',
+  },
+  'node/3343162071': {
+    label: 'The Purple Pig',
+    site: 'https://thepurplepigrestaurantgroup.com/locations/chicago/',
+    keywords: 'Mediterranean small plates dinner Michigan Avenue sharing restaurant',
+    preview: 'Mediterranean small plates on Michigan Avenue',
+    detail: '444 N Michigan Ave · Confirm the last dinner seating',
+    duration: 90,
+    entry: 'Dining',
+    dinner: true,
+    hours: 'Mo-Su 11:00-22:00',
+  },
   'poi/node/2819285778': { ...records, label: 'Reckless Records · Loop' },
   'poi/node/3570222098': { ...records, label: 'Reckless Records · Wicker Park' },
   'poi/node/3570222693': {

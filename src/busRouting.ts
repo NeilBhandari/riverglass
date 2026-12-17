@@ -3,7 +3,7 @@ import type { Point } from './geo.ts'
 import type { Walk } from './walkEngine.ts'
 import { clock, distance, serviceDays } from './railRouting.ts'
 
-type Index = {
+export type BusIndex = {
   stops: [number, string, number, number, number[]][]
   lines: [string, string, string][]
   dates: Record<string, string[]>
@@ -33,9 +33,10 @@ export function busRouter(
   pin: (p: Point) => number,
   street: (u: number, v: number, signal: AbortSignal) => Promise<Walk | undefined>,
 ) {
-  let data: Index | undefined
+  let data: BusIndex | undefined
+  const index = async (signal: AbortSignal) => (data ??= unpack(await read(file, signal)) as BusIndex)
   const cache = new Map<number, Route>()
-  return async function route(
+  async function route(
     u: number,
     v: number,
     a: Point,
@@ -44,10 +45,12 @@ export function busRouter(
     departure: number,
     signal: AbortSignal,
     widen = false,
+    options?: { line?: number; hub?: 'first' | 'last'; street?: typeof street },
   ): Promise<Walk | undefined> {
     if (departure < 0 || departure >= 1440) return
     signal.throwIfAborted()
-    const { lines, dates, stops } = (data ??= unpack(await read(file, signal)) as Index)
+    const { lines, dates, stops } = await index(signal)
+    const walkStreet = options?.street ?? street
     const day = serviceDays(dates, date)
     if (!day) return
     const { calendar, service } = day
@@ -55,27 +58,29 @@ export function busRouter(
     const point = (i: number): Point => [stops[i][2], stops[i][3]]
     const label = (i: number) => stops[i][1] + ' (#' + stops[i][0] + ')'
     const lineName = (r: Ride) => '#' + lines[r.line][0] + ' ' + lines[r.line][1] + ' · ' + r.pattern[0]
-    function nearby(p: Point) {
+    function nearby(p: Point, hub: boolean) {
       const walks = new Map<number, number>(),
         routes = new Map<number, number>()
       for (let i = 0; i < stops.length; i++) {
         if (Math.abs(stops[i][3] - p[1]) > 0.0064) continue
         const d = distance(p, point(i))
-        if (d > 700) continue
+        if (d > (hub ? 320 : 700)) continue
         walks.set(i, Math.floor(d / 1.32))
         for (const line of stops[i][4]) routes.set(line, Math.min(routes.get(line) ?? Infinity, d))
       }
       return { walks, routes }
     }
-    const { walks: access, routes: start } = nearby(a),
-      { walks: exit, routes: end } = nearby(b)
+    const { walks: access, routes: start } = nearby(a, options?.hub === 'first'),
+      { walks: exit, routes: end } = nearby(b, options?.hub === 'last')
     if (!start.size || !end.size) return
     // Prefer through lines. Bound schedule transfers, memory and requests even in the Loop.
     const direct = [...start.keys()]
       .filter((i) => end.has(i))
+      .filter((i) => options?.line === undefined || i === options.line)
       .sort((x, y) => start.get(x)! + end.get(x)! - start.get(y)! - end.get(y)!)
     const nearest = (routes: Map<number, number>) =>
       [...routes.keys()].sort((x, y) => routes.get(x)! - routes.get(y)!)
+    if (options?.line !== undefined && !direct.length) return
     const selected = new Set(direct.slice(0, 2))
     const throughOnly = selected.size > 0 && !widen
     const origins = nearest(start),
@@ -218,7 +223,7 @@ export function busRouter(
       ] as const) {
         if (connectors.has(k)) continue
         const node = pin(point(id))
-        const leg = await (enter ? street(u, node, signal) : street(node, v, signal))
+        const leg = await (enter ? walkStreet(u, node, signal) : walkStreet(node, v, signal))
         if (!leg || leg.minutes * 60 > maxWalk) {
           table.delete(id)
           changed = true
@@ -231,7 +236,7 @@ export function busRouter(
         }
       }
       if (first !== last && first.to !== last.from && !connectors.has(key)) {
-        const leg = await street(pin(point(first.to)), pin(point(last.from)), signal)
+        const leg = await walkStreet(pin(point(first.to)), pin(point(last.from)), signal)
         connectors.set(key, leg && leg.minutes <= 6 ? leg : null)
         changed = true
       }
@@ -252,6 +257,9 @@ export function busRouter(
         points.push(point(r.to))
         return {
           line: lineName(r),
+          vehicle: 'bus' as const,
+          boardAt: r.depart,
+          alightAt: r.arrive,
           from: label(r.from),
           to: label(r.to),
           board: clock(r.depart),
@@ -285,8 +293,11 @@ export function busRouter(
           .join(' · '),
         walkMinutes: approach.minutes + egress.minutes + minutes(change),
         exitMinutes: egress.minutes,
+        approachMinutes: approach.minutes,
       }
     }
-    if (throughOnly) return route(u, v, a, b, date, departure, signal, true)
+    if (throughOnly && options?.line === undefined)
+      return route(u, v, a, b, date, departure, signal, true, options)
   }
+  return Object.assign(route, { index })
 }

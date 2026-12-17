@@ -1,6 +1,8 @@
 import type { Point } from './geo.ts'
 import { railRouter, distance, type Rail, type StationAccess } from './railRouting.ts'
 import { busRouter } from './busRouting.ts'
+import { transitRouter } from './ctaRouting.ts'
+import { isPriority } from '../shared/profile.ts'
 import type { Mode, Walk, Pair } from './walkEngine.ts'
 import { gunzipSync, strFromU8 } from 'fflate'
 
@@ -261,6 +263,26 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
   type Access = { anchors: number[]; stations: number[]; points: Point[] }
   let access: Access | undefined
   const shards = new Map<string, ReturnType<typeof network>>()
+  // Nearby entrances can span more districts than the three decoded graphs.
+  // Keep a bounded set of compressed files to avoid re-fetching them.
+  const recent = new Map<string, Uint8Array>()
+  let retained = 0
+  async function district(file: string, signal: AbortSignal) {
+    const saved = recent.get(file)
+    if (saved) return saved
+    const bytes = await read(file, signal)
+    signal.throwIfAborted()
+    while (recent.size && retained + bytes.byteLength > 2_000_000) {
+      const oldest = recent.keys().next().value!
+      retained -= recent.get(oldest)!.byteLength
+      recent.delete(oldest)
+    }
+    if (bytes.byteLength <= 2_000_000) {
+      retained += bytes.byteLength
+      recent.set(file, bytes)
+    }
+    return bytes
+  }
   const positions = new Map<number, number>()
   async function shortWalk(u: number, v: number, signal: AbortSignal, avoidSteps = false) {
     signal.throwIfAborted()
@@ -281,7 +303,7 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
       if (file && Math.abs(a - x) < dx - 2 - 2 * margin && Math.abs(b - y) < dy - 2 - 2 * margin) {
         let part = shards.get(file)
         if (!part) {
-          part = network(gunzipSync(await read(file, signal)), false)
+          part = network(gunzipSync(await district(file, signal)), false)
           if (shards.size >= 3) shards.delete(shards.keys().next().value!)
           shards.set(file, part)
         }
@@ -298,6 +320,8 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
       }
       foot = network(gunzipSync(await read(index.walk, signal)), false)
       shards.clear()
+      recent.clear()
+      retained = 0
     }
     return foot.search(
       endpoint(foot, u, undefined, avoidSteps),
@@ -329,11 +353,14 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
   let accessible: ReturnType<typeof railRouter> | undefined
   let bus: ReturnType<typeof busRouter> | undefined
   let stationData: Rail | undefined
+  let entries: StationAccess | undefined
+  const transit = transitRouter()
+  const standardWalk = (x: number, y: number, s: AbortSignal) => transferWalk(x, y, s, false)
   let indexed = pins.length,
     accessCount = 0,
     railCount = 0
   return async function route(
-    [from, to, mode = 'walk', date = '', departure = 540]: Pair,
+    [from, to, mode = 'walk', date = '', departure = 540, maxWalk, stepFree = false]: Pair,
     signal: AbortSignal,
   ) {
     signal.throwIfAborted()
@@ -350,7 +377,7 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
       const node = (i: number) => (i < base ? table[i] : motor!.nearest(pins[i - base][1], mode))
       return motor.search(node(a), node(b), mode)
     }
-    if (mode === 'train' || mode === 'access') {
+    if (mode === 'train' || mode === 'access' || isPriority(mode)) {
       const data = (stationData ??= JSON.parse(
         strFromU8(gunzipSync(await read(index.rail, signal))),
       ) as Rail)
@@ -366,10 +393,12 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
         })
         for (const table of data.access) table[base + i] = nearby
       }
-      if (mode === 'access') {
+      if (mode === 'access' || stepFree) {
         if (!index.entries) return
         accessible ??= railRouter(data, transferWalk, {
-          entries: JSON.parse(strFromU8(gunzipSync(await read(index.entries, signal)))) as StationAccess,
+          entries: (entries ??= JSON.parse(
+            strFromU8(gunzipSync(await read(index.entries, signal))),
+          ) as StationAccess),
           pin: stop,
         })
       } else rail ??= railRouter(data, shortWalk)
@@ -391,13 +420,34 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
     if (u < 0 || v < 0) return
     if (mode === 'walk') return shortWalk(u, v, signal)
     if (mode === 'access') return accessible!(a, b, u, v, date, departure, signal)
-    if (mode === 'bus') {
+    if (mode === 'bus' || isPriority(mode)) {
       if (!index.bus) return
-      bus ??= busRouter(index.bus, read, stop, (x, y, s) => transferWalk(x, y, s, false))
+      bus ??= busRouter(index.bus, read, stop, standardWalk)
       const point = (id: number): Point => {
         const [x, y] = access!.points[positions.get(id)!]
         return [x / 83000 - 87.62595, y / 111100 + 41.88895]
       }
+      if (isPriority(mode))
+        return transit(
+          [a, b, date, departure, maxWalk, stepFree].join('|'),
+          mode,
+          maxWalk,
+          signal,
+          stationData!,
+          stepFree ? accessible! : rail!,
+          bus,
+          stop,
+          stepFree ? transferWalk : standardWalk,
+          a,
+          b,
+          u,
+          v,
+          point(u),
+          point(v),
+          date,
+          departure,
+          stepFree ? entries : undefined,
+        )
       return bus(u, v, point(u), point(v), date, departure, signal)
     }
     return rail!(a, b, u, v, date, departure, signal)

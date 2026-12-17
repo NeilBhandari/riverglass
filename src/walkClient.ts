@@ -9,6 +9,7 @@ import {
   streetApproaches,
 } from './cityData.ts'
 import WalkingWorker from './walking.worker.ts?worker&inline'
+import { isPriority } from '../shared/profile.ts'
 import type { Mode, Pair, Walk, WalkIndex } from './walkEngine.ts'
 
 declare const __WALK_INDEX__: WalkIndex
@@ -170,8 +171,23 @@ let scope: Scope | undefined
 // The first pass through a schedule only queues the train lookup. Wait for a
 // definitive no-route result before requesting an alternative. A network error
 // must remain retryable and must not silently change the mode.
-export function trainUnavailable(from: string, to: string, date: string, departure: number) {
-  const key = [from, to, 'train', date, departure].join('|')
+export function trainUnavailable(
+  from: string,
+  to: string,
+  date: string,
+  departure: number,
+  mode: Mode = 'train',
+  maxWalk?: number,
+  accessible?: boolean,
+) {
+  const key = [
+    from,
+    to,
+    mode,
+    date,
+    departure,
+    ...(isPriority(mode) ? [maxWalk, !!accessible] : []),
+  ].join('|')
   const result = scope?.results.get(key)
   return result ? !result.failed && !result.walk : ready.has(key) && !ready.get(key)
 }
@@ -181,6 +197,8 @@ export function walkingLeg(
   mode: Mode = 'walk',
   date = '',
   departure = 540,
+  maxWalk?: number,
+  accessible?: boolean,
 ): Walk | undefined {
   if (!from || !to) return
   if (from === to) return { minutes: 0, meters: 0, points: [] }
@@ -189,8 +207,9 @@ export function walkingLeg(
     (!Object.hasOwn(index.anchors, to) && !regionalIds.has(to) && !extraPlaces.has(to))
   )
     return
-  const pair: Pair =
-    mode === 'train' || mode === 'bus' || mode === 'access'
+  const pair: Pair = isPriority(mode)
+    ? [from, to, mode, date, departure, maxWalk, !!accessible]
+    : mode === 'train' || mode === 'bus' || mode === 'access'
       ? [from, to, mode, date, departure]
       : [from, to, mode]
   const key = pair.join('|')
