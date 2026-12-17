@@ -10,6 +10,7 @@ import {
   type Entrance,
 } from './railRouting.ts'
 import { fareQuote, taps } from './ctaFare.ts'
+import { blocked, lineToken, stationToken, type Avoid } from '../shared/alerts.ts'
 
 type Hub = { id: number; line: number; entry?: Entrance; point: Point; score: number }
 type Choices = Record<Priority, Walk>
@@ -93,7 +94,16 @@ function join(first: Walk, last: Walk, offset: number, hub: Hub) {
 
 // Find bus lines serving both the visitor and a station near the rail corridor.
 // The stop index is already local. Only shortlisted line timetables are read.
-function hubs(bus: BusIndex, rail: Rail, p: Point, far: Point, ends: number[], entries?: StationAccess) {
+function hubs(
+  bus: BusIndex,
+  rail: Rail,
+  p: Point,
+  far: Point,
+  ends: number[],
+  entries?: StationAccess,
+  exclude?: Set<number>,
+  avoid?: Avoid,
+) {
   const near = new Map<number, number>()
   const point = (i: number): Point => [bus.stops[i][2], bus.stops[i][3]]
   const stops: number[] = []
@@ -101,19 +111,26 @@ function hubs(bus: BusIndex, rail: Rail, p: Point, far: Point, ends: number[], e
     if (Math.abs(bus.stops[i][3] - p[1]) > 0.0064) continue
     const d = distance(point(i), p)
     if (d <= 700)
-      for (const line of bus.stops[i][4]) near.set(line, Math.min(d, near.get(line) ?? Infinity))
+      for (const line of bus.stops[i][4])
+        if (!exclude?.has(line)) near.set(line, Math.min(d, near.get(line) ?? Infinity))
   }
   if (!near.size) return []
   for (let i = 0; i < bus.stops.length; i++) if (bus.stops[i][4].some((l) => near.has(l))) stops.push(i)
   const choices = new Map<number, Hub>()
   const lines = rail.stations.map(() => new Set<string>())
   for (const [u, v, line] of rail.shapes) {
+    if (avoid?.includes(lineToken(line))) continue
     lines[u].add(line)
     lines[v].add(line)
   }
   const targets = new Set(ends.flatMap((i) => [...lines[i]]))
   rail.stations.forEach(([, x, y], id) => {
-    if (entries && !entries[id]) return
+    if (
+      (entries && !entries[id]) ||
+      !lines[id].size ||
+      avoid?.includes(stationToken(rail.stations[id][0]))
+    )
+      return
     const station: Point = [x, y]
     const ride = distance(p, station),
       tail = distance(far, station)
@@ -163,6 +180,7 @@ export function transitRouter() {
     date: string,
     departure: number,
     entries?: StationAccess,
+    avoid?: Avoid,
   ) {
     if (departure < 0 || departure >= 1440) return
     signal.throwIfAborted()
@@ -180,17 +198,30 @@ export function transitRouter() {
         },
       }
     }
+    if (avoid) key += '|' + avoid.join(',')
     const saved = cache.get(key)
     if (saved) return result(saved)
     const routes: Walk[] = []
-    const direct = await train(a, b, u, v, date, departure, signal)
+    const direct = await train(a, b, u, v, date, departure, signal, undefined, avoid)
     if (direct) routes.push(direct)
     const data = await bus.index(signal)
+    const exclude = avoid
+      ? new Set(data.lines.flatMap(([id], i) => (avoid.includes('line:' + id) ? [i] : [])))
+      : undefined
     for (const busFirst of [true, false]) {
       const candidates = rail.access[busFirst ? 1 : 0][busFirst ? b : a] ?? []
       const ends = candidates.map(([id]) => id).filter((id) => !entries || entries[id])
       if (!ends.length) continue
-      const nearby = hubs(data, rail, busFirst ? start : end, busFirst ? end : start, ends, entries)
+      const nearby = hubs(
+        data,
+        rail,
+        busFirst ? start : end,
+        busFirst ? end : start,
+        ends,
+        entries,
+        exclude,
+        avoid,
+      )
       for (const hub of nearby) {
         signal.throwIfAborted()
         const platform = {
@@ -199,7 +230,7 @@ export function transitRouter() {
           side: busFirst ? ('start' as const) : ('end' as const),
         }
         const via = pin(hub.point)
-        const railLeg = (time: number) => train(a, b, u, v, date, time, signal, platform)
+        const railLeg = (time: number) => train(a, b, u, v, date, time, signal, platform, avoid)
         const busLeg = (time: number) =>
           bus(
             busFirst ? u : via,
@@ -210,7 +241,7 @@ export function transitRouter() {
             time,
             signal,
             false,
-            { line: hub.line, hub: busFirst ? 'last' : 'first', street },
+            { line: hub.line, hub: busFirst ? 'last' : 'first', street, exclude },
           )
         const first = await (busFirst ? busLeg : railLeg)(departure)
         if (!first || first.exitMinutes! > 10) continue
@@ -222,10 +253,15 @@ export function transitRouter() {
         if (combined) routes.push(combined)
       }
     }
-    const buses = await bus(u, v, start, end, date, departure, signal, false, { street })
+    const buses = await bus(u, v, start, end, date, departure, signal, !!exclude, { street, exclude })
     if (buses) routes.push(buses)
     signal.throwIfAborted()
-    const choices = rankJourneys(routes, maxWalk)
+    const choices = rankJourneys(
+      routes.filter(
+        (r) => !(entries && r.steps) && !r.rides?.some((step) => avoid && blocked(avoid, step)),
+      ),
+      maxWalk,
+    )
     if (!choices) return
     if (cache.size >= 3) cache.delete(cache.keys().next().value!)
     cache.set(key, choices)

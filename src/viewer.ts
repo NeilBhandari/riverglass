@@ -91,7 +91,7 @@ export function view(
     far: 2000,
   })
   sun.shadow.camera.updateProjectionMatrix()
-  const shadowSize = mobile() ? 1024 : 2048
+  const shadowSize = mobile() ? (memory && memory <= 4 ? 512 : 1024) : 2048
   sun.shadow.mapSize.set(shadowSize, shadowSize)
   sun.shadow.bias = -0.00017
   sun.shadow.normalBias = 0.55
@@ -133,7 +133,14 @@ export function view(
     following = false
   let lastTrace = 0,
     velocity = 0
-  function trace(point?: Point, next?: Point, snap = false, cinematic = false, color = '#1658ed') {
+  function trace(
+    point?: Point,
+    next?: Point,
+    snap = false,
+    cinematic = false,
+    color = '#1658ed',
+    close = false,
+  ) {
     wake()
     tracked = point
     ahead = next
@@ -158,7 +165,7 @@ export function view(
       controls.update()
       controls.enableDamping = true
       // A steep approach keeps street-level turns legible between tall towers.
-      move(goal, mobile() ? 455 : 500, 0.18, angle, false)
+      move(goal, close ? 205 : mobile() ? 455 : 500, close ? 0.36 : 0.18, angle, false)
       lastTrace = performance.now()
     } else if (following) {
       if (cinematic && next && !reduced.matches) {
@@ -173,8 +180,8 @@ export function view(
         velocity = T.MathUtils.lerp(velocity, turn, 1 - Math.exp(-t * 7))
         setCamera(
           goal,
-          T.MathUtils.lerp(controls.getDistance(), mobile() ? 580 : 655, ease),
-          T.MathUtils.lerp(controls.getPolarAngle(), 0.86, ease),
+          T.MathUtils.lerp(controls.getDistance(), close ? 240 : mobile() ? 580 : 655, ease),
+          T.MathUtils.lerp(controls.getPolarAngle(), close ? 0.44 : 0.86, ease),
           angle + velocity * t * 0.65,
         )
         lastTrace = now
@@ -628,7 +635,7 @@ export function view(
   }
   function draw(time: number) {
     const idle = mobile() && !active && !transition?.isActive() && time - lastActivity > 3000
-    if (document.hidden || (idle && time - previousFrame < 65)) {
+    if (document.hidden || (idle && time - previousFrame < (reduced.matches || adaptive ? 120 : 65))) {
       frameId = requestAnimationFrame(draw)
       return
     }

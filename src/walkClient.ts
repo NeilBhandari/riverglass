@@ -34,6 +34,11 @@ export const coreIds = new Set(index.ids)
 export const routedIds = [...new Set([...index.ids, ...Object.keys(index.anchors), ...regionalIds])]
 const allowed = new Set([...index.cells, ...index.rows, ...Object.values(index.modes ?? {})])
 const ready = new Map<string, Walk | undefined>()
+// Current paths are pinned by the active sheet and route player. Bound the
+// extra geometry kept for revisiting old days, including alternate CTA legs.
+const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+const pointLimit = memory && memory <= 4 ? 35000 : 80000
+let points = 0
 type Result = { walk?: Walk; failed?: boolean }
 type Task = {
   id: number
@@ -45,7 +50,16 @@ const tasks = new Map<number, Task>()
 const waiting = new Map<string, Task>()
 let worker: Worker | undefined,
   next = 0
-export const walkStats = { requests: 0, bytes: 0, failed: 0, cells: 0, groups: 0, rows: 0, legs: 0 }
+export const walkStats = {
+  requests: 0,
+  bytes: 0,
+  failed: 0,
+  cells: 0,
+  groups: 0,
+  rows: 0,
+  legs: 0,
+  points: 0,
+}
 const urlFor = (file: string) =>
   new URL(regionFiles.has(file) ? cityUrl(file) : '/riverglass-walk/' + file, location.origin).href
 
@@ -68,7 +82,13 @@ function finish(task: Task, result: Result) {
   if (result.failed) walkStats.failed++
   else {
     ready.set(task.key, result.walk)
-    if (ready.size > 128) ready.delete(ready.keys().next().value!)
+    points += result.walk?.points.length ?? 0
+    while (ready.size > 128 || (points > pointLimit && ready.size > 1)) {
+      const key = ready.keys().next().value!
+      points -= ready.get(key)?.points.length ?? 0
+      ready.delete(key)
+    }
+    walkStats.points = points
     walkStats.legs = ready.size
   }
   for (const listen of task.listeners) listen(result)
@@ -199,6 +219,7 @@ export function walkingLeg(
   departure = 540,
   maxWalk?: number,
   accessible?: boolean,
+  avoid?: string[],
 ): Walk | undefined {
   if (!from || !to) return
   if (from === to) return { minutes: 0, meters: 0, points: [] }
@@ -212,10 +233,13 @@ export function walkingLeg(
     : mode === 'train' || mode === 'bus' || mode === 'access'
       ? [from, to, mode, date, departure]
       : [from, to, mode]
+  if (isPriority(mode) && avoid?.length) pair.push(avoid)
   const key = pair.join('|')
   if (scope?.results.has(key)) return scope.results.get(key)?.walk
   if (ready.has(key)) {
     const walk = ready.get(key)
+    ready.delete(key)
+    ready.set(key, walk)
     scope?.results.set(key, { walk })
     return walk
   }

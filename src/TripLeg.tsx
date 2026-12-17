@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Alerts } from './LiveLeg.tsx'
+import { describeAvoid, type DetourRequest } from './detour.ts'
 import { RouteRibbon } from './RouteRibbon.tsx'
 import { rideColor, type Section } from './routeTrack.ts'
 import { regionalPair, citywide, streetApproaches } from './cityData.ts'
@@ -45,6 +46,8 @@ const preferred = (transport: Plan['profile']['transport']) =>
         : undefined
 
 type Props = {
+  reroute: (request: DetourRequest) => void
+  clearDetour: () => void
   connection?: Connection
   profile: Plan['profile']
   start: (fraction?: number) => void
@@ -207,6 +210,8 @@ function CompareCTA({
 }
 
 export function TripLeg({
+  reroute,
+  clearDetour,
   connection,
   profile,
   start,
@@ -292,6 +297,18 @@ export function TripLeg({
         </button>
       </div>
       {sections && sections.length > 1 && <RouteRibbon sections={sections} seek={start} />}
+      {connection.avoid && (
+        <div className="travel-note active-detour">
+          Detour ·{' '}
+          {connection.avoid
+            .map((k) => (k === 'doors' ? describeAvoid(k) : 'Avoid ' + describeAvoid(k)))
+            .join(' · ')}
+          <button type="button" onClick={clearDetour}>
+            Clear detour
+          </button>
+          {expanded && <small>Switching to a different mode clears the detour.</small>}
+        </div>
+      )}
       {connection.trainFallback && !expanded && (
         <div className="travel-note">No suitable transit. Showing a walk.</div>
       )}
@@ -430,7 +447,11 @@ export function TripLeg({
               </small>
             )}
           </div>
-          <Alerts rides={walk.rides} />
+          <Alerts
+            rides={walk.rides}
+            reroute={citywide?.routing.bus ? reroute : undefined}
+            date={connection.date}
+          />
         </details>
       ) : (
         description && <div className="travel-note">{description} · no live traffic</div>

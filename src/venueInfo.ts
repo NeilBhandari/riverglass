@@ -16,6 +16,9 @@ export type Info = {
   accessSource?: string
 }
 const menus = new Map([
+  ['node/10034726486', ['Vegan', 'Vegetarian']],
+  ['way/163944704', ['Vegan', 'Vegetarian', 'Gluten-free']],
+  ['way/210862931', ['Vegan', 'Vegetarian']],
   ['node/1719743443', ['Vegan', 'Vegetarian']],
   ['node/9396244906', ['Halal']],
   ['node/3575120598', ['Vegan', 'Vegetarian']],
@@ -23,6 +26,9 @@ const menus = new Map([
 ])
 function includeMenus(base: Map<string, Info>) {
   for (const id of [
+    'way/210308110',
+    'way/143139313',
+    'node/3575515095',
     'relation/15899437',
     'way/210537354',
     'node/8978674855',
@@ -36,7 +42,7 @@ function includeMenus(base: Map<string, Info>) {
       ...previous,
       tags: [...new Set([...(previous?.tags ?? []), 'Wheelchair access'])],
       search: [previous?.search, 'Wheelchair access'].filter(Boolean).join(' '),
-      accessSource: visitor(id)?.site,
+      accessSource: visitor(id)?.accessSite ?? visitor(id)?.site,
     })
   }
   for (const [id, labels] of menus) {

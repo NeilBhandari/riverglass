@@ -99,6 +99,8 @@ async function interpret(session: EditSession, signal: AbortSignal): Promise<Ans
         session.day,
         'changes' in reply ? reply.changes : 'intent' in reply ? reply.intent : undefined,
       )
+      if (coordinated?.kind === 'detour' && joint?.kind !== 'detour')
+        return { origin: local, coordinated }
       if (joint || coordinated)
         return {
           origin: joint ? reply.provider + ' + on device' : local,

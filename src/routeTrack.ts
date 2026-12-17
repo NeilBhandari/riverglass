@@ -93,6 +93,7 @@ export type Trace = (
   snap?: boolean,
   cinematic?: boolean,
   color?: string,
+  close?: boolean,
 ) => void
 
 // The active walk owns its positions and distances. No mesh or tile lookup is

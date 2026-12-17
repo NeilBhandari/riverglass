@@ -27,8 +27,21 @@ export function specialHours(id: string, date: string, usual?: Interval[]): Inte
     if (early.has(date)) return usual?.filter(([a]) => a < 900).map(([a, b]) => [a, Math.min(b, 900)])
   }
   if (!visitor(id)) return
+  if (id === 'node/3575515095' && date >= '2026-12-20' && date <= '2027-01-04') return []
   const md = date.slice(5)
   const thanksgiving = md >= '11-22' && md <= '11-28' && new Date(date + 'T12:00Z').getUTCDay() === 4
+  if (id === 'way/210308110') {
+    if (thanksgiving || md === '12-25' || md === '01-01') return []
+    if (date === '2026-12-24' || date === '2026-12-31') return [[660, 900]]
+    if (date === '2026-12-26') return [[660, 960]]
+    const when = new Date(date + 'T12:00Z')
+    if (when.getUTCDay() === 4 && when.getUTCDate() >= 15 && when.getUTCDate() <= 21)
+      return [[780, 1200]]
+  }
+  if (id === 'way/210259386') {
+    if (date === '2026-12-24') return [[600, 840]]
+    if (['2026-12-25', '2026-12-31', '2027-01-01'].includes(date)) return []
+  }
   if (id === 'node/6423952898') {
     if (thanksgiving || md === '12-25' || md === '01-01') return []
     if (

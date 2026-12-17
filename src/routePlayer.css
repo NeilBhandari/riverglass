@@ -51,6 +51,19 @@
   width: 29px;
   height: 29px;
 }
+@media (pointer: coarse) {
+  .route-heading .icon {
+    width: 34px;
+    height: 40px;
+  }
+  .route-heading {
+    gap: 4px;
+    font-size: 13px;
+  }
+  .route-heading > svg {
+    display: none;
+  }
+}
 .route-picker {
   position: relative;
   cursor: pointer;
@@ -170,13 +183,13 @@
 .route-parts button:not(:has(span)):hover {
   background: var(--part);
 }
-.route-heading .cinema[aria-pressed='true'],
+.route-heading .icon[aria-pressed='true'],
 .route-speed {
   background: var(--card);
   color: var(--blue);
   border-radius: 9px;
 }
-.route-heading .cinema[aria-pressed='false'] svg {
+.route-heading .icon[aria-pressed='false'] svg {
   color: var(--muted);
 }
 .route-speed {
@@ -282,7 +295,7 @@
     min-height: 36px;
   }
   .route-heading .icon {
-    height: 34px;
+    height: 40px;
     width: 34px;
   }
 }

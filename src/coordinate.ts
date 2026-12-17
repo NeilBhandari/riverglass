@@ -22,15 +22,20 @@ import { venueKey } from './venueInfo.ts'
 import { weekday } from './hours.ts'
 import { repairDay, conflictCount } from './suggestions.ts'
 import { snapshot, type Evaluate, type Notify, type Proposal, type Difference } from './balance.ts'
+import { readDetour, type DetourRequest } from './detour.ts'
 
 export type RequestPlan =
-  { kind: 'balance' } | { kind: 'coordinate'; delay: Adjustment; actions: Intent[]; error?: string }
+  | { kind: 'balance' }
+  | DetourRequest
+  | { kind: 'coordinate'; delay: Adjustment; actions: Intent[]; error?: string }
 export function readCoordination(
   text: string,
   plan: Plan,
   day: number,
   model?: Fragment[] | Intent,
 ): RequestPlan | undefined {
+  const reroute = readDetour(text, plan, day, model)
+  if (reroute) return reroute
   if (/\b(?:don['’]t|do not|never|except|new trip|another trip)\b/i.test(text)) return
   const pieces = Array.isArray(model) ? model.map((m) => m.quote) : splitEdits(text)
   const auto =

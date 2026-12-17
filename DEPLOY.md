@@ -11,6 +11,7 @@ npm run build:sandbox
 npm run test:field
 npm run build:domain
 npm run test:coordination
+npm run test:detours
 npm run check:launch
 npm run check:worker
 npm run test:domain
@@ -21,6 +22,10 @@ The launch check validates local asset hashes and the CTA service calendar for t
 Refresh the [CTA timetable](https://www.transitchicago.com/developers/gtfs/) using the [README](README.md) instructions and check the service dates. Publish the new HTML with all four matching asset directories. Keep the four hashed JPEGs in `riverglass-overview/` alongside the compressed sections and serve the photos as `image/jpeg`. Transport comparisons run on the device and use only static assets.
 
 ## Planned address on Cloudflare Free
+
+The detour browser test serves the domain build under its intended path in an isolated browser. It simulates 4 GB device memory, touch input, a transit notice and a model response. It checks that comparison and repeated route jumps need no additional routing downloads once the preview is ready. Run it after both builds. The online test uses local responses and never publishes to the domain.
+
+Before release, repeat a Wicker Park to Chinatown detour on physical iOS and Android phones. Deny location, try a second time with permission, rotate during a transfer and switch away from the page. Check that the same appointment survives reload and that the map remains operable on a slower connection. Check focus and announcements using VoiceOver and TalkBack. Monitor the actual device for thermal slowdown or tab reloads during repeated jumps.
 
 The website uses the same scoped Worker route for the optional AI planner and CTA service checks. An alert check sends only `{"ctaAlerts":true}`. It passes the configured origin and rate checks, then reads the [CTA alerts and route status feeds](https://www.transitchicago.com/developers/alerts/) directly. It uses no inference requests. The handler coalesces requests for two minutes within each running Worker instance. It returns an unavailable status if either source fails. The public HTML and four asset directories need the matching [Worker](worker/hosted.ts) for this feature. Keep the [CTA data terms](https://www.transitchicago.com/developers/terms/) under review.
 

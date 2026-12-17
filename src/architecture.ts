@@ -80,6 +80,65 @@ export function landmarks(scene: T.Scene) {
       piece(new T.CylinderGeometry(20.3, 20.3, 1.1, 48), '#d5c9b5', u, y, v)
     }
   }
+  // Keep the riverside lantern and Aon's vertical facade in the same batch
+  // as the other roof details. Derive alignment from the local footprint.
+  const london = city.buildings.find((b) => b.id === 'way/147399567')
+  if (london?.height === 97 && !london.parts.length) {
+    const [a, b] = local(london.anchor)
+    for (const [h, r, k] of [
+      [97.5, 8.3, 1.1],
+      [98.6, 7.4, 1.1],
+      [105.8, 7.4, 1],
+      [106.7, 6.7, 0.9],
+    ]) {
+      piece(new T.CylinderGeometry(r, r, k, 24), limestone, a, h, b)
+    }
+    for (let i = 0; i < 12; i++) {
+      const t = (i * Math.PI) / 6
+      piece(
+        new T.CylinderGeometry(0.39, 0.51, 6.5, 7),
+        stone,
+        a + 6 * Math.sin(t),
+        102.2,
+        b + 6 * Math.cos(t),
+      )
+    }
+    piece(
+      new T.SphereGeometry(6.4, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.62, 1),
+      '#739793',
+      a,
+      107,
+      b,
+    )
+    piece(new T.ConeGeometry(0.8, 3, 8), trim, a, 112, b)
+  }
+  const aon = city.buildings.find((b) => b.id === 'way/64388609')?.parts[0]
+  if (aon?.height === 346 && aon.rings[0][0].length === 6) {
+    const corners = aon.rings[0][0].map(local)
+    for (const [start, stop] of [
+      [0, 1],
+      [1, 3],
+      [3, 4],
+      [4, 0],
+    ]) {
+      const [x, z] = corners[start],
+        dx = corners[stop][0] - x,
+        dz = corners[stop][1] - z
+      const turn = -Math.atan2(dz, dx)
+      for (let i = 0; i < 10; i++) {
+        const f = (i + 0.5) / 10
+        piece(new T.BoxGeometry(0.86, 337, 1.18), '#e2e6e7', x + dx * f, 177, z + dz * f, turn)
+      }
+      piece(
+        new T.BoxGeometry(Math.hypot(dx, dz), 1.8, 1.5),
+        '#c3ced2',
+        x + dx / 2,
+        345.6,
+        z + dz / 2,
+        turn,
+      )
+    }
+  }
   const relief = new T.Mesh(
     mergeGeometries(masonry)!,
     new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }),
@@ -138,7 +197,7 @@ export function landmarks(scene: T.Scene) {
       setTime(hour)
       glow.visible = night > 0.1
       glow.opacity = night * 0.86
-      relief.material.emissive.setRGB(0.28, 0.135, 0.042).multiplyScalar(night)
+      relief.material.emissive.setRGB(0.28, 0.135, 0.042).multiplyScalar(night + gold * 0.32)
       dial.material.color.setRGB(1, 0.99 - 0.07 * gold, 0.98 - 0.16 * night)
     },
     dispose: () => texture.dispose(),

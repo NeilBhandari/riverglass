@@ -127,7 +127,7 @@ export function revise(
   day: number,
   before: Today,
   done: number,
-  change: Adjustment,
+  change: Adjustment | { kind: 'recover'; minutes?: number; prompt?: string },
   swaps: Substitution[] = [],
   lookup?: Parameters<typeof schedule>[2],
 ): Revision {
@@ -142,14 +142,14 @@ export function revise(
     kind === 'delay' &&
     /\b(?:reservations?|bookings?|appointments?|tickets?|booked|reserved)\b/i.test(change.prompt ?? '')
   const fixed = (s: (typeof original)[number]['stop']) =>
-    s.locked || (checkAppointments && s.time !== undefined)
+    s.locked || ((kind === 'recover' || checkAppointments) && s.time !== undefined)
   let stops = original.map((s) => s.stop)
   let indices = original.map((_, i) => i)
   let timing = before.timing
   const changes: string[] = []
   const issues: string[] = []
   let note = ''
-  if (kind === 'delay') {
+  if (kind === 'delay' || (kind === 'recover' && minutes)) {
     if (!minutes || !Number.isInteger(minutes) || minutes < 1 || minutes > 1439)
       return fail('Enter a delay in minutes.')
     if (done) {

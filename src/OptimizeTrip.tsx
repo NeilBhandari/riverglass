@@ -1,13 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useLayoutEffect } from 'react'
 import { ArrowRight, LockKeyhole } from 'lucide-react'
 import { balance, type Proposal, type Summary } from './balance.ts'
 import { coordinate, type RequestPlan } from './coordinate.ts'
+import { detour } from './detour.ts'
 import { resolveWalking } from './walkClient.ts'
 import { clock, nameOf, type Plan } from './itinerary.ts'
 import { loadGuide } from './guide.ts'
 import './optimizeTrip.css'
 
-export type RequestView = { request: RequestPlan; origin: string; prompt?: string; done: number }
+export type RequestView = {
+  request: RequestPlan
+  origin: string
+  prompt?: string
+  done: number
+  resume?: number
+}
 function Overview({ day }: { day: Summary }) {
   return (
     <div className="opt-timeline">
@@ -34,13 +41,17 @@ export function OptimizeTrip({
   apply,
   close,
   edit,
+  mapView,
+  jump,
 }: {
   plan: Plan
   day: number
   view: RequestView
-  apply: (next: Plan, text: string) => void
+  apply: (next: Plan, text: string, done: number) => void
   close: () => void
   edit: () => void
+  mapView: (p?: Proposal['preview']) => void
+  jump: (slot: number) => void
 }) {
   const { request, origin, prompt } = view
   const [include, setInclude] = useState(false)
@@ -51,6 +62,13 @@ export function OptimizeTrip({
   const [attempt, retry] = useState(0)
   const [limit, more] = useState(5)
   const auto = request.kind === 'balance'
+  const route = request.kind === 'detour'
+  const [original, showOriginal] = useState(false)
+  const map = original ? undefined : result?.preview
+  useLayoutEffect(() => {
+    mapView(map)
+    return () => mapView(undefined)
+  }, [map, mapView])
   useEffect(() => {
     const controller = new AbortController()
     const signal = controller.signal
@@ -59,15 +77,18 @@ export function OptimizeTrip({
     }
     async function start() {
       if (
-        request.kind === 'coordinate' &&
-        request.actions.some((a) => a.action === 'add' || a.action === 'replace')
+        (request.kind === 'coordinate' &&
+          request.actions.some((a) => a.action === 'add' || a.action === 'replace')) ||
+        (request.kind === 'detour' && (request.indoor || request.weather))
       )
         await loadGuide()
       signal.throwIfAborted()
       const value =
         request.kind === 'balance'
           ? await balance(plan, include, resolveWalking, signal, notify)
-          : await coordinate(plan, day, request, done, resolveWalking, signal, notify)
+          : request.kind === 'detour'
+            ? await detour(plan, day, request, done, resolveWalking, signal, notify)
+            : await coordinate(plan, day, request, done, resolveWalking, signal, notify)
       if (!signal.aborted) show(value)
     }
     const t = setTimeout(
@@ -83,6 +104,7 @@ export function OptimizeTrip({
     }
   }, [plan, day, request, include, done, attempt])
   function reset() {
+    showOriginal(false)
     show(undefined)
     fail(false)
     tell('Rechecking the plan')
@@ -94,7 +116,7 @@ export function OptimizeTrip({
   return (
     <section className="plan-box optimize-trip" aria-label="Compare itinerary">
       <div className="opt-head">
-        <strong>{auto ? 'Optimize whole trip' : 'Your revised plan'}</strong>
+        <strong>{auto ? 'Optimize whole trip' : route ? 'Compare detour' : 'Your revised plan'}</strong>
         <button onClick={close}>{result || error ? 'Keep original' : 'Cancel'}</button>
       </div>
       {prompt && (
@@ -141,6 +163,19 @@ export function OptimizeTrip({
           </select>
         </label>
       )}
+      {result?.preview && (
+        <div className="detour-map">
+          <b>{original ? 'Original route' : 'Proposed route'} on map</b>
+          <button type="button" onClick={() => showOriginal(!original)}>
+            {original ? 'Show detour' : 'Show original'}
+          </button>
+          {map && (
+            <button type="button" onClick={() => jump(map.slot)}>
+              Jump to detour <ArrowRight size={14} />
+            </button>
+          )}
+        </div>
+      )}
       {error ? (
         <>
           <p role="alert">I couldn’t verify the routes. Your trip is unchanged.</p>
@@ -160,13 +195,15 @@ export function OptimizeTrip({
         <>
           <p role="status">
             {result.issue ??
-              (result.plan
-                ? changes.length +
-                  (changes.length === 1 ? ' day changes' : ' days change') +
-                  ' · ' +
-                  result.checked +
-                  ' checked'
-                : 'No better fit found within your constraints.')}
+              (route && result.plan
+                ? 'Timed visits kept · Day ' + day
+                : result.plan
+                  ? changes.length +
+                    (changes.length === 1 ? ' day changes' : ' days change') +
+                    ' · ' +
+                    result.checked +
+                    ' checked'
+                  : 'No better fit found within your constraints.')}
           </p>
           {result.plan && (
             <>
@@ -184,7 +221,7 @@ export function OptimizeTrip({
                   </b>
                 </span>
               </div>
-              <small>Totals for changed days only</small>
+              {!route && <small>Totals for changed days only</small>}
               {result.notes.slice(0, limit * 2).map((s, i) => (
                 <p key={i}>{s}</p>
               ))}
@@ -211,6 +248,9 @@ export function OptimizeTrip({
                 <p>{sum('to', 'unknown')} visits with unknown hours. Confirm before going.</p>
               )}
               {changes.some((x) => x.to.sample) && <p>Some transit estimates use a sample weekday.</p>}
+              {route && (
+                <p>Scheduled times. Check current service and entrance access before leaving.</p>
+              )}
             </>
           )}
           {!!result.remaining && (
@@ -229,6 +269,7 @@ export function OptimizeTrip({
                     changes.length +
                     (changes.length === 1 ? ' day.' : ' days.') +
                     ' Other days are unchanged.',
+                  done,
                 )
               }
             >

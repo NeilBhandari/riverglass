@@ -33,7 +33,8 @@ export function fixture() {
     access = false,
     start = 660,
     signal = new AbortController().signal,
-  ) => route([a, b, mode, date, start, limit, access], signal)
+    avoid,
+  ) => route([a, b, mode, date, start, limit, access, avoid], signal)
   return { files, run, size: () => size }
 }
 export { city, transit, mall, airport, park, town, date }

@@ -6,7 +6,7 @@ The [planner](PLANNER.md) now builds a day-by-day itinerary from the conversatio
 
 1. **Physical phone testing.** Chicago now covers all 77 community areas. Profile cross-city trips and rapid jumps on lower-memory phones with slow connections.
 2. **Transit and access.** Verify entrances, step-free paths and fare estimates. Evaluate bus connections and additional rail transfers for places far from a station.
-3. **Venue verification.** Use the [coverage table](COVERAGE.md) to prioritize areas with few listed hours. Refresh venue rules, dietary details, admission and kitchen times. The 26 individual notes complement the citywide public directories.
+3. **Venue verification.** Use the [coverage table](COVERAGE.md) to prioritize areas with few listed hours. Refresh venue rules, dietary details, admission and kitchen times. Individual venue notes complement the citywide public directories.
 
 ## Keeping routes usable as the map grows
 
@@ -56,6 +56,7 @@ The Wicker Park to Chinatown test covers 8.75 km on foot, checks both directions
 - [x] **6k. Phase 20.** Visualize walking and transit sections, jump to transfers and play connected days. Add Chicago landmark details, lighting, adaptive mobile rendering, a resizable planner, a more compact timeline and route tradeoffs in the trip breakdown. Verify in desktop and touch browsers.
 - [x] **6l. Phase 21.** Check every planned day, preview the remaining schedule after disruptions, follow legs in Travel mode and download private offline maps. Expand visitor details and add optional saved preferences, route evidence for AI reviews and a local release check.
 - [x] **6m. Phase 22.** Compare whole-trip improvements and coordinated delay requests, include date-specific venue hours, integrate live CTA notices into the website and add optional position matching, departure reminders and connection recovery.
-- [ ] **6n. Publish and verify.** Check the phone experience on physical devices. Connect the approved site, deploy and verify against the real HTTPS origin.
+- [x] **6n. Phase 23.** Preview service exclusions with scheduled CTA alternatives. Replan the remaining day with delay, booking and weather constraints. Compare paths in the 3D map, jump to the detour, filter rail entrances, expand venue evidence and bound retained path geometry on mobile.
+- [ ] **6o. Publish and verify.** Check the phone experience on physical devices. Connect the approved site, deploy and verify against the real HTTPS origin.
 - [ ] **7. Live inventory.** Require suitable provider terms and authorized credentials before connecting. Keep those services off by default.
 - [ ] **8. Portfolio.** Add approved profile content, complete accessibility and device QA and obtain approval before publishing. The repository runs automated checks. Hosting is a separate step.

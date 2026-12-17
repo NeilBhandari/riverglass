@@ -56,7 +56,7 @@ export type Walk = {
   steps?: boolean
   waypoints?: { label: string; index: number }[]
 }
-export type Pair = [string, string, Mode?, string?, number?, number?, boolean?]
+export type Pair = [string, string, Mode?, string?, number?, number?, boolean?, string[]?]
 type Row = ([number, number, string] | null)[]
 type Section = {
   xy: number[]
@@ -294,13 +294,13 @@ export function walkEngine(index: WalkIndex, read: Read) {
   const positions = new Map(Object.keys(index.anchors).map((key, i) => [key, i]))
   let road: ReturnType<typeof roadRouter> | undefined, rail: ReturnType<typeof railRouter> | undefined
   async function route(
-    [from, to, mode = 'walk', date = '', departure = 540, limit, accessible]: Pair,
+    [from, to, mode = 'walk', date = '', departure = 540, limit, accessible, avoid]: Pair,
     signal: AbortSignal,
   ) {
     signal.throwIfAborted()
     if (from === to) return zeroWalk
     if (mode === 'bus' || mode === 'access' || isPriority(mode))
-      return regional?.([from, to, mode, date, departure, limit, accessible], signal)
+      return regional?.([from, to, mode, date, departure, limit, accessible, avoid], signal)
     if (regional && (!positions.has(from) || !positions.has(to)))
       return regional([from, to, mode, date, departure], signal)
     if (mode !== 'walk') {

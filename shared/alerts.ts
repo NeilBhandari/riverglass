@@ -33,12 +33,35 @@ export function routeId(line: string) {
   return bus?.[1] ?? (Object.hasOwn(rail, name) ? rail[name] : '')
 }
 type Ride = { line: string; from: string; to: string; vehicle: 'bus' | 'train' }
-function station(s: string) {
+export function station(s: string) {
   return s
     .toLowerCase()
     .split(' (')[0]
     .replace(/\s+(?:station|stop)$/, '')
     .replace(/[^a-z0-9]+/g, '')
+}
+// Saved constraints contain only public service identifiers. Station exclusions
+// apply to boarding, transfers and exits, including duplicate station names.
+export type Avoid = string[]
+export const lineToken = (line: string) => 'line:' + routeId(line)
+export const stationToken = (name: string) => 'station:' + station(name)
+export function validAvoid(v: unknown): v is Avoid {
+  return (
+    Array.isArray(v) &&
+    v.length > 0 &&
+    v.length <= 12 &&
+    v.every(
+      (s) => typeof s === 'string' && /^(?:line:[a-zA-Z0-9]{1,8}|station:[a-z0-9]{1,80}|doors)$/.test(s),
+    ) &&
+    new Set(v).size === v.length
+  )
+}
+export function blocked(avoid: Avoid, r: Ride) {
+  return (
+    avoid.includes(lineToken(r.line)) ||
+    (r.vehicle === 'train' &&
+      (avoid.includes(stationToken(r.from)) || avoid.includes(stationToken(r.to))))
+  )
 }
 export function relevant(b: Bulletin, rides: Ride[]) {
   const lines = new Set(rides.map((r) => routeId(r.line)).filter(Boolean))

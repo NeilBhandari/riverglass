@@ -1,5 +1,6 @@
 import type { Point } from './geo.ts'
 import type { Walk } from './walkEngine.ts'
+import { lineToken, stationToken, type Avoid } from '../shared/alerts.ts'
 type Access = [station: number, seconds: number]
 type Segment = [shape: number, depart: number, arrive: number]
 type Service = [service: string, segments: Segment[], departures: number[]]
@@ -99,6 +100,7 @@ export function railRouter(
     departure: number,
     signal: AbortSignal,
     platform?: Platform,
+    avoid?: Avoid,
   ): Promise<Walk | undefined> {
     const starts = platform?.side === 'start' ? [[platform.id, 0] as Access] : data.access[0][a]
     const ends = platform?.side === 'end' ? [[platform.id, 0] as Access] : data.access[1][b]
@@ -115,7 +117,13 @@ export function railRouter(
     const entrance = (id: number) => selected.get(id) ?? accessible?.entries[id]?.[0]
     const node = (id: number, e = entrance(id)) => (e ? accessible!.pin([e[0], e[1]]) : data.nodes[id])
     if (platform?.entry) selected.set(platform.id, platform.entry)
-    const allowed = (id: number) => !accessible || !!accessible.entries[id]
+    const forbidden = avoid?.some((token) => token.startsWith('station:'))
+      ? new Set(data.stations.flatMap(([s], i) => (avoid.includes(stationToken(s)) ? [i] : [])))
+      : undefined
+    const allowed = (id: number) => (!accessible || !!accessible.entries[id]) && !forbidden?.has(id)
+    const skip = avoid?.some((token) => token.startsWith('line:'))
+      ? data.shapes.map(([, , line]) => avoid.includes(lineToken(line)))
+      : undefined
     for (const table of [access, exit]) for (const id of table.keys()) if (!allowed(id)) table.delete(id)
     const connectors = new Map<number, Walk>()
     function rides(start: number, ready: number) {
@@ -124,6 +132,7 @@ export function railRouter(
         run: [service, path, times],
         offset,
       } of at[start]) {
+        if (skip?.[path[offset][0]]) continue
         for (const shift of [0, 1]) {
           if (!calendar[shift].has(service)) continue
           const delta = path[offset][1] - shift * 86400
@@ -140,6 +149,7 @@ export function railRouter(
           for (let i = offset; i < path.length; i++) {
             const [id, , arrival] = path[i],
               [, end, line] = data.shapes[id]
+            if (skip?.[id]) break
             parts.push(id)
             if (!allowed(end)) continue
             found.push({
@@ -222,7 +232,7 @@ export function railRouter(
           for (const e of entries?.length ? entries : [undefined]) {
             const endpoint = node(id, e)
             const leg = await (inward ? street(from, endpoint, signal) : street(endpoint, to, signal))
-            if (!leg) continue
+            if (!leg || (accessible && leg.steps)) continue
             const gap = e ? distance([e[0], e[1]], station(id)) : 0
             const seconds = leg.minutes * 60 + Math.ceil(gap / 1.32)
             const score = seconds + (e && !e[2] ? 60 : 0)
@@ -259,7 +269,7 @@ export function railRouter(
           k = u + '_' + v
         if (!cross.has(k)) {
           const leg = await street(node(u), node(v), signal)
-          if (!leg || leg.points.length < 2) {
+          if (!leg || leg.points.length < 2 || (accessible && leg.steps)) {
             transfers[u].delete(v)
             changed = true
           } else {

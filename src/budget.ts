@@ -3,6 +3,7 @@ import { fact } from './theme.ts'
 import { costOf } from './itinerary.ts'
 import { getItem } from './discovery.ts'
 import { foodTypes } from './guide.ts'
+import { weekday } from './hours.ts'
 export type Allowances = { meal: number; visit: number; ride: number; night: number }
 export function validAllowances(value: unknown): value is Allowances {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 4)
@@ -50,19 +51,23 @@ export function forecast(plan: Plan, day: number, settings = allowanceDefaults(p
         continue
       }
       const info = s.id ? fact({ id: s.id }) : undefined
-      if (info?.entry === 'Free entry') continue
+      if (
+        info?.entry === 'Free entry' ||
+        (info?.freeWeekday !== undefined && weekday(p.start, +key) === info.freeWeekday)
+      )
+        continue
       if (!settings || !s.id) {
         unpriced++
         continue
       }
       const item = getItem(s.id)
-      if (!item) {
+      const admission = (p.currency ?? 'USD') === 'USD' ? info?.admissionUSD : undefined
+      if (!item && admission === undefined) {
         unpriced++
         continue
       }
-      const admission = (p.currency ?? 'USD') === 'USD' ? info?.admissionUSD : undefined
       const cost =
-        cents(admission ?? (foodTypes.has(item.kind) ? settings.meal : settings.visit)) * people
+        cents(admission ?? (foodTypes.has(item!.kind) ? settings.meal : settings.visit)) * people
       extras += cost
       if (+key === day) dayCost += cost
     }

@@ -1,6 +1,7 @@
 import { useCallback, useState, useEffect, useRef } from 'react'
 import { after, chicagoDate } from '../shared/stay.ts'
-import { relevant, routeId, type Bulletin } from '../shared/alerts.ts'
+import { relevant, routeId, stationToken, type Bulletin } from '../shared/alerts.ts'
+import { choices, type DetourRequest } from './detour.ts'
 import { clock, type Plan } from './itinerary.ts'
 import { type RouteLeg } from './routeTrack.ts'
 import { fetchAlerts, hasBackend } from './plannerAI.ts'
@@ -11,7 +12,16 @@ import { routedIds, walkingLeg, useWalking } from './walkClient.ts'
 import { profileRequirements } from './venueInfo.ts'
 import type { RideStep } from './walkEngine.ts'
 
-export function Alerts({ rides }: { rides: RideStep[] }) {
+type Reroute = (request: DetourRequest) => void
+export function Alerts({
+  rides,
+  reroute,
+  date,
+}: {
+  rides: RideStep[]
+  reroute?: Reroute
+  date?: string
+}) {
   const [report, set] = useState<Bulletin>()
   const [busy, wait] = useState(false)
   const [failed, fail] = useState(false)
@@ -35,6 +45,15 @@ export function Alerts({ rides }: { rides: RideStep[] }) {
     }
   }
   const matches = report ? relevant(report, rides) : []
+  const [open, expand] = useState(false)
+  const [selection, select] = useState<string[]>([])
+  const [late, delay] = useState('0')
+  const items = choices(rides)
+  if (rides.some((r) => r.vehicle === 'train')) items.set('doors', 'Require CTA-listed rail entrances')
+  const highlighted = new Set(
+    matches.flatMap((n) => [...n.lines.map((k) => 'line:' + k), ...n.stations.map(stationToken)]),
+  )
+  const valid = late !== '' && Number.isInteger(+late) && +late >= 0 && +late < 1440
   return (
     <div className="alert-check">
       {hasBackend && (
@@ -42,10 +61,67 @@ export function Alerts({ rides }: { rides: RideStep[] }) {
           {busy ? 'Checking CTA…' : report ? 'Refresh CTA alerts' : 'Check CTA alerts'}
         </button>
       )}
+      {reroute && (
+        <button
+          type="button"
+          className="small-action"
+          aria-expanded={open}
+          onClick={() => expand(!open)}
+        >
+          Find a detour
+        </button>
+      )}
+      {open && reroute && (
+        <div className="detour-picker" role="group" aria-label="Detour options">
+          <b>What should we avoid?</b>
+          <p>
+            Choose the affected service. A notice may cover a different direction or part of the line.
+          </p>
+          {[...items].map(([key, label]) => (
+            <label key={key}>
+              <input
+                type="checkbox"
+                checked={selection.includes(key)}
+                onChange={(e) =>
+                  select(e.target.checked ? [...selection, key] : selection.filter((k) => k !== key))
+                }
+              />
+              {label}
+              {highlighted.has(key) && <em>Notice</em>}
+            </label>
+          ))}
+          <p>
+            Station choices avoid boarding, changing and exiting at stops with that name. Trains can pass
+            through. Check elevators and curb access.
+          </p>
+          <label>
+            Minutes behind
+            <input
+              type="number"
+              min="0"
+              max="1439"
+              inputMode="numeric"
+              value={late}
+              onChange={(e) => delay(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="solid-action"
+            disabled={!valid || !selection.length}
+            onClick={() => reroute({ kind: 'detour', avoid: selection, minutes: +late })}
+          >
+            Preview detour
+          </button>
+        </div>
+      )}
       {failed && <p role="alert">Service alerts are unavailable. Check CTA directly.</p>}
       {report && (
         <div role="status">
           <b>Current service · {report.asOf.slice(0, 16).replace('T', ' ')} Chicago</b>
+          {date !== report.asOf.slice(0, 10) && (
+            <p>These notices apply now. Recheck on your travel date.</p>
+          )}
           {Array.from(new Set(rides.map((r) => r.line))).map((l) => (
             <p key={l}>
               {l} · {report.status[routeId(l)] ?? 'Status unknown'}
@@ -101,6 +177,9 @@ function stationAt(leg: RouteLeg, index: number) {
   return id
 }
 type Props = {
+  reroute?: Reroute
+  arrived?: () => void
+  avoid?: string[]
   leg: RouteLeg
   departure: number
   day: number
@@ -110,12 +189,14 @@ type Props = {
   delay: (n: number) => void
 }
 function Transfer({
+  avoid,
   id,
   to,
   at,
   plan,
   date,
 }: {
+  avoid?: string[]
   id: string
   to: string
   at: number
@@ -126,8 +207,17 @@ function Transfer({
   const result = useWalking(
     useCallback(
       () =>
-        walkingLeg(id, to, p.routeBy ?? 'fastest', date, at, p.maxWalk, profileRequirements(p).access),
-      [id, to, p, date, at],
+        walkingLeg(
+          id,
+          to,
+          p.routeBy ?? 'fastest',
+          date,
+          at,
+          p.maxWalk,
+          profileRequirements(p).access,
+          avoid,
+        ),
+      [id, to, p, date, at, avoid],
     ),
   )
   const next = result.value
@@ -152,6 +242,7 @@ function Transfer({
   )
 }
 function Missed({
+  avoid,
   leg,
   plan,
   date,
@@ -213,7 +304,7 @@ function Missed({
         {from ? 'Find next connection' : 'Replan from here'}
       </button>
       {start !== undefined && from && to && (
-        <Transfer id={from} to={to} at={start} plan={plan} date={date} />
+        <Transfer id={from} to={to} at={start} plan={plan} date={date} avoid={avoid} />
       )}
     </details>
   )
@@ -295,7 +386,8 @@ export function LiveLeg(props: Props) {
   const note = 'Leave for ' + leg.to + (left > 0 ? ' in ' + left + ' min.' : ' now.')
   return (
     <div className="live-leg">
-      {rides.length > 0 && <Alerts rides={rides} />}
+      {!!props.avoid?.length && <p>Detour active. Review or clear it in the itinerary.</p>}
+      {rides.length > 0 && <Alerts rides={rides} reroute={props.reroute} date={date} />}
       <details
         onToggle={(e) => {
           if (!e.currentTarget.open) {
@@ -330,6 +422,16 @@ export function LiveLeg(props: Props) {
                 {pin.eta !== undefined ? ' · estimated arrival ' + clock(pin.eta) : ''}
               </p>
               {pin.warning && <p className="trip-warn">{pin.warning}</p>}
+              {pin.left <= 65 && props.arrived && (
+                <button className="small-action" onClick={props.arrived}>
+                  I’ve finished this stop
+                </button>
+              )}
+              {pin.fraction < 0.03 && date === current && nowInChicago() > departure && (
+                <button className="small-action" onClick={() => props.delay(nowInChicago() - departure)}>
+                  Preview leaving now
+                </button>
+              )}
               <p>Approximate position on this route. Transit times follow the timetable.</p>
               <button className="small-action" onClick={() => seek(pin.fraction)}>
                 Jump to my position

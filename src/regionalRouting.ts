@@ -354,13 +354,15 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
   let bus: ReturnType<typeof busRouter> | undefined
   let stationData: Rail | undefined
   let entries: StationAccess | undefined
+  let confirmed: StationAccess | undefined
+  let confirmedRail: ReturnType<typeof railRouter> | undefined
   const transit = transitRouter()
   const standardWalk = (x: number, y: number, s: AbortSignal) => transferWalk(x, y, s, false)
   let indexed = pins.length,
     accessCount = 0,
     railCount = 0
   return async function route(
-    [from, to, mode = 'walk', date = '', departure = 540, maxWalk, stepFree = false]: Pair,
+    [from, to, mode = 'walk', date = '', departure = 540, maxWalk, stepFree = false, avoid]: Pair,
     signal: AbortSignal,
   ) {
     signal.throwIfAborted()
@@ -370,6 +372,8 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
     }
     const a = pos.get(from),
       b = pos.get(to)
+    const doors = avoid?.includes('doors')
+    if (doors) stepFree = true
     if (a === undefined || b === undefined) return
     if (mode === 'drive' || mode === 'bike') {
       motor ??= network(gunzipSync(await read(index.road, signal)), true)
@@ -401,6 +405,13 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
           ) as StationAccess),
           pin: stop,
         })
+        if (doors && !confirmedRail) {
+          confirmed = entries!.map((list) => {
+            const official = list?.filter((e) => !!e[2])
+            return official?.length ? official : null
+          })
+          confirmedRail = railRouter(data, transferWalk, { entries: confirmed, pin: stop })
+        }
       } else rail ??= railRouter(data, shortWalk)
     }
     if (!access) {
@@ -434,7 +445,7 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
           maxWalk,
           signal,
           stationData!,
-          stepFree ? accessible! : rail!,
+          doors ? confirmedRail! : stepFree ? accessible! : rail!,
           bus,
           stop,
           stepFree ? transferWalk : standardWalk,
@@ -446,7 +457,8 @@ export function regionalRouter(index: RegionalIndex, read: Read) {
           point(v),
           date,
           departure,
-          stepFree ? entries : undefined,
+          doors ? confirmed : stepFree ? entries : undefined,
+          avoid,
         )
       return bus(u, v, point(u), point(v), date, departure, signal)
     }

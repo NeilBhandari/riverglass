@@ -170,12 +170,14 @@ export function TripEditor({
     open && tab === 'Itinerary',
   )
   const today = walks.value
+  const [routePreview, mapView] = useState<import('./balance.ts').Proposal['preview']>()
+  const mapped = (optimizer && routePreview?.view) || today
   const advice = useMemo(
     () => (explaining && !walks.loading ? routeAdvice(today) : undefined),
     [today, walks.loading, explaining],
   )
   const alternative = advice?.option
-  const track = useMemo(() => (walks.loading ? [] : routeTrack(today)), [today, walks.loading])
+  const track = useMemo(() => (walks.loading ? [] : routeTrack(mapped)), [mapped, walks.loading])
   const slots = useMemo(() => new Map(track.map((leg, index) => [leg.slot, index])), [track])
   const [preview, setCursor] = useState<{ track: typeof track; spot: Jump }>()
   const cursor = preview?.track === track ? preview.spot : undefined
@@ -195,6 +197,17 @@ export function TripEditor({
       <TripLeg
         key={connection?.key ?? slot}
         connection={connection}
+        reroute={(request) => startOptimizer({ request: { ...request, slot }, origin: 'On device' })}
+        clearDetour={() => {
+          if (!connection) return
+          const original = plan.days[day]
+          const detours = { ...original.detours }
+          delete detours[connection.key]
+          commit(
+            { ...plan, days: { ...plan.days, [day]: { ...original, detours } } },
+            'Route restrictions cleared for this leg.',
+          )
+        }}
         profile={p}
         sections={index === undefined ? undefined : track[index].sections}
         compact={track.length > 1}
@@ -240,11 +253,11 @@ export function TripEditor({
       })
       return () => sync()
     }
-    const order = today.stops.map((a) => a.stop.id)
-    const ids = [...order, today.start?.id, today.end?.id].filter((id): id is string => !!id)
-    sync({ ids, order, paths: today.paths, color, track, jump: canFollow ? seek : undefined })
+    const order = mapped.stops.map((a) => a.stop.id)
+    const ids = [...order, mapped.start?.id, mapped.end?.id].filter((id): id is string => !!id)
+    sync({ ids, order, paths: mapped.paths, color, track, jump: canFollow ? seek : undefined })
     return () => sync()
-  }, [today, color, sync, tab, plan.stays, track, canFollow, seek])
+  }, [mapped, color, sync, tab, plan.stays, track, canFollow, seek])
   useLayoutEffect(() => {
     if (scroll.current) scroll.current.scrollTop = 0
   }, [form, tab, day, jump])
@@ -275,9 +288,13 @@ export function TripEditor({
   }
   function startOptimizer(input: Omit<RequestView, 'done'>) {
     const done =
-      input.request.kind === 'coordinate' ? (input.request.delay.after ?? progress?.done ?? 0) : 0
+      input.request.kind === 'coordinate'
+        ? (input.request.delay.after ?? progress?.done ?? 0)
+        : input.request.kind === 'detour'
+          ? (input.request.after ?? progress?.done ?? 0)
+          : 0
     section('Itinerary')
-    compareTrip({ ...input, done })
+    compareTrip({ ...input, done, resume: input.request.kind === 'detour' ? progress?.done : undefined })
     if (scroll.current) scroll.current.scrollTop = 0
   }
   function visit(n: number) {
@@ -363,7 +380,7 @@ export function TripEditor({
       return anotherStay(undefined, text.replace(/^(add |find )?(a |another )?hotel\s*/i, ''))
     if (
       !usingCloud &&
-      !/\b(?:nearby|then|my|and|also)\b/i.test(text) &&
+      !/\b(?:nearby|then|my|and|also|another way|route|detour|re-?route)\b/i.test(text) &&
       /^(?:find|show me)\s+/i.test(text)
     )
       return editStop(undefined, undefined, text.replace(/^(?:find|show me)\s+(?:an? )?/i, ''))
@@ -683,19 +700,33 @@ export function TripEditor({
                   overview()
                 }}
               />
-            ) : optimizer ? (
-              <OptimizeTrip
-                plan={plan}
-                day={day}
-                view={optimizer}
-                apply={commit}
-                close={closeForm}
-                edit={() => {
-                  closeForm()
-                  returnToInput(optimizer.prompt ?? '')
-                }}
-              />
-            ) : progress ? (
+            ) : null}
+            {optimizer ? (
+              <div hidden={!!cursor}>
+                <OptimizeTrip
+                  mapView={mapView}
+                  jump={(slot) => {
+                    const index = slots.get(slot)
+                    if (index !== undefined) seek({ index, fraction: 0 })
+                  }}
+                  plan={plan}
+                  day={day}
+                  view={optimizer}
+                  apply={(next, text, done) => {
+                    commit(next, text)
+                    if (optimizer.resume !== undefined) setProgress({ done })
+                  }}
+                  close={() => {
+                    closeForm()
+                    if (optimizer.resume !== undefined) setProgress({ done: optimizer.resume })
+                  }}
+                  edit={() => {
+                    closeForm()
+                    returnToInput(optimizer.prompt ?? '')
+                  }}
+                />
+              </div>
+            ) : cursor ? null : progress ? (
               walks.loading ? (
                 <p role="status">Loading your next leg…</p>
               ) : (
@@ -705,6 +736,9 @@ export function TripEditor({
                   day={day}
                   today={today}
                   progress={progress}
+                  reroute={(request) =>
+                    startOptimizer({ request: { ...request, slot: progress.done }, origin: 'On device' })
+                  }
                   leg={track[slots.get(progress.done) ?? -1]}
                   update={(s) => {
                     setProgress(s)

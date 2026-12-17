@@ -54,7 +54,10 @@ export function VisitCard({
           {info ? (
             <div>
               {info.detail}
-              {info.admissionUSD && ' · $' + info.admissionUSD + ' USD general adult admission'}
+              {info.admissionUSD &&
+                (date !== undefined && date === info.freeWeekday
+                  ? ' · Free entry on your day'
+                  : ' · $' + info.admissionUSD + ' USD general adult admission')}
               {info.booking && ' · ' + info.booking}
             </div>
           ) : (
@@ -84,8 +87,13 @@ export function VisitCard({
             )}
             {info?.menu && (
               <a href={info.menu} target="_blank" rel="noopener noreferrer">
-                Dinner menu
+                {info.dinner && info.kitchen ? 'Dinner menu' : 'Restaurant menu'}
                 <ArrowUpRight size={14} />
+              </a>
+            )}
+            {info?.notice && (
+              <a href={info.notice} target="_blank" rel="noopener noreferrer">
+                Closure notice <ArrowUpRight size={14} />
               </a>
             )}
             {edit && (

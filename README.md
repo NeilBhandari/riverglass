@@ -4,6 +4,12 @@ Explore Chicago in 3D, change the light from noon to night and plan a trip as yo
 
 ![The Loop from Millennium Park at sunset](qa/Downtown.png)
 
+## Work around a disruption
+
+Open the transit details in your itinerary or **Travel mode**. **Check CTA alerts** shows current notices. Choose **Find a detour** and select the line or station to avoid. Compare the alternatives on the map, then use **Jump to detour** to inspect a stop or transfer. **Close-up route view** brings the camera closer. Leave the route player to apply the preview or keep your original plan.
+
+Try “We’re 30 minutes late after stop 1. Avoid the Blue Line, skip a flexible stop if needed, but keep stop 3.” Riverglass checks the remaining day against the timetable and protects existing appointments. Detours work with local routing data. AI interpretation and current notices are optional.
+
 ## Make the days fit together
 
 Open **Review trip → Optimize whole trip**. Compare the proposed days, travel times and walking before you apply the changes. Leave **Allow visits on open days** off to protect free days. You can undo the entire change in one step.

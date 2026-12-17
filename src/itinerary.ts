@@ -43,6 +43,7 @@ import { getItem, distance, hotels, landmarkNames, type Item } from './discovery
 import { fitsDay, windowLabel } from './conversation.ts'
 import { nextTopic } from './preferences.ts'
 import { coreIds, routedIds, walkingLeg, trainUnavailable } from './pedestrian.ts'
+import { validAvoid, type Avoid } from '../shared/alerts.ts'
 
 export type PlaceRef = { id?: string; custom?: string }
 export type Activity = PlaceRef & {
@@ -59,8 +60,10 @@ export type Day = {
   stops: Activity[]
   edited?: boolean
   modes?: Record<string, Mode>
+  detours?: Record<string, Avoid>
 }
 export type Connection = {
+  avoid?: Avoid
   from: string
   to: string
   key: string
@@ -154,6 +157,17 @@ export function validPlan(value: unknown, pins?: Map<string, string>): value is 
       Array.isArray(d?.stops) &&
       (d.timing === undefined || validTiming(d.timing)) &&
       (d.edited === undefined || typeof d.edited === 'boolean') &&
+      (d.detours === undefined ||
+        (!!d.detours &&
+          typeof d.detours === 'object' &&
+          !Array.isArray(d.detours) &&
+          Object.entries(d.detours).every(
+            ([key, v]) =>
+              key.length <= 160 &&
+              /^[a-zA-Z0-9_/-]+\|[a-zA-Z0-9_/-]+\|\d+$/.test(key) &&
+              isPriority(d.modes?.[key]) &&
+              validAvoid(v),
+          ))) &&
       (d.modes === undefined ||
         (!!d.modes &&
           typeof d.modes === 'object' &&
@@ -1014,7 +1028,12 @@ export function chooseMode(plan: Plan, day: number, key: string, mode: Mode): Pl
   )
     delete modes[key]
   else modes[key] = mode
-  return { ...plan, days: { ...plan.days, [day]: { ...current, modes, edited: true } } }
+  const detours = current.detours && { ...current.detours }
+  if (detours && !isPriority(mode)) delete detours[key]
+  return {
+    ...plan,
+    days: { ...plan.days, [day]: { ...current, modes, ...(detours && { detours }), edited: true } },
+  }
 }
 export function plannedSlot(
   p: Plan,
@@ -1115,9 +1134,10 @@ export function schedule(
       initial = routeBy ?? 'fastest'
     if (citywide && initial === 'train' && accessible) initial = 'access'
     const saved = p.days[day]?.modes?.[key]
+    const avoid = p.days[day]?.detours?.[key]
     const selected = saved === 'drive' && noDrive ? undefined : saved
     let mode = selected ?? initial
-    let leg = prev && lookup(from, to.id, mode, date, next, maxWalk, accessible)
+    let leg = prev && lookup(from, to.id, mode, date, next, maxWalk, accessible, avoid)
     if (smart && !selected && mode === 'walk' && leg && maxWalk && leg.minutes > maxWalk) {
       mode = routeBy ?? 'least'
       leg = lookup(from, to.id, mode, date, next, maxWalk, accessible)
@@ -1162,6 +1182,7 @@ export function schedule(
             departure: next,
             leg,
             trainFallback: !selected && (initial === 'train' || isPriority(initial)) && mode === 'walk',
+            avoid,
           }
         : undefined,
     )

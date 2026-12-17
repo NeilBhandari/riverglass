@@ -15,6 +15,9 @@ export type Visitor = {
   allAges?: boolean
   entry?: 'Free entry' | 'Tickets' | 'Class' | 'Dining' | 'Shop'
   admissionUSD?: number
+  freeWeekday?: number
+  notice?: string
+  accessSite?: string
   booking?: string
   hours?: string
   kitchen?: string
@@ -48,6 +51,120 @@ const records: Visitor = {
   hours: 'Mo-Su 10:00-19:00',
 }
 export const visitors: Record<string, Visitor> = {
+  'way/210308110': {
+    label: 'Intuit Art Museum',
+    site: 'https://art.org/plan-your-visit',
+    accessSite: 'https://art.org/accessibility',
+    hours: 'We-Su 11:00-18:00',
+    closed: [1, 2],
+    entry: 'Tickets',
+    admissionUSD: 20,
+    duration: 75,
+    keywords: 'self taught outsider art intuitive artists contemporary gallery museum',
+    detail:
+      'Ages 24 and under enter free. The main entrance is accessible and elevators reach all galleries. Third Thursdays run from 1 to 8 PM.',
+    booking: 'Pay at the museum. Check admission exemptions before buying.',
+    preview: 'art by self-taught artists on Milwaukee Avenue',
+  },
+  'way/210259386': {
+    label: 'National Public Housing Museum',
+    site: 'https://nphm.org/visit/',
+    hours: 'We-Su 10:00-17:00',
+    closed: [1, 2],
+    entry: 'Free entry',
+    duration: 75,
+    keywords:
+      'public housing history Chicago apartments neighborhoods social justice architecture oral histories',
+    detail:
+      'Explore the general galleries for free. The historic apartments require a guided tour with a separate ticket.',
+    booking:
+      'No reservations for general admission. Book a timed apartment tour ahead and arrive 15 minutes early.',
+    preview: 'Chicago housing stories and exhibitions',
+  },
+  'node/10873137225': {
+    label: 'Chicago Sports Museum',
+    site: 'https://www.chicagosportsmuseum.com/museum-hours-and-information.html',
+    hours: 'Mo-Th 11:00-19:00; Fr-Sa 11:00-20:00; Su 12:00-18:00',
+    entry: 'Tickets',
+    admissionUSD: 10,
+    duration: 70,
+    keywords: 'Chicago sports history athletes baseball basketball football hockey museum',
+    detail: 'The standard price covers ages 12 to 64. Check child, senior and restaurant discounts.',
+    booking: 'Check the special events calendar for changes to regular hours.',
+    preview: 'Chicago sports history at Water Tower Place',
+  },
+  'way/33769411': {
+    label: 'DuSable Black History Museum and Education Center',
+    site: 'https://dusablemuseum.org/visitor/',
+    entry: 'Tickets',
+    admissionUSD: 14.5,
+    freeWeekday: 3,
+    closed: [1],
+    hours: 'Tu-Su 10:00-17:00',
+    duration: 90,
+    keywords: 'Black history African American civil rights culture art museum Washington Park',
+    preview: 'Black history and culture in Washington Park',
+    detail:
+      'Wednesday admission is free. Chicago adults pay $12.50 with ZIP verification on other open days. The estimate uses non-resident adult admission.',
+    booking: 'Check timed admission. Last entry at 4:30 PM.',
+  },
+  'way/143139313': {
+    label: 'Hyde Park Art Center',
+    site: 'https://www.hydeparkart.org/plan-your-visit/',
+    entry: 'Free entry',
+    hours: 'Mo-Th 10:00-19:00; Fr 10:00-16:30; Sa 10:00-16:00; Su 11:00-16:00',
+    duration: 60,
+    keywords: 'Hyde Park art gallery contemporary Chicago artists exhibitions studios',
+    preview: 'free contemporary art exhibitions in Hyde Park',
+    detail: 'The center lists wheelchair access at all entrances and public areas. Café hours differ.',
+  },
+  'node/3575515095': {
+    label: 'National Museum of Puerto Rican Arts & Culture',
+    site: 'https://nmprac.org/visit-us/',
+    notice: 'https://nmprac.org/',
+    hours: 'Tu-Th 10:00-16:30; Fr 10:00-16:00; Sa 10:00-13:30',
+    closed: [0, 1],
+    duration: 60,
+    keywords: 'Puerto Rico history culture art galleries Boricua heritage Humboldt Park',
+    preview: 'Puerto Rican art and history in Humboldt Park',
+    detail:
+      'Sensory bags and a loaner wheelchair are available. The museum lists different closing times, so the planner uses the earlier ones.',
+    booking: 'Groups of ten or more must request a tour. Closed Dec 20, 2026 through Jan 4, 2027.',
+  },
+  'node/10034726486': {
+    label: 'Elephant + Vine · Lincoln Park',
+    site: 'https://www.elephantandvine.com/',
+    menu: 'https://www.elephantandvine.com/view-menu',
+    entry: 'Dining',
+    hours: 'Mo-Su 07:00-21:00',
+    duration: 40,
+    dinner: true,
+    keywords: 'plant based vegan vegetarian burgers sandwiches Lincoln Park',
+    detail: 'Lincoln Park location. The restaurant advises that cross-contact is possible.',
+    preview: 'plant-based comfort food in Lincoln Park',
+  },
+  'way/163944704': {
+    label: 'Kale My Name',
+    site: 'https://kalemyname.com/',
+    entry: 'Dining',
+    hours: 'Mo-Su 11:00-22:00',
+    duration: 70,
+    dinner: true,
+    keywords: 'vegan vegetarian restaurant Albany Park plant based gluten free brunch',
+    preview: 'plant-based plates in Albany Park',
+    detail: 'Vegan menu with some gluten-free options. Brunch runs Friday through Sunday.',
+    booking: 'Table reservations are available through the restaurant.',
+  },
+  'way/210862931': {
+    label: 'Soul Veg City',
+    site: 'https://soulvegcity.com/',
+    entry: 'Dining',
+    duration: 50,
+    keywords: 'plant based vegan vegetarian Chatham soul food sandwiches juices deli',
+    preview: 'vegan soul food in Chatham',
+    detail:
+      'The restaurant lists 11 AM to 6 PM on weekdays and a 10 AM weekend opening. Confirm weekend closing time.',
+  },
   'node/6423952898': {
     label: 'Chicago Architecture Center',
     site: 'https://www.architecture.org/visit-the-center',

@@ -45,7 +45,7 @@ export function busRouter(
     departure: number,
     signal: AbortSignal,
     widen = false,
-    options?: { line?: number; hub?: 'first' | 'last'; street?: typeof street },
+    options?: { line?: number; hub?: 'first' | 'last'; street?: typeof street; exclude?: Set<number> },
   ): Promise<Walk | undefined> {
     if (departure < 0 || departure >= 1440) return
     signal.throwIfAborted()
@@ -66,7 +66,8 @@ export function busRouter(
         const d = distance(p, point(i))
         if (d > (hub ? 320 : 700)) continue
         walks.set(i, Math.floor(d / 1.32))
-        for (const line of stops[i][4]) routes.set(line, Math.min(routes.get(line) ?? Infinity, d))
+        for (const line of stops[i][4])
+          if (!options?.exclude?.has(line)) routes.set(line, Math.min(routes.get(line) ?? Infinity, d))
       }
       return { walks, routes }
     }

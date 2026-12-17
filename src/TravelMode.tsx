@@ -66,6 +66,7 @@ function OfflineDay({ plan, day, today }: Pick<Props, 'plan' | 'day' | 'today'>)
 
 export type Progress = { done: number; change?: Adjustment }
 type Props = {
+  reroute: (request: import('./detour.ts').DetourRequest) => void
   visible: boolean
   plan: Plan
   day: number
@@ -342,6 +343,9 @@ export function TravelMode(props: Props) {
                   to={to.id}
                   plan={props.plan}
                   departure={departure}
+                  reroute={props.reroute}
+                  avoid={today.connections[done]?.avoid}
+                  arrived={next ? () => update({ done: done + 1 }) : undefined}
                   seek={jump}
                   delay={(minutes) => update({ done, change: { kind: 'delay', minutes } })}
                 />

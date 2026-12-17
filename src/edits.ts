@@ -626,6 +626,8 @@ export function resolveEdit(
 ): Decision {
   const { action, day, to, value, time } = intent
   if (action === 'optimize') return ask('Choose Optimize whole trip in Review trip to compare days.')
+  if (action === 'reroute')
+    return ask('Choose Find a detour on a transit leg to compare alternate routes.')
   if (action === 'replan')
     return ask('Open Travel mode and select where to resume before adjusting the day.')
   let n = parseDay(day, p.profile, current)

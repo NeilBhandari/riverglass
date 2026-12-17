@@ -152,7 +152,7 @@ export function checkJourney(j: Journey) {
   if (j.pins?.some((pin) => !ids.has(pin.id)) || pins.size !== (j.pins?.length ?? 0)) return false
   return Object.values(p.days).every(
     (day) =>
-      keys(day, 'stops edited modes timing') &&
+      keys(day, 'stops edited modes timing detours') &&
       day.stops.every((s) => keys(s, 'id custom duration time price perPerson locked waitAfter')) &&
       Object.keys(day.modes ?? {}).every((k) => /^[a-zA-Z0-9_/-]+\|[a-zA-Z0-9_/-]+\|\d+$/.test(k)),
   )

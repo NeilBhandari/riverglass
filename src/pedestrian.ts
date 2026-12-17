@@ -29,6 +29,7 @@ export function walkingLeg(
   _departure = 540,
   _maxWalk?: number,
   _accessible?: boolean,
+  _avoid?: string[],
 ): Walk | undefined {
   if (mode !== 'walk') return
   if (!from || !to) return

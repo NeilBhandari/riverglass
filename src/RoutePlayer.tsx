@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Crosshair, Pause, Play, Route, X, ChevronDown, Video } from 'lucide-react'
+import { Crosshair, Pause, Play, Route, X, ChevronDown, Video, ZoomIn } from 'lucide-react'
 import { RouteRibbon } from './RouteRibbon.tsx'
 import { isPriority } from '../shared/profile.ts'
 import { advance, along, sectionAt, type Jump, type RouteLeg, type Trace } from './routeTrack.ts'
@@ -17,6 +17,7 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
   const [speed, setSpeed] = useState(1)
   const [reduce, setReduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [cinematic, setCinematic] = useState(!reduce)
+  const [closeUp, setCloseUp] = useState(false)
   useEffect(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)')
     function change() {
@@ -27,7 +28,7 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
     return () => media.removeEventListener('change', change)
   }, [])
   const current = sectionAt(leg, fraction)
-  const show = (spot: Jump, snap: boolean) => {
+  const show = (spot: Jump, snap: boolean, detail = closeUp) => {
     const line = track[spot.index]
     active.current(
       along(line, spot.fraction),
@@ -35,6 +36,7 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
       snap,
       cinematic && playing,
       sectionAt(line, spot.fraction).color,
+      detail,
     )
   }
   function seek(spot: Jump) {
@@ -82,6 +84,18 @@ export function RoutePlayer({ track, jump, trace, close }: Props) {
         <em>
           {index + 1} of {track.length}
         </em>
+        <button
+          className="icon route-detail"
+          title="Close-up route view"
+          aria-label="Close-up route view"
+          aria-pressed={closeUp}
+          onClick={() => {
+            setCloseUp(!closeUp)
+            show(cursor, true, !closeUp)
+          }}
+        >
+          <ZoomIn size={16} />
+        </button>
         <button
           className="icon cinema"
           aria-pressed={cinematic}

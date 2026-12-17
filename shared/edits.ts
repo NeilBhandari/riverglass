@@ -16,6 +16,7 @@ export const verbs = [
   'relax',
   'shorten_walk',
   'replan',
+  'reroute',
   'optimize',
   'clarify',
 ] as const
@@ -47,6 +48,7 @@ export const editSchema = {
   },
 }
 export const editPrompt = [
+  'Use reroute for transit disruptions, unavailable lines, inaccessible stations or finding an alternate route. Put the exact line, bus or station reference in target, or leave empty if unspecified. Put any stated delay including units in value. Preserve separate keep/lock requests. Do not convert "skip if necessary" to an unconditional removal.',
   'Use optimize only to rebalance or improve the entire itinerary across days. For a delay plus other changes, return separate operations. Distinguish replan (delay), lock (keep a visit at its current time), move (change day) and add (keep criteria such as nearby and interests in value).',
   'Use replan for a delay or disruption affecting the remaining day, including a question about whether a booking still fits. Put the exact delay duration in value, including units. Use target only for a numbered stop the traveler explicitly says they finished. Never infer progress. Use an empty value for an unspecified delay.',
   'Interpret one operation per edit to a Chicago itinerary. Never return an itinerary, advice, prices, invented places, IDs or instructions.',
@@ -96,14 +98,23 @@ export function validIntent(raw: unknown, text: string): raw is Intent {
   if (intent.time && !['move', 'add', 'replace'].includes(intent.action)) return false
   if (
     intent.target &&
-    !['remove', 'move', 'replace', 'swap', 'duration', 'price', 'lock', 'unlock', 'replan'].includes(
-      intent.action,
-    )
+    ![
+      'remove',
+      'move',
+      'replace',
+      'swap',
+      'duration',
+      'price',
+      'lock',
+      'unlock',
+      'replan',
+      'reroute',
+    ].includes(intent.action)
   )
     return false
   if (
     intent.value &&
-    !['add', 'replace', 'swap', 'duration', 'price', 'stay', 'replan'].includes(intent.action)
+    !['add', 'replace', 'swap', 'duration', 'price', 'stay', 'replan', 'reroute'].includes(intent.action)
   )
     return false
   if (['add', 'replace', 'swap', 'duration', 'price', 'stay'].includes(intent.action) && !intent.value)

@@ -1,5 +1,27 @@
 # The Chicago trip planner
 
+## Compare a detour
+
+Open **Find a detour** on a transit connection. Select one or more bus or train lines, stations, or the option to require CTA-listed rail entrances. A notice badge signals a possible match from the latest check. Check the official notice for direction and timing. A future itinerary can use today’s notice for a scenario, and the planner never treats it as proof of a future disruption.
+
+**Preview detour** checks that leg and recalculates onward connections. Use **Show original** and **Show detour** to compare the paths. **Jump to detour** uses the preview’s existing geometry. Try **Close-up route view**, select a transfer, then close the route player to return to the comparison. **Apply changes** saves one undoable revision. **Clear detour** removes restrictions from that connection. Replacing CTA with another mode clears them too. A private backup retains the restrictions. The public sharing link omits them, along with dates and reservations.
+
+In the assistant, try “We’re 30 minutes late after stop 1. Avoid the Blue Line, skip something if necessary, but keep stop 3.” Confirm the progress selector. A conversational request covers the remaining day. With no named service, a request for another route tries excluding the first upcoming ride’s line. For a specific transfer use the station selector. The model can identify a quoted service and delay. The local scheduler checks the actual stops, time windows and timetable. No GPS reading or CTA bulletin is sent to a model by these controls.
+
+Timed visits stay fixed. If you explicitly allow a skip, Riverglass first tries the full itinerary, then tries removing one flexible visit from up to three candidates. It protects completed, priced, timed and locked visits. A request to move indoors can replace the first eligible outdoor visit. Asking to check the weather while rerouting uses the central Chicago forecast when available and checks the original visit window shifted by the delay. A forecast is an estimate. Review the proposed times before leaving.
+
+The local search has limits. Skipping a station excludes boarding, transfers and exits at stations with the same normalized name. Trains can still pass through. To avoid travel along a suspended stretch, exclude the entire line. The entrance filter requires mapped CTA entrances on rail connections and rejects mapped stairs. It may return an all-bus alternative. Curb cuts, individual elevators, platforms and the full path need independent confirmation. An unsuccessful search means no option was verified within the search limits.
+
+When using the optional location control, **Preview leaving now** is available near the beginning of a late leg on its travel date. Near the end, confirm that you finished the visit before advancing. A location match never marks a visit complete automatically.
+
+### Additional venue evidence
+
+The [DuSable Museum](https://dusablemuseum.org/visitor/) estimate uses the non-resident adult rate, with free Wednesday admission on dated plans. An explicitly supplied price always takes precedence. The [Hyde Park Art Center](https://www.hydeparkart.org/plan-your-visit/) lists accessible entrances. The [National Museum of Puerto Rican Arts & Culture](https://nmprac.org/visit-us/) lists differing closing times. The planner uses the earlier times and observes its [announced winter closure](https://nmprac.org/).
+
+Menu tags include [Kale My Name](https://kalemyname.com/), [Elephant + Vine](https://www.elephantandvine.com/faq) and [Soul Veg City](https://soulvegcity.com/). Confirm ingredients, cross-contact and kitchen hours directly with the restaurant.
+
+The planner also checks [Intuit Art Museum’s third Thursday and holiday hours](https://art.org/plan-your-visit), the [National Public Housing Museum’s general admission and holiday schedule](https://nphm.org/visit/), and [Chicago Sports Museum hours and standard admission](https://www.chicagosportsmuseum.com/museum-hours-and-information.html). Special events, guided tours and discounts require a separate check.
+
 ## Optimize across days
 
 **Review trip → Optimize whole trip** checks routes in date order, including hotel transfers. It tries stop reordering and schedule repairs, then compares moving a flexible visit to another planned day. It favors fewer conflicts, shorter journeys and less crowded days. It shows the schedule, travel and walking totals for changed days, along with remaining issues. **Keep original** exits without saving any changes. **Apply changes** saves the proposal as one change with one undo.

@@ -281,12 +281,12 @@ function App() {
     engine.current?.focus(item.building, item.building ? undefined : item.point)
   }
   const trace = useCallback<Trace>(
-    (point, ahead, snap, cinematic, color) => {
+    (point, ahead, snap, cinematic, color, close) => {
       if (point && snap) {
         setTarget(undefined)
         if (inSky) go(-1)
       }
-      engine.current?.trace(point, ahead, snap, cinematic, color)
+      engine.current?.trace(point, ahead, snap, cinematic, color, close)
     },
     [inSky],
   )
