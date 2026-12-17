@@ -1,5 +1,9 @@
 # The Chicago trip planner
 
+Try “I want a trip for cat lovers.” With **Use AI** enabled, the planner can turn a theme into up to six related search phrases. Riverglass checks those ideas against the Chicago guide on your device. It looks for a different strong match each day and groups nearby activities around it. If the AI is offline, the planner can still search for words you used and ask for ideas when it needs more detail.
+
+For cat lovers, see [Tree House Cat Café](https://treehouseanimals.org/cafe/), [The Catcade](https://www.thecatcade.org/) and [Lincoln Park Zoo’s Pepper Family Wildlife Center](https://www.lpzoo.org/exhibits/pepper-family-wildlife-center/). Check dates, age limits and reservation requirements with each venue. Riverglass does not make reservations.
+
 Try “Three days of Mexican food in Pilsen and jazz” or “A relaxed family museum day.” Riverglass keeps recognizable neighborhood, cuisine and activity preferences alongside broad interests. When building days, it favors nearby stops, considers pace and exclusions, and gives music venues an estimated evening slot. Check showtimes and hours directly. The app can miss themes and open venues when the map lacks detail. Each area filter can refer to a community boundary or a smaller named district around a center.
 
 To change a single meal, try “Replace lunch on day 2 with a Mexican restaurant in Pilsen.” You can compare suggestions before applying the change. Venue matching stays on the device with or without cloud assistance. A guide entry does not establish allergy safety, accessibility or availability.

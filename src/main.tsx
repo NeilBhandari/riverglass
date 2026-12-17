@@ -67,6 +67,7 @@ import {
   type Section,
 } from './guide.ts'
 import { centers, areaNames } from '../shared/areas.ts'
+import { fact } from './theme.ts'
 import { useStays } from './stays.tsx'
 
 const areas: Record<string, Point> = {
@@ -556,6 +557,8 @@ function App() {
     const b = item.building,
       peak = b && crown(b),
       index = stopIndex(item)
+    const official = fact(item)
+    const site = official?.site ?? item.place?.site
     const related = ((b && placesByBuilding.get(b.id)) || []).filter((p) => p.id !== item.id)
     return (
       <div className="detail">
@@ -605,8 +608,9 @@ function App() {
             Use in my trip
           </button>
         )}
-        {item.place?.site && (
-          <a className="link" href={item.place.site} {...external}>
+        {official && <p>{official.detail}</p>}
+        {site && (
+          <a className="link" href={site} {...external}>
             Visit website <ArrowUpRight size={15} />
           </a>
         )}

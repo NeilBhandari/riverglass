@@ -58,7 +58,7 @@ export async function readWithAI(
   if (
     !provider(res?.provider) ||
     !validTrip(res.change) ||
-    !Object.keys(res.change).length ||
+    (!Object.keys(res.change).length && res.clarify !== true) ||
     (res.change.start && res.change.start !== 'Flexible' && res.change.start < today)
   )
     throw Error('Invalid result')

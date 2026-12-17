@@ -121,7 +121,7 @@ const names: Record<string, string> = {
 export const display = (key: string) =>
   names[key] || key.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase())
 export function summary(i: Item) {
-  const kind = display(typeOf(i))
+  const kind = /\bcat caf[eé]\b/i.test(i.name) ? 'Cat café' : display(typeOf(i))
   const food = cuisine(i).split(', ')[0]
   return [food ? display(food) + ' · ' + kind : kind, areaOf(i)].filter(Boolean).join(' · ')
 }
@@ -178,6 +178,20 @@ const cuisines = [
 function includes(s: string, word: string) {
   return (' ' + s + ' ').includes(' ' + fold(word) + ' ')
 }
+const styles: [string, RegExp][] = [
+  [
+    'photography',
+    /\b(photography|photogenic|photo (?:walks?|spots?|ops?)|taking (?:pictures|photos)|instagrammable)\b/,
+  ],
+  ['adventure', /\b(adventure|adventurous|adrenaline|thrill seeking|active getaway)\b/],
+  [
+    'sightseeing',
+    /\b(sightseeing|first time|first visit|iconic (?:places|sights|attractions)|tourist attractions|must see sights)\b/,
+  ],
+  ['nightlife', /\b(nightlife|clubbing|nightclubs?|dance clubs?|party scene|going out at night)\b/],
+  ['sports', /\b(sports|stadiums?|baseball|basketball|hockey|football)\b/],
+  ['romance', /\b(romance|romantic|dates? night|couples? getaway|honeymoon|anniversary)\b/],
+]
 export function preferences(text: string) {
   const q = fold(text)
   const area = areasByLength.find((a) => includes(q, a))
@@ -212,6 +226,8 @@ export function preferences(text: string) {
     'history',
     'architecture',
   ].filter((t) => includes(q, t))
+  // Map conversational trip styles to the same labels used for venue selection.
+  for (const [tag, pattern] of styles) if (pattern.test(q)) themes.push(tag)
   return { area, food: food && (aliases[food] ?? food), themes }
 }
 export type Preferences = ReturnType<typeof preferences>
@@ -222,8 +238,22 @@ export function within(i: Item, area: string) {
 }
 export const serves = (i: Item, food: string) =>
   foodTypes.has(i.kind) && (includes(fold(cuisine(i)), food) || includes(fold(i.name), food))
-export function themed(i: Item, t: string) {
+export function themed(i: Item, t: string): boolean {
   const kind = typeOf(i)
+  if (t === 'photography')
+    return ['viewpoint', 'artwork', 'beach', 'garden'].includes(kind) || themed(i, 'architecture')
+  if (t === 'adventure')
+    return ['boat_rental', 'climbing', 'escape_game', 'ice_rink', 'water_park', 'theme_park'].includes(
+      kind,
+    )
+  if (t === 'sightseeing')
+    return (
+      ['attraction', 'viewpoint'].includes(kind) || themed(i, 'architecture') || i.name === 'Cloud Gate'
+    )
+  if (t === 'nightlife') return kind === 'nightclub' || music.has(kind)
+  if (t === 'sports')
+    return kind === 'stadium' || /wrigley field|united center|soldier field/i.test(i.name)
+  if (t === 'romance') return ['garden', 'viewpoint', 'gallery', 'theatre', 'beach'].includes(kind)
   if (t === 'coffee') return kind === 'coffee' || kind === 'cafe'
   if (t === 'jazz' || t === 'blues') return kind === t
   if (t === 'live music')

@@ -191,6 +191,8 @@ export function recap(p: Trip, change: Trip) {
     change.diet,
     change.access,
   ].filter(Boolean)
+  if (bits.length === 1 && change.interests?.length)
+    return 'I’ll plan around ' + change.interests.join(' · ') + '.'
   if (bits.length <= 1) return ''
   return 'Got it. ' + bits.join(' · ') + '.'
 }

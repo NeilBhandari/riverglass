@@ -49,6 +49,8 @@ export type Trip = {
   flights?: boolean
   lodging?: boolean
   interests?: string[]
+  theme?: string
+  searches?: string[]
   pace?: (typeof paces)[number]
   transport?: (typeof transport)[number]
   walking?: (typeof walks)[number]
@@ -87,6 +89,12 @@ export function validTrip(value: unknown): value is Trip {
       case 'start':
         if (typeof v !== 'string' || (v !== 'Flexible' && !calendarDate(v))) return false
         break
+      case 'theme':
+        if (!validSearch(v)) return false
+        break
+      case 'searches':
+        if (!Array.isArray(v) || !v.length || v.length > 6 || !v.every(validSearch)) return false
+        break
       case 'interests':
         if (!Array.isArray(v) || !v.length || v.length > 16 || !v.every((x) => plain(x, 65)))
           return false
@@ -113,9 +121,19 @@ export function validTrip(value: unknown): value is Trip {
     }
   }
   const trip = value as Trip
+  if (trip.searches && !trip.theme) return false
   if (trip.start && trip.start !== 'Flexible' && trip.days && !after(trip.start, trip.days - 1))
     return false
   return true
+}
+export function validSearch(v: unknown): v is string {
+  return (
+    typeof v === 'string' &&
+    v.length <= 60 &&
+    /^[\p{L}\d][\p{L}\d &'’.-]*$/u.test(v) &&
+    /\p{L}/u.test(v) &&
+    !sensitive(v)
+  )
 }
 function plain(v: unknown, max: number) {
   return (

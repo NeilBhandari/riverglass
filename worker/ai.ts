@@ -7,6 +7,7 @@ import {
   walks,
   sensitive,
   validTrip,
+  validSearch,
   validRequest,
   type Trip,
 } from '../shared/profile.ts'
@@ -49,6 +50,8 @@ const fields = [
   'flights',
   'lodging',
   'interests',
+  'theme',
+  'search',
   'pace',
   'transport',
   'walking',
@@ -89,10 +92,55 @@ const instruction = [
     '), walking (' +
     walks.join(', ') +
     ').',
-  'Repeat interests for each match from ' +
+  'When the user describes a theme or a special interest, even without dates, give a theme field quoting their short original phrase verbatim. Think of specific activities someone who likes that theme would enjoy in Chicago. Include 2 to 6 separate search fields with short, concrete English phrases for our local place directory. Start with the most direct experience, then related exhibits, specialties or activities. Respect exclusions. No invented place names, hours, availability, URLs or personal data.',
+  'For example, for a trip for rail enthusiasts: {"fields":[{"name":"theme","value":"rail enthusiasts"},{"name":"search","value":"railroad museum"},{"name":"search","value":"model trains"},{"name":"search","value":"railway station"}]}. Use the actual user theme. Do not infer dates, travelers or family status from a theme. Return {"fields":[]} only if you need clarification.',
+  'Use one interests entry per category, for example {"fields":[{"name":"interests","value":"Architecture"},{"name":"interests","value":"Food"}]}. Copy each category exactly. Choose only from ' +
     interests.join(', ') +
     '. Never include interests the user dislikes.',
 ].join(' ')
+// Normalize the labels, never the user's own quotes. Only allow known categories through.
+const canonical = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ')
+const categoryNames = new Map<string, (typeof interests)[number]>(
+  interests.map((name) => [canonical(name), name]),
+)
+const aliases: Record<string, (typeof interests)[number]> = {
+  'art and museums': 'Art & museums',
+  art: 'Art & museums',
+  museums: 'Art & museums',
+  'arts and culture': 'Art & museums',
+  'food and dining': 'Food',
+  dining: 'Food',
+  restaurants: 'Food',
+  'food and drink': 'Food',
+  'live shows': 'Live music',
+  jazz: 'Live music',
+  music: 'Live music',
+  nature: 'Outdoors',
+  'outdoor activities': 'Outdoors',
+  romantic: 'Romance',
+  family: 'Family fun',
+  'family friendly': 'Family fun',
+  'hidden gems': 'Local spots',
+  'local culture': 'Local spots',
+  'river cruise': 'River cruises',
+}
+function addInterests(value: string, tags: Set<string>) {
+  const label = canonical(value)
+  const known = categoryNames.get(label) ?? (Object.hasOwn(aliases, label) ? aliases[label] : undefined)
+  if (known) {
+    tags.add(known)
+    return
+  }
+  // Some providers combine multiple enum values in a single string.
+  const parts = label.replace(/\bart\s*(?:&|and)\s*museums\b/g, 'museums').split(/[,;|/&]+|\s+and\s+/)
+  if (parts.length > 1)
+    for (const part of parts) {
+      const category = canonical(part)
+      const tag =
+        categoryNames.get(category) ?? (Object.hasOwn(aliases, category) ? aliases[category] : undefined)
+      if (tag) tags.add(tag)
+    }
+}
 export function decode(raw: unknown, text: string, today: string): Trip | null {
   if (
     !raw ||
@@ -105,6 +153,8 @@ export function decode(raw: unknown, text: string, today: string): Trip | null {
     return null
   const result: Record<string, unknown> = Object.create(null)
   const tags = new Set<string>()
+  const queries = new Set<string>()
+  let theme: string | undefined
   for (const item of raw.fields) {
     if (!item || typeof item !== 'object' || Object.keys(item).length !== 2) return null
     const { name, value } = item
@@ -116,9 +166,32 @@ export function decode(raw: unknown, text: string, today: string): Trip | null {
       value.length > 120
     )
       return null
-    if (name === 'interests') {
-      if (!interests.some((tag) => tag === value)) return null
-      tags.add(value)
+    if (name === 'theme' || name === 'search') {
+      const phrase = value.trim()
+      if (!validSearch(phrase)) continue
+      if (name === 'search') {
+        if (queries.size < 6) queries.add(canonical(phrase))
+      } else if (!theme && canonical(text).includes(canonical(phrase))) theme = phrase
+    } else if (name === 'interests') {
+      if (
+        /[<>]/.test(value) ||
+        Array.from(value).some((c) => c.charCodeAt(0) < 32) ||
+        /https?:|www\./i.test(value)
+      )
+        return null
+      addInterests(value, tags)
+    } else if (['pace', 'transport', 'walking', 'currency'].includes(name)) {
+      const choices =
+        name === 'pace'
+          ? paces
+          : name === 'transport'
+            ? transport
+            : name === 'walking'
+              ? walks
+              : currencies
+      const label = choices.find((option) => canonical(option) === canonical(value))
+      if (!label) return null
+      result[name] = label
     } else if (['days', 'travelers', 'budget'].includes(name) && value !== 'Flexible') {
       if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return null
       result[name] = Number(value)
@@ -134,6 +207,11 @@ export function decode(raw: unknown, text: string, today: string): Trip | null {
       if (name === 'start' && value !== 'Flexible' && value < today) return null
       result[name] = value
     }
+  }
+  if (theme) {
+    result.theme = theme
+    if (queries.size) result.searches = [...queries]
+    tags.add(theme)
   }
   if (tags.size) result.interests = [...tags]
   return validTrip(result) ? { ...result } : null
@@ -215,9 +293,16 @@ export function makeAI(send: typeof fetch, now: () => number, read: Reader, repl
                 if (intent) return reply(200, { intent, provider: name })
               } else {
                 const change = decode(raw, body.text, body.today)
-                if (change && Object.keys(change).length) return reply(200, { change, provider: name })
+                if (change) {
+                  if (Object.keys(change).length) return reply(200, { change, provider: name })
+                  // An empty extraction is a clarification, not a provider outage.
+                  return reply(200, { change: {}, clarify: true, provider: name })
+                }
               }
             }
+            // An unusable model answer is specific to this prompt. The next
+            // question may be fine, so keep the adapter available for it.
+            continue
           }
         } catch {
           /* Errors may contain credentials or prompt data. Never forward them. */

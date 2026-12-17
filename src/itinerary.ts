@@ -13,6 +13,7 @@ import {
   typeOf,
   summary,
 } from './guide.ts'
+import { eligible, themeMatcher, fact, describePlace } from './theme.ts'
 import { centers } from '../shared/areas.ts'
 import { regionalPair } from './cityData.ts'
 import type { Mode, Walk } from './walkEngine.ts'
@@ -190,6 +191,19 @@ const normalized = (s: string) =>
 const venues = routedIds
   .map(getItem)
   .filter((x) => x.kind !== 'hotel' && x.kind !== 'bicycle_rental' && (x.place || coreIds.has(x.id)))
+export function themePreview(profile: Trip) {
+  const score = themeMatcher(profile)
+  const area = preferences(profile.interests?.join(' ') ?? '').area
+  const matches = venues
+    .map((item) => ({ item, score: score(item) }))
+    .filter((x) => x.score > 0 && (!area || within(x.item, area)))
+    .sort((a, b) => b.score - a.score)
+  if (!matches.length) return ''
+  return matches
+    .slice(0, 2)
+    .map(({ item }) => describePlace(item))
+    .join(' and ')
+}
 const categories: Record<string, string[]> = {
   Shopping: ['Nordstrom', 'The Shops at North Bridge', 'Apple Store'],
   'Live music': ['House of Blues', 'Blue Chicago'],
@@ -257,15 +271,17 @@ export function category(item: Item) {
 }
 export const labelOf = (a: PlaceRef) => (a.id ? category(getItem(a.id)) : 'Your activity')
 export const timeFor = (item?: Item) =>
-  item?.kind === 'restaurant'
-    ? 75
-    : item && treats.has(item.kind)
-      ? 30
-      : item && ['zoo', 'museum', 'aquarium'].includes(typeOf(item))
-        ? 120
-        : item && music.has(typeOf(item))
-          ? 90
-          : 45
+  item && fact(item)
+    ? fact(item)!.duration
+    : item?.kind === 'restaurant'
+      ? 75
+      : item && treats.has(item.kind)
+        ? 30
+        : item && ['zoo', 'museum', 'aquarium'].includes(typeOf(item))
+          ? 120
+          : item && music.has(typeOf(item))
+            ? 90
+            : 45
 const isMeal = (x: Item) => foodTypes.has(x.kind)
 function initialStays(p: Trip): StayBlock[] {
   if (p.days === 1 || !p.hotel || p.hotel === 'Already arranged') return []
@@ -331,6 +347,7 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
   )
   const interests = profile.interests ?? []
   const focused = interests.includes('Architecture') || interests.includes('History')
+  const search = themeMatcher(profile)
   const criteria = preferences([...interests, wanted].join(' '))
   const excluded = preferences(avoided)
   const { area, food } = criteria
@@ -356,6 +373,14 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
   const options = venues.filter((x) => {
     const value = normalized(x.name)
     if (!value || typeOf(x) === 'area' || x.id.startsWith('station/')) return false
+    if (!eligible(x, profile)) return false
+    const extra = fact(x)
+    if (
+      extra &&
+      avoided &&
+      [extra.label, ...extra.keywords.split(' ')].some((term) => avoided.includes(normalized(term)))
+    )
+      return false
     if (kids && ['nightclub', 'pub', 'jazz', 'blues'].includes(typeOf(x))) return false
     if (
       (excluded.area && within(x, excluded.area)) ||
@@ -381,21 +406,33 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
       const local = !!area && within(item, area)
       const tags = themes.filter((t) => themed(item, t))
       const matchFood = !!food && serves(item, food) && !treats.has(item.kind)
+      const relevance = !area || local ? search(item) : 0
       const evening = tag === 'Live music' || typeOf(item) === 'nightclub'
-      if (evening && !tags.length && !must) return
+      if (evening && !tags.length && !must && !relevance) return
       if (!coreIds.has(item.id) && !tags.length && tag === 'Architecture') weight -= 100
       if (item.kind === 'restaurant') weight += 350
       if (local) weight += matchFood ? 35000 : 6500
       if (kids && family.has(typeOf(item))) weight += 4700
       if (must) weight += 100000
-      return { item, weight, local, must, evening, tags, matchFood, key: normalized(item.name) }
+      return {
+        item,
+        weight,
+        local,
+        must,
+        evening,
+        tags,
+        matchFood,
+        relevance,
+        key: normalized(item.name),
+      }
     })
     .filter((x) => x !== undefined)
   // Anchor a day on an explicit request before choosing nearby supporting stops.
   const anchors = scored
-    .filter((x) => x.must || x.matchFood || x.tags.length || x.local)
+    .filter((x) => x.must || x.matchFood || x.tags.length || x.local || x.relevance)
     .sort((a, b) => {
-      const priority = (x: typeof a) => x.weight + Number(x.matchFood || !!x.tags.length) * 13000
+      const priority = (x: typeof a) =>
+        x.weight + Number(x.matchFood || !!x.tags.length) * 13000 + x.relevance * 15000
       return priority(b) - priority(a)
     })
   // Only materialize days with distinct suggestions or edits. Long trips stay sparse.
@@ -405,8 +442,22 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
     const last = stays.find((s) => s.from <= Math.max(1, n - 1) && s.until > Math.max(1, n - 1))?.id
     const end = stays.find((s) => s.from <= n && s.until > n)?.id
     let anchor = getItem(last ?? end ?? hotels[0].id)
-    const focus = anchors.find((x) => !used.has(x.key))
+    const weekday =
+      profile.start && profile.start !== 'Flexible'
+        ? new Date(after(profile.start, n - 1) + 'T12:00Z').getUTCDay()
+        : undefined
+    const focus = anchors.find((x) => !used.has(x.key) && eligible(x.item, profile, weekday))
     if (focus) anchor = focus.item
+    // Reserve the strongest available theme match, even if it is tagged as
+    // a café. Spread equally strong experiences over the remaining days.
+    const highlight = focus?.relevance ? focus : undefined
+    const highlightSlot = highlight?.evening
+      ? slots - 1
+      : highlight && isMeal(highlight.item) && !treats.has(highlight.item.kind)
+        ? pace === 'Relaxed'
+          ? 1
+          : 2
+        : 0
     const covered = new Set<string>()
     const nightOut = anchors.some((x) => x.evening && !used.has(x.key))
     for (let i = 0; i < slots; i++) {
@@ -418,8 +469,18 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
       let choice: Item | undefined,
         best = -Infinity
       let reasons: string[] = []
-      for (const { item, weight, key, must, evening, tags, matchFood } of scored) {
-        if (used.has(key) || evening !== night) continue
+      for (const { item, weight, key, must, evening, tags, matchFood, relevance } of scored) {
+        if (used.has(key) || evening !== night || !eligible(item, profile, weekday)) continue
+        if (highlight) {
+          if (i === highlightSlot) {
+            if (item !== highlight.item) continue
+            choice = item
+            reasons = tags
+            break
+          }
+          if (item === highlight.item) continue
+          if (n < count && relevance >= highlight.relevance && !must) continue
+        }
         const preferred =
           night ||
           (cafe ? treats.has(item.kind) : meal ? isMeal(item) && !treats.has(item.kind) : !isMeal(item))
@@ -427,7 +488,9 @@ function buildDays(profile: Trip, stays: StayBlock[], previous?: Plan) {
         let cost = distance(anchor.point, item.point)
         if (end && i === slots - 1) cost += distance(getItem(end).point, item.point) * 0.65
         const bonus = (matchFood ? 26000 : 0) + (tags.some((t) => !covered.has(t)) ? 16000 : 0)
-        const rank = weight + bonus - cost * (short ? 3 : 1)
+        // Prefer related stops nearby. A weak association cannot justify a trip across town.
+        const related = relevance && highlight && cost < 4500 ? Math.min(5400, relevance * 1800) : 0
+        const rank = weight + bonus + related - cost * (short ? 3 : 1)
         if (rank > best) {
           best = rank
           reasons = tags
@@ -453,6 +516,11 @@ export function themeNote(p: Trip, day?: Day) {
   const found: string[] = [],
     missing: string[] = []
   const check = (label: string, has: boolean) => (has ? found : missing).push(label)
+  if (p.theme) {
+    const score = themeMatcher(p)
+    const pick = places.find((i) => score(i) > 0)
+    check(p.theme, !!pick)
+  }
   if (area)
     check(
       area,
@@ -479,7 +547,7 @@ export function themeNote(p: Trip, day?: Day) {
 export function stopDetail(stop: PlaceRef) {
   if (!stop.id) return labelOf(stop)
   const item = getItem(stop.id)
-  return item.place ? summary(item) : category(item)
+  return fact(item)?.detail ?? (item.place ? summary(item) : category(item))
 }
 export function createPlan(profile: Trip, previous?: Plan, stayChange?: StayBlock[]): Plan {
   const count = profile.days!
@@ -543,7 +611,11 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
       if (p.profile.transport === 'Drive') initial = 'drive'
       else if (p.profile.transport === 'Bike') initial = 'bike'
       else if (
-        p.profile.transport === 'Public transit' ||
+        (p.profile.transport === 'Public transit' &&
+          from &&
+          to.id &&
+          distance(getItem(from).point, getItem(to.id).point) >
+            (p.profile.walking === 'Short walks' ? 400 : 1200)) ||
         from?.startsWith('station/') ||
         to.id?.startsWith('station/')
       )
@@ -573,7 +645,9 @@ export function schedule(p: Plan, day: number, lookup: typeof walkingLeg = walki
     const anchor = first + i * spacing
     const meal = stop.id && getItem(stop.id).kind === 'restaurant'
     const slot = meal && i >= 1 && anchor < 720 ? 720 : anchor
-    const time = stop.time ?? Math.max(slot, Math.ceil((earliest + (i ? buffer : 0)) / 5) * 5)
+    const suggestedStart = stop.id ? fact(getItem(stop.id))?.earliest : undefined
+    const time =
+      stop.time ?? Math.max(suggestedStart ?? 0, slot, Math.ceil((earliest + (i ? buffer : 0)) / 5) * 5)
     const warnings: string[] = []
     if ((i || start) && time < earliest) warnings.push('Too close to the previous stop')
     if (time + stop.duration > 1440) warnings.push('Runs past midnight')

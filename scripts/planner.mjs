@@ -136,6 +136,74 @@ try {
     await mobile.close()
     console.log('Passed', width)
   }
+  // Every case starts with Use AI, including a network outage.
+  for (const [text, code, result, expected] of [
+    ['I want a trip for cat lovers', 503, { error: 'unavailable' }, 'Tree House Cat Café'],
+    [
+      'Plan a trip for space nerds',
+      200,
+      {
+        provider: 'Groq',
+        change: { theme: 'space nerds', interests: ['space nerds'], searches: ['planetarium'] },
+      },
+      'Adler Planetarium',
+    ],
+    ['Something unusual', 200, { provider: 'Cloudflare', change: {}, clarify: true }, 'narrow it down'],
+  ]) {
+    const page = await prepare(390, 844, true)
+    await page.route('**/*', async (route) => {
+      const r = route.request()
+      if (await serveTile(route, sandboxOrigin)) return
+      if (r.url() === sandboxOrigin + '/')
+        return route.fulfill({ contentType: 'text/html', body: local })
+      if (r.url() === sandboxOrigin + askPath)
+        return r.postDataJSON().status
+          ? route.fulfill({ json: { providers: ['Groq', 'Cloudflare'] } })
+          : route.fulfill({ status: code, json: result })
+      errors.push(r.url().slice(0, 80))
+      return route.abort()
+    })
+    await page.goto(sandboxOrigin)
+    await wait(page)
+    await click(page, 'Plan my trip')
+    await click(page, 'Use AI')
+    await ask(page, text)
+    await page.locator('.current-question').filter({ hasText: expected }).waitFor()
+    assert.equal(await page.getByText(/not sure I understood/).count(), 0)
+    if (text.includes('cat lovers')) {
+      await shot(page, 'Cat-trip-idea')
+      for (const step of [
+        '2 days',
+        'Dates are flexible',
+        '2 travelers',
+        'Flexible',
+        'Balanced',
+        'Transit + some walking',
+        'Flexible',
+        'That’s everything',
+        'Build my itinerary',
+      ])
+        await click(page, step)
+      await button(page, 'Follow route').waitFor()
+      const days = [await page.getByLabel('Chicago itinerary', { exact: true }).innerText()]
+      await click(page, 'Next day')
+      await button(page, 'Follow route').waitFor()
+      days.push(await page.getByLabel('Chicago itinerary', { exact: true }).innerText())
+      assert.ok(
+        days.some((s) => s.includes('Tree House')) && days.some((s) => s.includes('The Catcade')),
+      )
+      assert.ok(days.every((s) => !s.includes('verified matches for cat lovers')))
+      await click(page, 'Follow route')
+      await page.getByLabel('Jump along route').first().waitFor()
+    }
+    if (result.clarify) {
+      await click(page, 'History')
+      await click(page, 'Continue (1)')
+      await button(page, '2 days').waitFor()
+    }
+    await page.close()
+  }
+  console.log('Open-ended themes, clarification and offline fallback passed')
   const app = await prepare(1280, 780, true)
   let n = 0,
     now = 0

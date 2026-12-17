@@ -324,19 +324,6 @@ export function TripEditor({
   }
   const extra = target && !form && !jump
   const overspent = (bill.remaining ?? 0) < 0
-  const unsupported = (p.interests ?? []).filter(
-    (x) =>
-      ![
-        'Open to ideas',
-        'Food',
-        'Architecture',
-        'History',
-        'Live music',
-        'Shopping',
-        'Art & museums',
-        'Outdoors',
-      ].includes(x),
-  )
   const manualNotes = [
     p.must,
     p.avoid && 'Avoid ' + p.avoid,
@@ -680,12 +667,6 @@ export function TripEditor({
               may include stairs. Drive and bike times use typical speeds. Train times use a saved
               schedule. Check live conditions before leaving.
             </p>
-            {unsupported.length > 0 && (
-              <p>
-                I don’t have verified matches for {unsupported.join(', ')} here. Add a stop of your own
-                to include it.
-              </p>
-            )}
             {manualNotes.length > 0 && <p>For you to check · {manualNotes.join(' · ')}</p>}
             <button className="text-action" onClick={brief}>
               Edit dates & preferences

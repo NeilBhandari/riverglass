@@ -1,6 +1,6 @@
 import { parse } from 'chrono-node/en'
 import { chicagoDate, after } from '../shared/stay.ts'
-import { validTrip, type Trip, type Topic } from '../shared/profile.ts'
+import { validSearch, sensitive, validTrip, type Trip, type Topic } from '../shared/profile.ts'
 import { preferences, display } from './guide.ts'
 import { classify } from './interests.ts'
 
@@ -52,6 +52,16 @@ export function mergeTrip(p: Trip, change: Trip, replaceInterests = false): Trip
     out.interests = [
       ...new Set([...(p.interests ?? []).filter((x) => x !== 'Open to ideas'), ...change.interests]),
     ].slice(0, 16)
+  if (change.theme && !change.searches && p.theme !== change.theme) delete out.searches
+  if (
+    replaceInterests &&
+    change.interests &&
+    !change.theme &&
+    !change.interests.includes(p.theme ?? '')
+  ) {
+    delete out.theme
+    delete out.searches
+  }
   if (out.budget === 'Flexible') {
     delete out.flights
     delete out.lodging
@@ -298,7 +308,36 @@ export function interpret(input: string, q: Topic, prior: Trip = {}, today = chi
       if (word && !tags.includes(word) && tags.length < 16) tags.push(word)
   }
   if (p.avoid === 'Tourist traps' && !tags.includes('Local spots')) tags.push('Local spots')
-  if (tags.length) p.interests = tags
+  // Preserve a short theme from the traveler's own words when offline too.
+  if ((q === 'intro' || q === 'interests' || q === 'review') && !sensitive(text)) {
+    const phrase = positive.match(
+      /\b(?:for |of |into |about |around |^)([^,.!?]{1,40}?\s+(?:lovers?|enthusiasts?|fans?|buffs?))\b/i,
+    )?.[1]
+    const topic =
+      phrase
+        ?.split(/\b(?:for|of|about|around|and)\s+/i)
+        .at(-1)
+        ?.trim() ??
+      positive
+        .match(
+          /\b(?:love|into|interested in|centered (?:on|around)|themed around|focused on)\s+([^,.!?]{2,45})/i,
+        )?.[1]
+        ?.trim() ??
+      positive
+        .match(/\b([\w ]{1,35})[- ]themed\b/i)?.[1]
+        ?.replace(/^.*\b(?:a|an|the|want|like) /i, '')
+        .trim() ??
+      positive.match(/\b(?:cats?|felines?|kitties|kittens?|cat caf[eé]s?)\b/i)?.[0]
+    if (
+      topic &&
+      validSearch(topic) &&
+      (!tags.length || phrase || /\b(?:cats?|felines?|kitties|kittens?)\b/i.test(topic))
+    ) {
+      p.theme = topic
+      if (!tags.some((t) => t.toLowerCase() === topic.toLowerCase())) tags.unshift(topic)
+    }
+  }
+  if (tags.length) p.interests = tags.slice(0, 16)
   if (
     /\b(?:multiple|different|several|[2-9]) (?:hotels|neighbou?rhoods)|split (?:my |our |the )?stay\b/.test(
       s,

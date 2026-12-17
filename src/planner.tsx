@@ -24,7 +24,7 @@ import { configured, hasBackend, privateReply, readWithAI } from './plannerAI.ts
 import './planner.css'
 import { TripEditor, type MapControls } from './TripEditor.tsx'
 import { loadGuide } from './guide.ts'
-import { createPlan } from './itinerary.ts'
+import { createPlan, themePreview } from './itinerary.ts'
 import { blank, current, removeTrip, restorePins, type Journey } from './trips.ts'
 import { useAutosave } from './useAutosave.ts'
 import { TripLibrary } from './TripLibrary.tsx'
@@ -193,20 +193,26 @@ function Workspace({
       setNotice('I couldn’t read that. Try a short answer or one of the choices.')
       return
     }
-    const next = nextTopic(updated)
+    const idea = typed && change.theme ? themePreview(updated) : undefined
+    const next = idea === '' && q === 'intro' ? 'interests' : nextTopic(updated)
     if (typed && JSON.stringify(updated) === JSON.stringify(p) && next === q) {
       setNotice('I already have that detail. Try a different answer or use the choices.')
       return
     }
-    const summary = typed
-      ? recap(updated, change)
-      : answer === 'Weekend for two'
-        ? 'A weekend together sounds lovely.'
-        : answer === 'Solo day trip'
-          ? 'Let’s make the most of your day.'
-          : answer === 'Guide me'
-            ? 'Let’s start with the basics.'
-            : ''
+    const summary =
+      idea !== undefined
+        ? idea
+          ? 'I’d suggest ' + idea + '.'
+          : 'I couldn’t verify a direct match in my Chicago guide. Let’s try related activities.'
+        : typed
+          ? recap(updated, change)
+          : answer === 'Weekend for two'
+            ? 'A weekend together sounds lovely.'
+            : answer === 'Solo day trip'
+              ? 'Let’s make the most of your day.'
+              : answer === 'Guide me'
+                ? 'Let’s start with the basics.'
+                : ''
     setTurns((history) => [...history.slice(-49), { p: updated, q: next, answer, summary, origin }])
     clearUI()
   }
@@ -231,7 +237,10 @@ function Workspace({
       cloud &&
       providers.length &&
       /[a-zA-Z]{2,}/.test(value) &&
-      (value.split(/\s+/).length >= 3 || !Object.keys(change).length)
+      (q === 'intro' ||
+        q === 'interests' ||
+        value.split(/\s+/).length >= 3 ||
+        !Object.keys(change).length)
     ) {
       const controller = new AbortController()
       pending.current = controller
@@ -251,7 +260,11 @@ function Workspace({
               }
             : {}),
         }
-        origin = result.provider
+        if (change.theme && change.interests)
+          change.interests = change.interests.filter(
+            (t) => t.toLowerCase() !== change.theme!.toLowerCase() || t === change.theme,
+          )
+        origin = Object.keys(result.change).length ? result.provider : 'On device'
       } catch (error) {
         origin =
           error instanceof Error && error.message === 'AI paused'
@@ -264,13 +277,26 @@ function Workspace({
       if (controller.signal.aborted) return
     }
     if (!Object.keys(change).length) {
-      setNotice(
-        (origin ? origin + '. ' : '') +
-          'I’m not sure I understood. Try a shorter answer or choose an option.',
-      )
+      if (q === 'intro') {
+        // Keep the idea in this conversation. Don't write unparsed text to the trip.
+        setTurns((history) => [
+          ...history,
+          {
+            p,
+            q: 'interests',
+            answer: value,
+            origin,
+            summary: 'Let’s narrow it down so I can find places that fit your trip.',
+          },
+        ])
+        clearUI()
+        return
+      }
+      setNotice((origin ? origin + '. ' : '') + question(q, base))
       return
     }
     if (q === 'hotel' && p.days) delete change.days
+    if (change.theme && guide === undefined) await loadGuide()
     update(value, change, origin, true)
   }
   function startEdit(topic: Topic) {
@@ -365,7 +391,7 @@ function Workspace({
     )
   if (shelf) return shelf
   const here = question(q, base)
-  const tagList = [...new Set([...interests, ...tags])]
+  const tagList = [...new Set([...interests, ...(p.theme ? [p.theme] : []), ...tags])]
   const mode = cloud && providers.length && q !== 'notes' ? 'Cloud AI' : 'On device'
   return (
     <section
@@ -584,8 +610,8 @@ function Workspace({
                     <>
                       <h2>{here}</h2>
                       <p>
-                        Tell me who’s coming, your budget or what you’d love to see. I’ll ask about the
-                        rest.
+                        Start with the kind of trip you want. I’ll ask about dates, budget and the other
+                        details as we go.
                       </p>
                     </>
                   ) : (
@@ -658,7 +684,7 @@ function Workspace({
                   {cloud ? 'AI on' : 'Use AI'}
                 </button>
                 <span>
-                  {cloud ? 'Sends detailed replies to ' : 'Process detailed replies with '}
+                  {cloud ? 'Detailed replies may go to ' : 'Process detailed replies with '}
                   {providers.join(' or ')}.
                 </span>
               </div>
@@ -691,7 +717,7 @@ function Workspace({
                     q === 'days'
                       ? 'Any length, e.g. 45 days'
                       : q === 'intro'
-                        ? 'A few days of jazz and great food…'
+                        ? 'A relaxed trip for photos and jazz…'
                         : review
                           ? 'What would you change?'
                           : q === 'budget'
